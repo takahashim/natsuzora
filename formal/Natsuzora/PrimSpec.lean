@@ -103,6 +103,73 @@ theorem truthy_iff (v : Value) (b : Bool) : v.truthy = b ↔ TruthySpec v b := b
     | obj_nonempty kvs h => cases kvs with | nil => exact absurd rfl h | cons x t => rfl
     | float => rfl
 
+/-! ### 整数の10進表記（§3.4） -/
+
+/-- 非負整数の10進表記：1 桁か、「上の桁の表記」に 1 桁を足したもの（先頭に 0 は付かない）。 -/
+inductive DecNat : Nat → List Char → Prop where
+  | digit (d : Nat) : d < 10 → DecNat d [Char.ofNat (48 + d)]
+  | snoc (n d : Nat) (s : List Char) : 0 < n → d < 10 → DecNat n s →
+      DecNat (10 * n + d) (s ++ [Char.ofNat (48 + d)])
+
+/-- 整数の10進表記：負なら、`-` を先頭に付ける。 -/
+inductive DecInt : Int → List Char → Prop where
+  | nonneg (n : Nat) (s : List Char) : DecNat n s → DecInt (Int.ofNat n) s
+  | neg (m : Nat) (s : List Char) : DecNat (m + 1) s → DecInt (Int.negSucc m) ('-' :: s)
+
+theorem digitChar_eq (d : Nat) (h : d < 10) : Nat.digitChar d = Char.ofNat (48 + d) := by
+  have : d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 ∨ d = 8 ∨ d = 9 := by omega
+  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+theorem decNat_toDigits : ∀ n : Nat, DecNat n (Nat.toDigits 10 n) := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    by_cases h : n < 10
+    · rw [Nat.toDigits_of_lt_base h, digitChar_eq n h]; exact DecNat.digit n h
+    · have hn : 0 < n / 10 := by omega
+      have e : n = 10 * (n / 10) + n % 10 := by omega
+      have h1 := Nat.toDigits_append_toDigits (b := 10) (n := n / 10) (d := n % 10)
+        (by omega) hn (by omega)
+      rw [← e] at h1
+      rw [← h1, Nat.toDigits_of_lt_base (b := 10) (n := n % 10) (by omega),
+        digitChar_eq _ (by omega)]
+      have := DecNat.snoc (n / 10) (n % 10) _ hn (by omega) (ih (n / 10) (by omega))
+      rw [← e] at this
+      exact this
+
+theorem decNat_unique {n : Nat} {s : List Char} (h : DecNat n s) : s = Nat.toDigits 10 n := by
+  induction h with
+  | digit d hd => rw [Nat.toDigits_of_lt_base hd, digitChar_eq d hd]
+  | snoc n d s hn hd _ ih =>
+    rw [ih, ← digitChar_eq d hd, ← Nat.toDigits_of_lt_base (b := 10) (n := d) hd,
+      Nat.toDigits_append_toDigits (by omega) hn hd]
+
+theorem decInt_toString (i : Int) : DecInt i (toString i).toList := by
+  cases i with
+  | ofNat m =>
+    have : (toString (Int.ofNat m)).toList = Nat.toDigits 10 m := by
+      simp [toString, Int.repr, Nat.repr]
+    rw [this]; exact DecInt.nonneg m _ (decNat_toDigits m)
+  | negSucc m =>
+    have : (toString (Int.negSucc m)).toList = '-' :: Nat.toDigits 10 (m + 1) := by
+      simp [toString, Int.repr, Nat.repr]
+    rw [this]
+    exact DecInt.neg m _ (decNat_toDigits (m + 1))
+
+theorem decInt_unique {i : Int} {t : List Char} (h : DecInt i t) : t = (toString i).toList := by
+  cases h with
+  | nonneg n s hs =>
+    have : (toString (Int.ofNat n)).toList = Nat.toDigits 10 n := by
+      simp [toString, Int.repr, Nat.repr]
+    rw [this]; exact decNat_unique hs
+  | neg m s hs =>
+    have : (toString (Int.negSucc m)).toList = '-' :: Nat.toDigits 10 (m + 1) := by
+      simp [toString, Int.repr, Nat.repr]
+    rw [this, decNat_unique hs]
+
+theorem decInt_string {i : Int} {t : String} (h : DecInt i t.toList) : t = toString i :=
+  String.toList_injective (decInt_unique h)
+
 /-! ### 文字列化と修飾子の表（§3.4、§4.4） -/
 
 /-- 文字列化できない値：真偽値、配列、オブジェクト（§3.4）。浮動小数点数は、入力データの検査で拒否される。 -/
@@ -118,7 +185,8 @@ inductive StringifySpec : Modifier → Value → Except Error String → Prop wh
   | str (m : Modifier) (s : String) (h : m = .required → s ≠ "") :
       StringifySpec m (.str s) (.ok s)
   | str_required_empty : StringifySpec .required (.str "") (.error .type)
-  | int (m : Modifier) (i : Int) : StringifySpec m (.int i) (.ok (toString i))
+  | int (m : Modifier) (i : Int) (t : String) (h : DecInt i t.toList) :
+      StringifySpec m (.int i) (.ok t)
   | null_nullable : StringifySpec .nullable .null (.ok "")
   | null_other (m : Modifier) (h : m ≠ .nullable) : StringifySpec m .null (.error .type)
   | unprintable (m : Modifier) (v : Value) (h : Unprintable v) : StringifySpec m v (.error .type)
@@ -129,7 +197,7 @@ theorem stringifyWith_iff (m : Modifier) (v : Value) (r : Except Error String) :
   · intro h
     cases m <;> cases v <;> simp [stringifyWith, Value.stringify] at h <;> subst h
     all_goals first
-      | exact StringifySpec.int _ _
+      | exact StringifySpec.int _ _ _ (decInt_toString _)
       | exact StringifySpec.str _ _ (by simp)
       | exact StringifySpec.null_nullable
       | exact StringifySpec.null_other _ (by simp)
@@ -152,7 +220,7 @@ theorem stringifyWith_iff (m : Modifier) (v : Value) (r : Except Error String) :
         · exact absurd e (h rfl)
         · simp [stringifyWith, Value.stringify, e]; rfl
     | str_required_empty => rfl
-    | int m i => cases m <;> rfl
+    | int m i t hd => rw [decInt_string hd]; cases m <;> rfl
     | null_nullable => rfl
     | null_other m h =>
       cases m <;> simp_all [stringifyWith, Value.stringify, throw, throwThe, MonadExceptOf.throw]
@@ -435,7 +503,7 @@ theorem walk_iff : ∀ (v : Value) (path : List String) (r : Except Error Value)
 /-- `unsecure`（§4.5.3）の文字列化：文字列と整数は、そのまま文字列。それ以外（`null` を含む）は型エラー。 -/
 inductive PlainSpec : Value → Except Error String → Prop where
   | str (s : String) : PlainSpec (.str s) (.ok s)
-  | int (i : Int) : PlainSpec (.int i) (.ok (toString i))
+  | int (i : Int) (t : String) (h : DecInt i t.toList) : PlainSpec (.int i) (.ok t)
   | null : PlainSpec .null (.error .type)
   | unprintable (v : Value) (h : Unprintable v) : PlainSpec v (.error .type)
 
@@ -447,7 +515,7 @@ theorem stringify_iff (v : Value) (r : Except Error String) :
       subst h
     · exact PlainSpec.null
     · exact PlainSpec.unprintable _ (Unprintable.bool _)
-    · exact PlainSpec.int _
+    · exact PlainSpec.int _ _ (decInt_toString _)
     · exact PlainSpec.unprintable _ Unprintable.float
     · exact PlainSpec.str _
     · exact PlainSpec.unprintable _ (Unprintable.arr _)
@@ -455,7 +523,7 @@ theorem stringify_iff (v : Value) (r : Except Error String) :
   · intro h
     cases h with
     | str => rfl
-    | int => rfl
+    | int i t hd => rw [decInt_string hd]; rfl
     | null => rfl
     | unprintable v hu => cases hu <;> rfl
 
