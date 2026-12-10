@@ -61,18 +61,30 @@ def ident (w : List Char) : Option String :=
   | c :: _ => if isAlpha c && !reserved.contains (String.ofList w) then some (String.ofList w) else none
   | [] => none
 
+/-- 文字 `c` で区切る。区切りが連続すれば空の区間ができ、区切りで始まる（終わる）なら、先頭（末尾）
+に空の区間ができる。空の入力は、空の区間 1 つになる。 -/
+def splitOnChar (c : Char) : List Char → List (List Char)
+  | [] => [[]]
+  | x :: xs =>
+    if x == c then [] :: splitOnChar c xs
+    else match splitOnChar c xs with
+      | h :: t => (x :: h) :: t
+      | [] => [[x]]
+
 /-- `PATH`：`IDENT ("." IDENT)*`。 -/
 def path (cs : List Char) : Option (Path × List Char) :=
-  let (run, rest) := cs.span (fun c => isIdChar c || c == '.')
+  let run := cs.takeWhile (fun c => isIdChar c || c == '.')
+  let rest := cs.dropWhile (fun c => isIdChar c || c == '.')
   if run.isEmpty then none else
-  ((String.ofList run).splitOn "." |>.mapM (fun s => ident s.toList)).map (fun p => (p, rest))
+  ((splitOnChar '.' run).mapM ident).map (fun p => (p, rest))
 
 /-- `NAME`：`/` で始まり、`IDENT` を `/` でつないだもの。 -/
 def includeName (cs : List Char) : Option (String × List Char) :=
-  let (run, rest) := cs.span (fun c => isIdChar c || c == '/')
-  match (String.ofList run).splitOn "/" with
-  | "" :: segs =>
-    if segs.isEmpty || !segs.all (fun s => (ident s.toList).isSome) then none
+  let run := cs.takeWhile (fun c => isIdChar c || c == '/')
+  let rest := cs.dropWhile (fun c => isIdChar c || c == '/')
+  match splitOnChar '/' run with
+  | [] :: segs =>
+    if segs.isEmpty || !segs.all (fun s => (ident s).isSome) then none
     else some (String.ofList run, rest)
   | _ => none
 

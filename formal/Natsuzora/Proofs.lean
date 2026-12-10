@@ -716,4 +716,288 @@ theorem renderLevel_entry_fuel_sufficient (partials : List (String × String)) (
     simp at this ⊢
     omega
 
+/-! ### §4.2 PATH と include 名の文法との一致 -/
+
+/-- 区間を `c` でつなぐ（`splitOnChar` の逆）。 -/
+def joinSep (c : Char) : List (List Char) → List Char
+  | [] => []
+  | [s] => s
+  | s :: t :: ts => s ++ c :: joinSep c (t :: ts)
+
+theorem splitOnChar_ne_nil (c : Char) (l : List Char) : splitOnChar c l ≠ [] := by
+  induction l with
+  | nil => simp [splitOnChar]
+  | cons x xs ih =>
+    unfold splitOnChar
+    split
+    · simp
+    · split <;> simp
+
+theorem splitOnChar_no_sep (c : Char) (s : List Char) (h : c ∉ s) : splitOnChar c s = [s] := by
+  induction s with
+  | nil => simp [splitOnChar]
+  | cons x xs ih =>
+    have hx : x ≠ c := fun e => h (by simp [e])
+    have := ih (fun hm => h (by simp [hm]))
+    simp [splitOnChar, hx, this]
+
+theorem splitOnChar_append_sep (c : Char) (s r : List Char) (h : c ∉ s) :
+    splitOnChar c (s ++ c :: r) = s :: splitOnChar c r := by
+  induction s with
+  | nil => simp [splitOnChar]
+  | cons x xs ih =>
+    have hx : x ≠ c := fun e => h (by simp [e])
+    have := ih (fun hm => h (by simp [hm]))
+    simp [splitOnChar, hx, this]
+
+theorem splitOnChar_joinSep (c : Char) :
+    ∀ segs : List (List Char), segs ≠ [] → (∀ s ∈ segs, c ∉ s) →
+      splitOnChar c (joinSep c segs) = segs
+  | [], h, _ => absurd rfl h
+  | [s], _, hs => by simpa [joinSep] using splitOnChar_no_sep c s (hs s (by simp))
+  | s :: t :: ts, _, hs => by
+    have h1 := hs s (by simp)
+    have h2 := splitOnChar_joinSep c (t :: ts) (by simp) (fun u hu => hs u (by simp [hu]))
+    simp only [joinSep]
+    rw [splitOnChar_append_sep c s _ h1, h2]
+
+theorem joinSep_splitOnChar (c : Char) (l : List Char) : joinSep c (splitOnChar c l) = l := by
+  induction l with
+  | nil => simp [splitOnChar, joinSep]
+  | cons x xs ih =>
+    unfold splitOnChar
+    split
+    · rename_i hx
+      obtain ⟨a, b, hab⟩ : ∃ a b, splitOnChar c xs = a :: b := by
+        cases h : splitOnChar c xs with
+        | nil => exact absurd h (splitOnChar_ne_nil c xs)
+        | cons a b => exact ⟨a, b, rfl⟩
+      rw [hab] at ih ⊢
+      simp only [joinSep, ih, List.nil_append]
+      simp at hx
+      rw [hx]
+    · rename_i hx
+      cases h : splitOnChar c xs with
+      | nil => exact absurd h (splitOnChar_ne_nil c xs)
+      | cons h' t =>
+        simp only []
+        rw [h] at ih
+        cases t with
+        | nil => simp [joinSep] at ih ⊢; rw [ih]
+        | cons u v =>
+          simp only [joinSep] at ih ⊢
+          rw [← ih]
+          simp
+
+theorem dropWhile_head_not (p : Char → Bool) :
+    ∀ l : List Char, ∀ y ∈ (l.dropWhile p).head?, p y = false
+  | [] => by simp
+  | x :: xs => by
+    by_cases hx : p x = true
+    · simpa [List.dropWhile, hx] using dropWhile_head_not p xs
+    · intro y hy
+      simp [List.dropWhile, hx] at hy
+      subst hy
+      simpa using hx
+
+theorem splitOnChar_mem (d : Char) (l : List Char) :
+    ∀ seg ∈ splitOnChar d l, ∀ c ∈ seg, c ∈ l ∧ c ≠ d := by
+  induction l with
+  | nil => intro seg hseg c hc; simp [splitOnChar] at hseg; subst hseg; simp at hc
+  | cons x xs ih =>
+    intro seg hseg c hc
+    unfold splitOnChar at hseg
+    split at hseg
+    · rename_i hx
+      simp at hseg
+      rcases hseg with rfl | hseg
+      · simp at hc
+      · have := ih seg hseg c hc
+        exact ⟨List.mem_cons_of_mem _ this.1, this.2⟩
+    · rename_i hx
+      have hxd : x ≠ d := by simpa using hx
+      cases hres : splitOnChar d xs with
+      | nil => exact absurd hres (splitOnChar_ne_nil d xs)
+      | cons h t =>
+        rw [hres] at hseg ih
+        simp at hseg
+        rcases hseg with rfl | hseg
+        · simp at hc
+          rcases hc with rfl | hc
+          · exact ⟨by simp, hxd⟩
+          · have := ih h (by simp) c hc
+            exact ⟨List.mem_cons_of_mem _ this.1, this.2⟩
+        · have := ih seg (by simp [hseg]) c hc
+          exact ⟨List.mem_cons_of_mem _ this.1, this.2⟩
+
+/-- PATH の健全性：`path` が成功したとき、入力は `IDENT ("." IDENT)*` と残りに分かれ、
+最長一致で、残りの先頭は識別子の文字でも `.` でもない。 -/
+theorem path_sound (cs rest : List Char) (p : Path) (h : path cs = some (p, rest)) :
+    ∃ segs : List (List Char), segs ≠ [] ∧ cs = joinSep '.' segs ++ rest ∧
+      segs.mapM ident = some p ∧
+      (∀ s ∈ segs, ∀ c ∈ s, isIdChar c = true) ∧
+      (∀ y ∈ rest.head?, ¬(isIdChar y = true ∨ y = '.')) := by
+  unfold path at h
+  simp only [] at h
+  split at h
+  · simp at h
+  · rename_i hne
+    cases hm : (splitOnChar '.' (cs.takeWhile fun c => isIdChar c || c == '.')).mapM ident with
+    | none => simp [hm] at h
+    | some q =>
+      simp [hm] at h
+      obtain ⟨rfl, rfl⟩ := h
+      refine ⟨splitOnChar '.' (cs.takeWhile fun c => isIdChar c || c == '.'),
+        splitOnChar_ne_nil _ _, ?_, hm, ?_, ?_⟩
+      · rw [joinSep_splitOnChar]
+        exact (List.takeWhile_append_dropWhile).symm
+      · intro seg hseg c hc
+        have := splitOnChar_mem '.' _ seg hseg c hc
+        have hp := mem_takeWhile_prop this.1
+        simpa [this.2] using hp
+      · intro y hy
+        have := dropWhile_head_not (fun c => isIdChar c || c == '.') cs y hy
+        simpa using this
+
+theorem mem_joinSep (d : Char) :
+    ∀ (segs : List (List Char)) (c : Char), c ∈ joinSep d segs → c = d ∨ ∃ s ∈ segs, c ∈ s
+  | [], c, h => by simp [joinSep] at h
+  | [s], c, h => Or.inr ⟨s, by simp, by simpa [joinSep] using h⟩
+  | s :: t :: ts, c, h => by
+    simp only [joinSep, List.mem_append, List.mem_cons] at h
+    rcases h with h | rfl | h
+    · exact Or.inr ⟨s, by simp, h⟩
+    · exact Or.inl rfl
+    · rcases mem_joinSep d (t :: ts) c h with h | ⟨u, hu, hc⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨u, by simp [hu], hc⟩
+
+theorem mapM_ident_isSome :
+    ∀ (segs : List (List Char)) (p : Path), segs.mapM ident = some p → ∀ s ∈ segs, (ident s).isSome = true
+  | [], p, _ => by simp
+  | s :: t, p, h => by
+    intro u hu
+    simp only [List.mapM_cons] at h
+    cases hs : ident s with
+    | none => simp [hs] at h
+    | some a =>
+      cases ht : t.mapM ident with
+      | none => simp [hs, ht] at h
+      | some q =>
+        simp only [List.mem_cons] at hu
+        rcases hu with rfl | hu
+        · simp [hs]
+        · exact mapM_ident_isSome t q ht u hu
+
+/-- PATH の完全性：識別子の文字だけでできた `IDENT` を `.` でつないだ列に、識別子の文字でも
+`.` でもない文字で始まる残りが続けば、`path` は成功して、その識別子の列と残りを返す。 -/
+theorem path_complete (segs : List (List Char)) (rest : List Char) (p : Path)
+    (hne : segs ≠ []) (hm : segs.mapM ident = some p)
+    (hchars : ∀ s ∈ segs, ∀ c ∈ s, isIdChar c = true)
+    (hrest : ∀ y ∈ rest.head?, ¬(isIdChar y = true ∨ y = '.')) :
+    path (joinSep '.' segs ++ rest) = some (p, rest) := by
+  have hnodot : ∀ s ∈ segs, '.' ∉ s := by
+    intro s hs hd
+    have := hchars s hs '.' hd
+    simp [isIdChar, isAlpha] at this
+  have hrun : ∀ c ∈ joinSep '.' segs, (isIdChar c || c == '.') = true := by
+    intro c hc
+    rcases mem_joinSep '.' segs c hc with rfl | ⟨s, hs, hcs⟩
+    · simp
+    · simp [hchars s hs c hcs]
+  have hrest' : ∀ y ∈ rest.head?, (isIdChar y || y == '.') = false := by
+    intro y hy
+    have := hrest y hy
+    simpa using this
+  have key := takeWhile_dropWhile_append (p := fun c => isIdChar c || c == '.')
+    (joinSep '.' segs) rest hrun hrest'
+  unfold path
+  simp only [key.1, key.2]
+  have hnotempty : (joinSep '.' segs).isEmpty = false := by
+    have hsome := mapM_ident_isSome segs p hm
+    cases segs with
+    | nil => exact absurd rfl hne
+    | cons s t =>
+      cases t with
+      | nil =>
+        have := hsome s (by simp)
+        cases s with
+        | nil => simp [ident] at this
+        | cons c cs => simp [joinSep]
+      | cons u v => simp [joinSep]
+  simp [hnotempty, splitOnChar_joinSep '.' segs hne hnodot, hm]
+
+/-- include 名の `splitOnChar` による分解：先頭の `/` のあとに区間が並ぶ。 -/
+theorem includeName_split (segs : List (List Char)) (rest : List Char) (hne : segs ≠ [])
+    (hchars : ∀ s ∈ segs, ∀ c ∈ s, isIdChar c = true)
+    (hrest : ∀ y ∈ rest.head?, ¬(isIdChar y = true ∨ y = '/')) :
+    (('/' :: joinSep '/' segs ++ rest).takeWhile fun c => isIdChar c || c == '/') =
+        '/' :: joinSep '/' segs ∧
+    (('/' :: joinSep '/' segs ++ rest).dropWhile fun c => isIdChar c || c == '/') = rest ∧
+    splitOnChar '/' ('/' :: joinSep '/' segs) = [] :: segs := by
+  have hnoslash : ∀ s ∈ segs, '/' ∉ s := by
+    intro s hs hd
+    have := hchars s hs '/' hd
+    simp [isIdChar, isAlpha] at this
+  have hrun : ∀ c ∈ '/' :: joinSep '/' segs, (isIdChar c || c == '/') = true := by
+    intro c hc
+    simp only [List.mem_cons] at hc
+    rcases hc with rfl | hc
+    · simp
+    · rcases mem_joinSep '/' segs c hc with rfl | ⟨s, hs, hcs⟩
+      · simp
+      · simp [hchars s hs c hcs]
+  have hrest' : ∀ y ∈ rest.head?, (isIdChar y || y == '/') = false := by
+    intro y hy
+    simpa using hrest y hy
+  have key := takeWhile_dropWhile_append (p := fun c => isIdChar c || c == '/')
+    ('/' :: joinSep '/' segs) rest hrun hrest'
+  refine ⟨?_, ?_, ?_⟩
+  · simpa using key.1
+  · simpa using key.2
+  · simp [splitOnChar, splitOnChar_joinSep '/' segs hne hnoslash]
+
+/-- include 名の完全性：識別子を `/` でつないだ名前に、識別子の文字でも `/` でもない文字で
+始まる残りが続けば、`includeName` は成功する。 -/
+theorem includeName_complete (segs : List (List Char)) (rest : List Char) (p : Path)
+    (hne : segs ≠ []) (hm : segs.mapM ident = some p)
+    (hchars : ∀ s ∈ segs, ∀ c ∈ s, isIdChar c = true)
+    (hrest : ∀ y ∈ rest.head?, ¬(isIdChar y = true ∨ y = '/')) :
+    includeName ('/' :: joinSep '/' segs ++ rest) =
+      some (String.ofList ('/' :: joinSep '/' segs), rest) := by
+  obtain ⟨h1, h2, h3⟩ := includeName_split segs rest hne hchars hrest
+  have hsome := mapM_ident_isSome segs p hm
+  unfold includeName
+  simp only [h1, h2, h3]
+  have : segs.isEmpty = false := by cases segs <;> simp_all
+  have hall : segs.all (fun s => (ident s).isSome) = true := by
+    simp only [List.all_eq_true]
+    exact hsome
+  simp [this, hall]
+
+/-- include 名の区間に、識別子でないもの（予約語、`_` で始まる名前、空）があれば、`includeName` は失敗する。 -/
+theorem includeName_rejects_bad_segment (segs : List (List Char)) (rest : List Char)
+    (hne : segs ≠ []) (hchars : ∀ s ∈ segs, ∀ c ∈ s, isIdChar c = true)
+    (hrest : ∀ y ∈ rest.head?, ¬(isIdChar y = true ∨ y = '/'))
+    (hbad : ∃ s ∈ segs, ident s = none) :
+    includeName ('/' :: joinSep '/' segs ++ rest) = none := by
+  obtain ⟨h1, h2, h3⟩ := includeName_split segs rest hne hchars hrest
+  obtain ⟨s, hs, hsn⟩ := hbad
+  unfold includeName
+  simp only [h1, h2, h3]
+  have : segs.all (fun s => (ident s).isSome) = false := by
+    simp only [List.all_eq_false]
+    exact ⟨s, hs, by simp [hsn]⟩
+  simp [this]
+
+/-- 予約語を区間にした include 名は拒否される（§4.5.5）。 -/
+theorem includeName_rejects_reserved (w : String) (hw : w ∈ reserved) (rest : List Char)
+    (hrest : ∀ y ∈ rest.head?, ¬(isIdChar y = true ∨ y = '/')) :
+    includeName ('/' :: w.toList ++ rest) = none := by
+  have hchars : ∀ w ∈ reserved, ∀ c ∈ w.toList, isIdChar c = true := by decide
+  have := includeName_rejects_bad_segment [w.toList] rest (by simp)
+    (by intro s hs; simp at hs; subst hs; exact hchars w hw) hrest
+    ⟨w.toList, by simp, ident_rejects_reserved w hw⟩
+  simpa [joinSep] using this
+
 end Natsuzora
