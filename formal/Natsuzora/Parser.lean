@@ -33,6 +33,7 @@ inductive Node where
   | unlessN (p : Path) (body : List Node)
   | eachN (p : Path) (name : String) (body : List Node)
   | includeN (name : String) (args : List (String × Path))
+  deriving Repr
 
 /-- §2.2 の予約語。 -/
 def reserved : List String :=

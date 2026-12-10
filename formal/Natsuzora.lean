@@ -12,3 +12,5 @@ import Natsuzora.LexProofs
 import Natsuzora.TrimProofs
 import Natsuzora.EndToEnd
 import Natsuzora.RenderExamples
+import Natsuzora.RenderInclude
+import Natsuzora.RenderGolden

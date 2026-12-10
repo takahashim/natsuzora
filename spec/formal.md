@@ -263,20 +263,34 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 ## `render` の例
 
-`render` を `rfl` で評価させると、字句解析、構文解析、評価のすべてを Lean に計算させるので、重くなる。
-`RenderExamples.lean` では、計算させる代わりに、次の 3 つを与える。
+`render ... = r` を、Lean に `rfl` で一度に計算させると、字句解析、構文解析、評価の計算が 1 つの等式の
+中で絡み、ブロック、`each`、`include`、trim、コメントを含む例で重くなる。実測では、21 件のうち
+9 件が、メモリを 1.5 GB 以上使って見張りに止められた。次の 3 つで、重さを避ける。
 
-1. トークン列：`WFToks` と `unlex`（`tokenize_iff` で `tokenize` が成功する）。
-2. 項目の列の導出：`Derives`（`parse_iff` で `parse` が成功する）。
-3. 節点の評価：`var_escapes`、`if_true_branch`、`each_shadowing`、`var_stringify_error` など、証明した規則。
+1. **3 段に分ける**：字句と構文（`frontEnd src = some nodes`）、入力データの検査（`decide`）、節点の評価
+   （`renderLevel ... nodes = r`）を、それぞれ `rfl` と `decide` で示す（`RenderExamples.lean` の
+   `render_stage`）。この形なら、21 件とも 0.6 秒、400〜450 MB で通る。
+2. **節点の列を値として書く**：`nodes` を Lean に計算させて埋めると、未評価の式のまま次の段に渡って、
+   かえって重くなる。そこで、節点の列は、コンパイル済みの実行ファイル `front` が `frontEnd` を計算した値を
+   書き込む。例は、`golden.json` の事例から、`gen_golden.rb` が `Natsuzora/RenderGolden.lean` に書き出す。
+   例を足すときは、`golden.json` に事例を足して、`ruby gen_golden.rb` を実行する。
+3. **循環する `include` は定理で示す**：再帰の展開が絡んで、3 段に分けても重い。`include` の 1 回分の規則
+   `includeStep_run` と、循環の定理 `include_cycle` を `rw` で当てる（`RenderInclude.lean`）。`show` や `exact`
+   で `renderNode` の定義を展開しながら照合させると、同じように重くなるので、`renderNode_includeN` を `rw`
+   で使う。
 
-この組み合わせは `render_ok_of` と `render_error_of` にまとめてある。
-1 件の例の証明は 20 行ほどで、`check.sh` の中で 1 秒ほどで検査される（メモリは Lean の基準の約 700 MB のまま）。
-この形は、計算の量が例の大きさによらず、与えた導出の大きさだけで決まる。
+## 重い処理の見張り
+
+macOS では、`ulimit -v` と `ulimit -d` が使えず（`setrlimit failed`）、Lean の `-M`（メモリ）と `-T`
+（決定的な打ち切り）も、カーネルでの評価の暴走を止めない（実測：`-M 2048 -T 20000` を付けても 12 秒で
+6.7 GB に達した）。そのため、`guard.sh` が、`lake build` などを動かしながら、0.5 秒ごとに Lean のプロセスの
+メモリを調べ、2.5 GB（環境変数 `GUARD_MB` で変える。通常は約 700〜900 MB）を超えたら止める。
+`check.sh` は、すべてのビルドを `guard.sh` の下で行う。暴走の速さは約 0.5 GB/秒なので、超過は 0.3 GB 程度で
+収まる。止められた例は、上の 3 つのどれかで書き直す。
 
 ## CI
 
-- Lean は elan で入れ、`formal/.lake` をキャッシュする（`.github/workflows/formal.yml`）。ビルドは `formal/check.sh` で行う。証明の検査は軽く（全体で約 20 秒、プロセス 1 つが約 800 MB）、`lakefile.lean` で Lean のメモリを 3 GB に絞ってある。重くなるのは、`render` の例を `rfl` で評価させたときと、全列挙の照合（数十万〜数百万件）である。前者は、`render` を計算させず、証明した定理を組み合わせて示す（`RenderExamples.lean`、下の「`render` の例」）。
+- Lean は elan で入れ、`formal/.lake` をキャッシュする（`.github/workflows/formal.yml`）。ビルドは `formal/check.sh` で行う。証明の検査は軽く（全体で約 15 秒、プロセス 1 つが約 900 MB）、`guard.sh` が Lean のメモリを見張る（「重い処理の見張り」）。重くなるのは、`render` の例を一度に `rfl` で評価させたときと、全列挙の照合（数十万〜数百万件）である。前者は、「`render` の例」の形で避ける。
 - PR と push では、共有テストを Lean で確かめ、小さな N の全列挙で Rust、Ruby と照合する。証明は `lake build` が検査する。
 - PR と push の照合には、生成器による 512 ケースも含める。大きな N の全列挙と、生成器による大量のケースは夜間に回す（未実装）。
 

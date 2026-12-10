@@ -140,4 +140,80 @@ example : render "{[ x ]}" (.obj [("x", .null)]) [] = .error .type := by
   · rw [renderLevel_succ, renderNodes_single]
     exact var_stringify_error _ _ _ _ .null .type rfl rfl
 
+/-! ### 3 段に分ける補助
+
+`render ... = r` を `rfl` で一度に計算させると、字句解析、構文解析、評価の計算が 1 つの等式の中で
+絡み、ブロックや `each`、`include` を含む例で重くなる。3 段に分けて、それぞれを `rfl` で確かめれば軽い。
+
+1. `frontEnd src = some nodes`：字句解析と構文解析。`nodes` は、`rfl` が計算して埋める。
+2. 入力データの検査：`decide`。
+3. 節点の評価：`renderLevel ... nodes = r`。 -/
+
+/-- 字句解析と構文解析。 -/
+def frontEnd (src : String) : Option (List Node) :=
+  match tokenize src with
+  | .ok toks => parse (applyTrim toks)
+  | .error _ => none
+
+theorem render_ok_of_front (src : String) (kvs : List (String × Value)) (ps : List (String × String))
+    (nodes : List Node) (out : String) (hf : frontEnd src = some nodes)
+    (hv : (Value.obj kvs).validRoot = true)
+    (he : renderLevel ps (ps.length + 1) [] { root := kvs } nodes = .ok out) :
+    render src (.obj kvs) ps = .ok out := by
+  unfold frontEnd at hf
+  cases ht : tokenize src with
+  | error e => rw [ht] at hf; simp at hf
+  | ok toks =>
+    rw [ht] at hf
+    simp only [render, ht, hf, hv, Bool.not_true, ite_false, Bool.false_eq_true, he]
+
+theorem render_error_of_front (src : String) (kvs : List (String × Value))
+    (ps : List (String × String)) (nodes : List Node) (err : Error)
+    (hf : frontEnd src = some nodes) (hv : (Value.obj kvs).validRoot = true)
+    (he : renderLevel ps (ps.length + 1) [] { root := kvs } nodes = .error err) :
+    render src (.obj kvs) ps = .error err := by
+  unfold frontEnd at hf
+  cases ht : tokenize src with
+  | error e => rw [ht] at hf; simp at hf
+  | ok toks =>
+    rw [ht] at hf
+    simp only [render, ht, hf, hv, Bool.not_true, ite_false, Bool.false_eq_true, he]
+
+/-- 入力データが不正なら、構文が正しくても、型エラーになる。 -/
+theorem render_type_error_of_front (src : String) (data : Value) (ps : List (String × String))
+    (nodes : List Node) (hf : frontEnd src = some nodes) (hv : data.validRoot = false) :
+    render src data ps = .error .type := by
+  unfold frontEnd at hf
+  cases ht : tokenize src with
+  | error e => rw [ht] at hf; simp at hf
+  | ok toks =>
+    rw [ht] at hf
+    exact render_data_before_eval src data ps toks nodes ht hf hv
+
+/-- 字句解析か構文解析が失敗すれば、入力データによらず、構文エラーになる。 -/
+theorem render_parse_error_of_front (src : String) (data : Value) (ps : List (String × String))
+    (hf : frontEnd src = none) : render src data ps = .error .parse := by
+  unfold frontEnd at hf
+  cases ht : tokenize src with
+  | error e =>
+    have := tokenize_error_parse src e ht
+    subst this
+    simp [render, ht]
+  | ok toks =>
+    rw [ht] at hf
+    exact render_parse_error_first src data ps toks ht hf
+
+/-- `render ... = r` を、3 段に分けて `rfl` と `decide` で示す。節点の列 `nodes` は、値として与える
+（Lean に計算させると、未評価の式のまま次の段に渡って、重くなる）。`nodes` は、`front` の出力から、
+`gen_golden.rb` が書き込む。 -/
+macro "render_stage " n:term : tactic =>
+  `(tactic| first
+    | exact render_ok_of_front _ _ _ $n _ (by rfl) (by decide) (by rfl)
+    | exact render_error_of_front _ _ _ $n _ (by rfl) (by decide) (by rfl)
+    | exact render_type_error_of_front _ _ _ $n (by rfl) (by decide))
+
+/-- 字句解析か構文解析が失敗する例。 -/
+macro "render_stage_fail" : tactic =>
+  `(tactic| exact render_parse_error_of_front _ _ _ (by rfl))
+
 end Natsuzora

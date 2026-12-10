@@ -19,3 +19,7 @@ lean_exe worker where
 lean_exe enum where
   root := `Enum.Main
   moreLeanArgs := #["-M", "3072", "-j", "1"]
+
+lean_exe front where
+  root := `Front.Main
+  moreLeanArgs := #["-M", "3072", "-j", "1"]
