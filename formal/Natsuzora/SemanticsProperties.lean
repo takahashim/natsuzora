@@ -230,4 +230,153 @@ theorem xss_safe (ps : List (String × String)) (hps : PartialsSafe ps)
   | each_cons_head_error => intro _ out hr; cases hr
   | each_cons_tail_error => intro _ out hr; cases hr
 
+/-! ### 合成：節点の列の評価は、前半と後半の評価の合成である -/
+
+/-- 前半と後半のそれぞれの結果から、全体の結果が決まる。前半がエラーなら、後半は評価されない。 -/
+theorem evalNodes_append {ps : List (String × String)} {stack : List String} {env : Env}
+    {a b : List Node} {ra rb : Except Error String}
+    (h1 : EvalNodes ps stack env a ra) (h2 : EvalNodes ps stack env b rb) :
+    EvalNodes ps stack env (a ++ b) (do let x ← ra; let y ← rb; pure (x ++ y)) := by
+  have hf : remaining ps stack < remaining ps stack + 1 := Nat.lt_succ_self _
+  rw [← renderLevel_iff_eval ps _ stack env (a ++ b) _ hf]
+  have e1 := (renderLevel_iff_eval ps _ stack env a ra hf).mpr h1
+  have e2 := (renderLevel_iff_eval ps _ stack env b rb hf).mpr h2
+  show renderNodes _ env (a ++ b) = _
+  rw [renderNodes_append]
+  have e1' : renderNodes _ env a = ra := e1
+  have e2' : renderNodes _ env b = rb := e2
+  rw [e1', e2']
+
+/-- テキストだけの列は、そのテキストの連結になる。 -/
+theorem evalNodes_texts (ps : List (String × String)) (stack : List String) (env : Env)
+    (ss : List String) : EvalNodes ps stack env (ss.map Node.text) (.ok (String.join ss)) := by
+  induction ss with
+  | nil => exact Eval.nodes_nil _ _
+  | cons s ss ih =>
+    have := Eval.nodes_cons_ok stack env (.text s) (ss.map Node.text) s (String.join ss)
+      (Eval.text _ _ _) ih
+    simpa [String.join_cons] using this
+
+/-! ### 段階：エラーがどの段階で起きるか -/
+
+/-- 構文エラーは、字句規則と文法に合わない入力か、評価の途中で読み込んだパーシャルの構文エラーである。
+どちらでもなければ、構文エラーにならない。 -/
+theorem render_parse_error_cases {src : String} {data : Value} {ps : List (String × String)}
+    (h : render src data ps = .error .parse) :
+    (¬ ∃ nodes, Loads src nodes) ∨
+      ∃ nodes kvs, Loads src nodes ∧ data = .obj kvs ∧ data.validRoot = true ∧
+        EvalNodes ps [] { root := kvs } nodes (.error .parse) := by
+  have hs := (render_iff src data ps _).mp h
+  generalize ho : (Outcome.error Error.parse) = o at hs
+  cases hs with
+  | reject hn => exact Or.inl hn
+  | bad_data nodes hl hd => cases ho
+  | run nodes kvs r hl hd hv he =>
+    right
+    refine ⟨nodes, kvs, hl, hd, hv, ?_⟩
+    cases r with
+    | ok out => simp [toOutcome] at ho
+    | error e =>
+      simp [toOutcome] at ho
+      subst ho
+      exact he
+
+/-- 入力データの不正（連想配列でない、禁じられた値を含む）による型エラーは、構文が正しければ必ず起き、
+評価には進まない。 -/
+theorem render_data_error {src : String} {data : Value} {ps : List (String × String)}
+    {nodes : List Node} (hl : Loads src nodes) (hd : data.validRoot = false) :
+    render src data ps = .error .type :=
+  (render_iff src data ps _).mpr (RenderSpec.bad_data nodes hl hd)
+
+/-! ### `if` と `unless` の双対（§4.5.1） -/
+
+/-- 同じ値に対して、`if`（`else` なし）と `unless` は、本体の評価と空の出力を、入れ替えた形になる。 -/
+theorem if_unless_dual {ps : List (String × String)} {stack : List String} {env : Env}
+    {p : Path} {v : Value} {body : List Node} {r : Except Error String}
+    (hv : env.resolve p = .ok v) (hb : EvalNodes ps stack env body r) :
+    (v.truthy = true → EvalNode ps stack env (.ifN p body none) r ∧
+        EvalNode ps stack env (.unlessN p body) (.ok "")) ∧
+    (v.truthy = false → EvalNode ps stack env (.ifN p body none) (.ok "") ∧
+        EvalNode ps stack env (.unlessN p body) r) :=
+  ⟨fun ht => ⟨Eval.if_then _ _ _ _ _ _ _ hv ht hb, Eval.unless_skip _ _ _ _ _ hv ht⟩,
+    fun ht => ⟨Eval.if_empty _ _ _ _ _ hv ht, Eval.unless_body _ _ _ _ _ _ hv ht hb⟩⟩
+
+/-! ### `each` の反復の順序（§4.5.2） -/
+
+/-- 反復は左から右へ行われ、最初のエラーで止まる：先頭の反復がエラーなら、残りの反復は評価されない。 -/
+theorem each_first_error {ps : List (String × String)} {stack : List String} {env : Env}
+    {name : String} {body : List Node} {it : Value} {its : List Value} {e : Error}
+    {r : Except Error String} (hb : env.binds name = false)
+    (h1 : EvalNodes ps stack { env with scopes := [(name, it)] :: env.scopes } body (.error e))
+    (hr : Eval ps stack env (.each name body (it :: its)) r) : r = .error e := by
+  have hf : remaining ps stack < remaining ps stack + 1 := Nat.lt_succ_self _
+  have := Eval.each_cons_head_error stack env name body it its e hb h1
+  have i1 := eval_impl ps this (remaining ps stack) hf
+  have i2 := eval_impl ps hr (remaining ps stack) hf
+  simp only [Impl] at i1 i2
+  rw [← i1, ← i2]
+
+/-! ### スコープ（§5） -/
+
+/-- 節点の列の評価の分解：先頭がエラーならそのエラー、そうでなければ、先頭の出力と、残りの評価の結果を連結する。
+残りの節点は、先頭の節点と同じ環境（`env`）と同じ呼び出し中の名前（`stack`）で評価される。したがって、
+先頭の節点が導入する束縛（`each` の反復変数、`include` の引数）は、残りの節点からは見えない。 -/
+theorem evalNodes_cons_inv {ps : List (String × String)} {stack : List String} {env : Env}
+    {n : Node} {ns : List Node} {r : Except Error String}
+    (h : EvalNodes ps stack env (n :: ns) r) :
+    (∃ e, EvalNode ps stack env n (.error e) ∧ r = .error e) ∨
+    (∃ a, EvalNode ps stack env n (.ok a) ∧
+      ∃ rt, EvalNodes ps stack env ns rt ∧ r = (rt.map (a ++ ·))) := by
+  generalize hj : Judge.nodes (n :: ns) = j at h
+  cases h with
+  | nodes_cons_ok _ _ n' ns' a b h1 h2 =>
+    cases hj
+    exact Or.inr ⟨a, h1, .ok b, h2, rfl⟩
+  | nodes_cons_head_error _ _ n' ns' e h =>
+    cases hj
+    exact Or.inl ⟨e, h, rfl⟩
+  | nodes_cons_tail_error _ _ n' ns' a e h1 h2 =>
+    cases hj
+    exact Or.inr ⟨a, h1, .error e, h2, rfl⟩
+  | _ => cases hj
+
+/-- `include` の引数は、同名の変数に優先する（§5.2、§4.6.2）。 -/
+theorem include_arg_wins (env : Env) (bound : List (String × Value)) (k : String) (v : Value)
+    (h : assoc k bound = some v) :
+    ({ env with scopes := bound :: env.scopes } : Env).lookup k = some v :=
+  lookup_scope_before_root env bound k v h
+
+/-- `include` の引数にない名前は、呼び出し元の環境のとおりに解決される（呼び出し元の変数は、
+パーシャルから読み取れる、§4.6.2 の 5）。 -/
+theorem include_caller_visible (env : Env) (bound : List (String × Value)) (k : String)
+    (h : assoc k bound = none) :
+    ({ env with scopes := bound :: env.scopes } : Env).lookup k = env.lookup k := by
+  simp [Env.lookup, h]
+
+/-! ### エラーの出どころ -/
+
+/-- 未定義参照、シャドーイング違反、Include エラーは、構文と入力データの検査を通ったあとの、評価でしか起きない。 -/
+theorem render_eval_error {src : String} {data : Value} {ps : List (String × String)}
+    {e : Error} (he : e = .undefinedVariable ∨ e = .shadowing ∨ e = .include)
+    (h : render src data ps = .error e) :
+    ∃ nodes kvs, Loads src nodes ∧ data = .obj kvs ∧ data.validRoot = true ∧
+      EvalNodes ps [] { root := kvs } nodes (.error e) := by
+  have hs := (render_iff src data ps _).mp h
+  generalize ho : (Outcome.error e) = o at hs
+  cases hs with
+  | reject hn =>
+    cases ho
+    rcases he with h | h | h <;> cases h
+  | bad_data nodes hl hd =>
+    cases ho
+    rcases he with h | h | h <;> cases h
+  | run nodes kvs r hl hd hv hev =>
+    refine ⟨nodes, kvs, hl, hd, hv, ?_⟩
+    cases r with
+    | ok out => simp [toOutcome] at ho
+    | error e' =>
+      simp [toOutcome] at ho
+      subst ho
+      exact hev
+
 end Natsuzora
