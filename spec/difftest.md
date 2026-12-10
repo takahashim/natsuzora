@@ -131,7 +131,7 @@ Ruby 実装と Rust 実装が、同一のテンプレート＋データから完
 | トリガ | 内容 |
 |--------|------|
 | PR / push | 固定シード・512 ケースの PBT（数秒〜数十秒で完了すること） |
-| 夜間（cron） | ランダムシード・時間制（15 分）の PBT ＋ cargo-fuzz。乖離時は最小ケースを artifact 保存し issue 化 |
+| 夜間（cron） | `.github/workflows/nightly.yml`：Lean ワーカーを基準に、大きな N の全列挙（5 ケース）と、ランダムシードの生成器 10 万件を比べる（`formal/nightly.sh`）。乖離時はログと proptest の回帰ファイルを artifact 保存し、issue 化する。cargo-fuzz は、まだ含まない |
 
 固定シード実行は再現性のため、シード値をログに必ず出力する。
 
