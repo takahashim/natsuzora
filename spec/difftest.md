@@ -190,6 +190,16 @@ echo '{"id":1,"template":"Hi {[ n ]}","data":{"n":"x"}}' | bundle exec ruby -Ili
 
 - ドライバからの起動コマンドは環境変数 `NATSUZORA_DIFFTEST_RUBY_CMD` で上書きできる（空白区切り、リポジトリルートで実行される）。例: `NATSUZORA_DIFFTEST_RUBY_CMD="ruby -Iruby/lib ruby/exe/natsuzora-difftest-worker"`
 
+## Lean ワーカーとの比較
+
+環境変数 `NATSUZORA_DIFFTEST_LEAN_CMD` に Lean ワーカー（`spec/formal.md`）の起動コマンドを渡すと、`natsuzora-difftest` の `lean_check` テストが次を行う。
+
+- 共有テスト `tests/*.json` を Lean ワーカーに送り、`expected` と `error` で確かめる。
+- JSONL のケース（`NATSUZORA_DIFFTEST_CASES`、または `tests/difftest-corpus/*.jsonl`）を、Rust、Ruby、Lean の3者で比べる。
+
+Lean ワーカーは、まだ定義していない入力に `{"id", "unsupported": true}` を返す。ドライバはそのケースを飛ばし、件数を報告する。
+Lean と比べるときだけ、実装の `ReservedWordError` を `ParseError` と読み替える。
+
 ## 非目標
 
 - パフォーマンス比較（スループット差は検証対象外）

@@ -3,6 +3,24 @@
 Monorepo-wide changelog (spec, Rust, Ruby, tree-sitter).
 Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
+## Unreleased
+
+### Added
+- Formal specification in Lean 4 (`formal/`, `spec/formal.md`): the Lean
+  worker answers the difftest protocol and is the oracle for the
+  differential driver (`NATSUZORA_DIFFTEST_LEAN_CMD`).
+- Differential driver: JSONL case files and the shared tests can be
+  checked against external workers.
+
+### Changed
+- Spec: out-of-range integers and data that is not an object are type
+  errors, checked over the whole input data (3.2); the order of checks
+  (6); which text a trim applies to (4.3.3).
+
+### Fixed
+- Rust, Ruby: a tag that never closes at the end of the input (`{[`,
+  `{[-`) was silently accepted; it is now a syntax error (spec 6).
+
 ## 0.4.1
 
 ### Added

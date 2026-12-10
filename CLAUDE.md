@@ -11,6 +11,7 @@ natsuzora/
 ├── tests/          # 共有テストケース（*.json）
 ├── rust/           # Rust実装
 ├── ruby/           # Ruby実装
+├── formal/         # 形式仕様（Lean 4。spec/formal.md）
 └── tree-sitter/    # Tree-sitter文法（シンタックスハイライト用）
 ```
 
@@ -32,6 +33,15 @@ cd ruby
 bundle install       # 依存関係インストール
 bundle exec rspec    # テスト実行
 bundle exec rubocop  # Lint
+```
+
+### 形式仕様（Lean）
+
+```bash
+cd formal
+lake build worker enum      # Lean ワーカーと全列挙の生成器
+cd ../rust
+NATSUZORA_DIFFTEST_LEAN_CMD=formal/.lake/build/bin/worker cargo test -p natsuzora-difftest
 ```
 
 ### Tree-sitter

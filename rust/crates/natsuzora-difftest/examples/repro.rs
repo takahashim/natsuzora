@@ -16,4 +16,7 @@ fn main() {
 
     println!("rust: {:?}", runner::run_rust(&case));
     println!("ruby: {:?}", worker::run_ruby(&case));
+    if let Some(lean) = worker::run_lean(&case) {
+        println!("lean: {lean:?}");
+    }
 }
