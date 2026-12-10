@@ -1,4 +1,4 @@
-# ミニテンプレート言語 Natsuzora v4.1 BNF（EBNF表記）
+# ミニテンプレート言語 Natsuzora v4.2 BNF（EBNF表記）
 
 ## 前提（文字コード）
 

@@ -40,6 +40,10 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   compared with the Lean worker (`lean_agrees`).
 
 ### Changed
+- Spec v4.2 (`spec/spec.md`, `spec/bnf.md`): adds 2.0 (invalid UTF-8 is a
+  parse error), clarifies 4.3.3 (trim of emptied texts), states that
+  duplicate include argument names are a syntax error, and unifies
+  `BANG`/`EXCLAIM` in `bnf.md`.
 - Spec 2.0: templates and partials must be valid UTF-8 (RFC 3629); anything
   else is a parse error, checked once before lexing (for a partial, when its
   `include` is evaluated). Rust (`render_bytes`, `parse_bytes`; partial files

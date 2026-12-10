@@ -1,8 +1,8 @@
-# ミニマルテンプレート言語 Natsuzora 仕様書 v4.1
+# ミニマルテンプレート言語 Natsuzora 仕様書 v4.2
 
 ## 0. メタ情報
 
-- Version: 4.1
+- Version: 4.2
 - Status: 確定
 - 対象実装: Rust / Ruby （共通仕様）
 - ファイル拡張子: `.ntzr`
