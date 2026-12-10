@@ -1,0 +1,100 @@
+name: Nightly differential check (Lean as the oracle)
+
+# 毎晩、Lean ワーカーを基準に、Rust 実装と Ruby 実装を、大きな N の全列挙と生成器で比べる。
+# PR ごとの検査（formal.yml）は小さい N で、ここは大きい N で、時間を使う。
+# 乖離があれば、ログを artifact に保存し、issue を立てる（spec/difftest.md の CI 運用）。
+
+on:
+  schedule:
+    - cron: "17 18 * * *" # 毎日 03:17 JST
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: "full（夜間と同じ）か smoke（縮小版。動作確認用）"
+        default: full
+        type: choice
+        options: [full, smoke]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  difftest:
+    name: ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [chars6, charscrtab5, tagchars5, frag4, include3, generator]
+    env:
+      SCALE: ${{ inputs.scale || 'full' }}
+      NIGHTLY_DIR: ${{ github.workspace }}/nightly-out
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Lean build
+        uses: actions/cache@v4
+        with:
+          path: formal/.lake
+          key: lake-${{ hashFiles('formal/lean-toolchain', 'formal/**/*.lean') }}
+
+      - name: Build the Lean worker and the enumerator
+        run: ./check.sh
+        working-directory: formal
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      - name: Install Ruby dependencies
+        run: bundle install --jobs 4 --retry 3
+        working-directory: ruby
+
+      - name: Compare
+        run: ./nightly.sh ${{ matrix.case }}
+        working-directory: formal
+
+      - name: Keep the log and any proptest regressions
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-${{ matrix.case }}
+          path: |
+            nightly-out/*.log
+            rust/crates/natsuzora-difftest/tests/*.proptest-regressions
+          if-no-files-found: ignore
+
+  report:
+    name: Open an issue on a divergence
+    needs: difftest
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Nightly differential check failed ($(date -u +%F))" \
+            --body "The nightly check failed: $RUN_URL
+
+          The logs of the failing cases (the minimal case, and the results of Rust, Ruby and Lean) are in the run's artifacts. Fix the implementation or, if the spec is ambiguous, spec/spec.md first (see spec/difftest.md, the workflow for a divergence)."

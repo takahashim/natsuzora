@@ -379,4 +379,193 @@ theorem render_eval_error {src : String} {data : Value} {ps : List (String × St
       subst ho
       exact hev
 
+/-! ### 出力の出自
+
+出力は、3 種類の部品の連結である。テンプレート（かパーシャル）のテキスト、データの文字列を
+エスケープしたもの、`unsecure` が出力する、エスケープしないデータの文字列。
+`xss_safe` は、`unsecure` がなければ、特別な文字がテキストにしか現れないことを言う。ここでは、出力のすべてが、
+この 3 種類のどれかであることを、部品に分けた形で示す。 -/
+
+/-- 出力の部品。 -/
+inductive Seg where
+  /-- テンプレートかパーシャルのテキスト（そのまま）。 -/
+  | text (s : String)
+  /-- データの文字列 `s` を、HTML エスケープしたもの。 -/
+  | esc (s : String)
+  /-- `unsecure` による、エスケープしないデータの文字列。 -/
+  | raw (s : String)
+
+/-- 部品が出力する文字列。 -/
+def Seg.out : Seg → String
+  | .text s => s
+  | .esc s => escape s
+  | .raw s => s
+
+mutual
+  /-- テンプレートに書かれたテキストの文字列。 -/
+  def textsNode : Node → List String
+    | .text s => [s]
+    | .var _ _ => []
+    | .unsecure _ => []
+    | .ifN _ t e => textsNodes t ++ textsOpt e
+    | .unlessN _ body => textsNodes body
+    | .eachN _ _ body => textsNodes body
+    | .includeN _ _ => []
+
+  def textsNodes : List Node → List String
+    | [] => []
+    | n :: ns => textsNode n ++ textsNodes ns
+
+  def textsOpt : Option (List Node) → List String
+    | none => []
+    | some b => textsNodes b
+end
+
+def JTexts : Judge → List String
+  | .node n => textsNode n
+  | .nodes ns => textsNodes ns
+  | .each _ body _ => textsNodes body
+
+/-- 読み込めるパーシャルに書かれたテキストの文字列。 -/
+def PartialText (ps : List (String × String)) (s : String) : Prop :=
+  ∃ k src body, (k, src) ∈ ps ∧ Loads src body ∧ s ∈ textsNodes body
+
+/-- 部品が、評価の対象 `j` に対して許される：テキストは、`j` かパーシャルに書かれたもの。
+エスケープした部品は、いつでもよい。そのままの部品は、`unsecure` がある場合に限る。 -/
+def SegOk (ps : List (String × String)) (j : Judge) : Seg → Prop
+  | .text s => s ∈ JTexts j ∨ PartialText ps s
+  | .esc _ => True
+  | .raw _ => ¬ JSafe j ∨ ¬ PartialsSafe ps
+
+theorem SegOk.mono {ps : List (String × String)} {j j' : Judge}
+    (ht : ∀ s ∈ JTexts j, s ∈ JTexts j') (hs : ¬ JSafe j → ¬ JSafe j') {seg : Seg}
+    (h : SegOk ps j seg) : SegOk ps j' seg := by
+  cases seg with
+  | text s => rcases h with h | h; exact Or.inl (ht s h); exact Or.inr h
+  | esc s => trivial
+  | raw s => rcases h with h | h; exact Or.inl (hs h); exact Or.inr h
+
+theorem join_segs_append (a b : List Seg) :
+    String.join ((a ++ b).map Seg.out) = String.join (a.map Seg.out) ++ String.join (b.map Seg.out) := by
+  simp [String.join_append]
+
+/-- 出力の出自：出力は、許された部品の連結である。 -/
+theorem output_provenance (ps : List (String × String))
+    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
+    (h : Eval ps stack env j r) :
+    ∀ out, r = .ok out → ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
+      ∀ seg ∈ segs, SegOk ps j seg := by
+  induction h with
+  | text _ _ s =>
+    intro out hr
+    cases hr
+    exact ⟨[.text s], by simp [Seg.out], by simp [SegOk, JTexts, textsNode]⟩
+  | var_unresolved => intro out hr; cases hr
+  | var_ok _ _ _ _ v s _ _ =>
+    intro out hr
+    cases hr
+    exact ⟨[.esc s], by simp [Seg.out], by simp [SegOk]⟩
+  | var_stringify_error => intro out hr; cases hr
+  | unsecure_unresolved => intro out hr; cases hr
+  | unsecure_ok _ _ _ v s _ _ =>
+    intro out hr
+    cases hr
+    exact ⟨[.raw s], by simp [Seg.out], by simp [SegOk, JSafe, NoUnsecureNode]⟩
+  | unsecure_stringify_error => intro out hr; cases hr
+  | if_unresolved => intro out hr; cases hr
+  | if_then _ _ _ t b _ _ _ _ _ ih =>
+    intro out hr
+    obtain ⟨segs, ho, hs⟩ := ih out hr
+    refine ⟨segs, ho, fun seg hseg => (hs seg hseg).mono ?_ ?_⟩
+    · intro s hs'; simp only [JTexts, textsNode, List.mem_append] at hs' ⊢; exact Or.inl hs'
+    · intro hn hs'; apply hn; simp only [JSafe, NoUnsecureNode] at hs' ⊢; exact hs'.1
+  | if_else _ _ _ t b _ _ _ _ _ ih =>
+    intro out hr
+    obtain ⟨segs, ho, hs⟩ := ih out hr
+    refine ⟨segs, ho, fun seg hseg => (hs seg hseg).mono ?_ ?_⟩
+    · intro s hs'; simp only [JTexts, textsNode, textsOpt, List.mem_append] at hs' ⊢; exact Or.inr hs'
+    · intro hn hs'; apply hn; simp only [JSafe, NoUnsecureNode, NoUnsecureOpt] at hs' ⊢; exact hs'.2
+  | if_empty => intro out hr; cases hr; exact ⟨[], by simp, by simp⟩
+  | unless_unresolved => intro out hr; cases hr
+  | unless_skip => intro out hr; cases hr; exact ⟨[], by simp, by simp⟩
+  | unless_body _ _ _ body _ _ _ _ _ ih =>
+    intro out hr
+    obtain ⟨segs, ho, hs⟩ := ih out hr
+    exact ⟨segs, ho, fun seg hseg => (hs seg hseg).mono (by simp [JTexts, textsNode])
+      (by simp [JSafe, NoUnsecureNode])⟩
+  | each_unresolved => intro out hr; cases hr
+  | each_not_array => intro out hr; cases hr
+  | each_items _ _ _ name body items _ _ _ ih =>
+    intro out hr
+    obtain ⟨segs, ho, hs⟩ := ih out hr
+    exact ⟨segs, ho, fun seg hseg => (hs seg hseg).mono (by simp [JTexts, textsNode])
+      (by simp [JSafe, NoUnsecureNode])⟩
+  | include_cycle => intro out hr; cases hr
+  | include_missing => intro out hr; cases hr
+  | include_syntax => intro out hr; cases hr
+  | include_args_error => intro out hr; cases hr
+  | include_ok stack env name args src body bound r hc hl hb ha hr' ih =>
+    intro out hr
+    obtain ⟨segs, ho, hs⟩ := ih out hr
+    refine ⟨segs, ho, fun seg hseg => ?_⟩
+    have hmem := lookup_mem_pair ps name src hl
+    have := hs seg hseg
+    cases seg with
+    | text t =>
+      rcases this with h | h
+      · exact Or.inr ⟨name, src, body, hmem, hb, by simpa [JTexts] using h⟩
+      · exact Or.inr h
+    | esc _ => trivial
+    | raw _ =>
+      rcases this with h | h
+      · refine Or.inr ?_
+        intro hps
+        exact h (by simpa [JSafe] using hps name src body hmem hb)
+      · exact Or.inr h
+  | nodes_nil => intro out hr; cases hr; exact ⟨[], by simp, by simp⟩
+  | nodes_cons_ok _ _ n ns a b _ _ ih1 ih2 =>
+    intro out hr
+    cases hr
+    obtain ⟨s1, o1, h1⟩ := ih1 a rfl
+    obtain ⟨s2, o2, h2⟩ := ih2 b rfl
+    refine ⟨s1 ++ s2, by rw [join_segs_append, ← o1, ← o2], fun seg hseg => ?_⟩
+    rcases List.mem_append.mp hseg with hs | hs
+    · exact (h1 seg hs).mono (by intro t ht; simp [JTexts, textsNodes, ht] at *; exact Or.inl ht)
+        (by intro hn hsafe; apply hn; simp only [JSafe, NoUnsecureNodes] at hsafe ⊢; exact hsafe.1)
+    · exact (h2 seg hs).mono (by intro t ht; simp [JTexts, textsNodes] at *; exact Or.inr ht)
+        (by intro hn hsafe; apply hn; simp only [JSafe, NoUnsecureNodes] at hsafe ⊢; exact hsafe.2)
+  | nodes_cons_head_error => intro out hr; cases hr
+  | nodes_cons_tail_error => intro out hr; cases hr
+  | each_nil => intro out hr; cases hr; exact ⟨[], by simp, by simp⟩
+  | each_shadow => intro out hr; cases hr
+  | each_cons_ok _ _ name body it its a b _ _ _ ih1 ih2 =>
+    intro out hr
+    cases hr
+    obtain ⟨s1, o1, h1⟩ := ih1 a rfl
+    obtain ⟨s2, o2, h2⟩ := ih2 b rfl
+    refine ⟨s1 ++ s2, by rw [join_segs_append, ← o1, ← o2], fun seg hseg => ?_⟩
+    rcases List.mem_append.mp hseg with hs | hs
+    · exact (h1 seg hs).mono (by intro t ht; simpa [JTexts] using ht) (by simp [JSafe])
+    · exact (h2 seg hs).mono (by intro t ht; simpa [JTexts] using ht) (by simp [JSafe])
+  | each_cons_head_error => intro out hr; cases hr
+  | each_cons_tail_error => intro out hr; cases hr
+
+/-- 系：`unsecure` を使わなければ、出力は、テキストの部品と、エスケープした部品だけの連結である。
+エスケープしない部品（データがそのまま入る部品）は、存在しない。 -/
+theorem output_provenance_safe (ps : List (String × String)) (hps : PartialsSafe ps)
+    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
+    (h : Eval ps stack env j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
+    ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
+      ∀ seg ∈ segs, (∃ s, seg = .text s ∧ (s ∈ JTexts j ∨ PartialText ps s)) ∨ ∃ s, seg = .esc s := by
+  obtain ⟨segs, ho, hs⟩ := output_provenance ps h out hr
+  refine ⟨segs, ho, fun seg hseg => ?_⟩
+  have := hs seg hseg
+  cases seg with
+  | text s => exact Or.inl ⟨s, rfl, this⟩
+  | esc s => exact Or.inr ⟨s, rfl⟩
+  | raw s =>
+    rcases this with h' | h'
+    · exact absurd hj h'
+    · exact absurd hps h'
+
 end Natsuzora
