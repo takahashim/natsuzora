@@ -12,7 +12,7 @@ import Natsuzora.EndToEnd
 
 名前解決（`Env.resolve`、§5.1）、反復変数の重なりの検査（`Env.binds`、§5.2）、文字列化
 （`stringifyWith`、§3.4、§4.4）、エスケープ（`escape`、§4.4）、真偽判定（`Value.truthy`、§3.3）は、
-単純な関数なので、そのまま使う。それぞれの規則は、`Proofs.lean` の定理が、`spec.md` の表と対応づけている。
+単純な関数なので、ここではそのまま使う。実装の関数を使わない形は `Independent.lean`（`EvalI`）にあり、`eval_iff` で同値である。
 
 | `spec.md` | この関係の規則 |
 |-----------|----------------|

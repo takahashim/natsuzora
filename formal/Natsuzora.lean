@@ -20,3 +20,5 @@ import Natsuzora.Semantics
 import Natsuzora.SemanticsProofs
 import Natsuzora.SemanticsProperties
 import Natsuzora.TrimSpec
+import Natsuzora.PrimSpec
+import Natsuzora.Independent
