@@ -328,20 +328,122 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 - **出力の出自（§4.4、§4.5.3）**：出力は、テンプレートかパーシャルのテキスト、データの文字列をエスケープしたもの、`unsecure` が出力するエスケープしないデータの文字列、の 3 種類の部品の連結である（`output_provenance`）。テキストの部品は、テンプレートかパーシャルに書かれたものに限り、エスケープしない部品は、`unsecure` がある場合に限る。`unsecure` を使わなければ、出力は、テキストの部品とエスケープした部品だけの連結で、データがそのまま入る部品は存在しない（`output_provenance_safe`）。
 
-### E5：`spec.md` の各節と Lean の対応
+### E5：規則ごとの対応表
 
-| `spec.md` | Lean |
-|-----------|------|
-| §2 字句、§4.3 空白制御、§4.5.4 コメント、§2.9 エスケープ | `LexGrammar.lean`（`WFToks`、`unlex`）、`tokenize_iff`、`TrimProofs.lean` |
-| §4.2 構文、`bnf.md` | `Grammar.lean`（`TagGram`、`Derives`）、`parseTag_iff`、`parse_iff` |
-| §3 値 | `Value.lean`、`truthy_*`、`stringify_*`（`Proofs.lean`） |
-| §4.4 変数展開、§4.5.3 unsecure | `Eval.var_*`、`Eval.unsecure_*`、`xss_safe` |
-| §4.5.1 if、unless | `Eval.if_*`、`Eval.unless_*` |
-| §4.5.2 each、§5.2 シャドーイング | `Eval.each_*` |
-| §5.1 名前解決 | `Env.resolve`（`lookup_scope_before_root`、`lookup_root_after_scopes`、`walk_missing`、`walk_non_object`） |
-| §4.6 include、§4.6.2.1 評価の順序、§4.6.3 循環 | `Eval.include_*`、`includeStep_run`、`include_cycle`、`renderLevel_entry_fuel_sufficient` |
-| §6 エラーと検査の順序 | `RenderSpec`、`render_rejects`、`render_data_checked`、`eval_first_error` |
-| §4.6.1 ファイル解決、§4.6.4 セキュリティ | 対象外（ファイルシステムに関わる） |
+規則 1 つにつき 1 行で、`spec.md` の条項、Lean で読む箇所（定義かコンストラクタ。`ファイル:行`）、境界を示す共有テストを並べる。
+この表を使うと、Lean の 4 つの文法・意味のファイル（`Grammar.lean`、`LexGrammar.lean`、`PrimSpec.lean`、`Independent.lean`）を通読しなくても、規則ごとに、仕様の文面、Lean の定義、境界の例を見比べられる。
+表は `formal/gen_e5.rb` が書き出す。Lean の名前と共有テストの名前の実在を確かめ、行番号を求めて書き込み、なければ失敗する（CI は `--check` で、表が最新かを確かめる）。
+
+<!-- e5:begin (formal/gen_e5.rb が書き出す。手で直さない) -->
+
+#### 字句と空白制御
+
+| 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
+|--------------|-----------|-----------------|----------------------|
+| テキストは、そのまま出力する | §4.3 | `Independent.lean:68` EvalI.text | basic.json「plain text」 |
+| `{[` は、デリミタエスケープ `{[{]}` としてだけテキストに現れる。テキストが 2 つ続かない（最長一致） | §2.3 | `LexGrammar.lean:49` WFToks<br>`LexGrammar.lean:18` encText<br>`LexProofs.lean:504` tokenize_iff | delimiter_escape.json「consecutive escapes」 |
+| タグは最初の `]}` で終わる | §2.3 | `LexGrammar.lean:35` NoClose<br>`LexGrammar.lean:42` TokOk | comment.json「comment terminates at first close delimiter」 |
+| 閉じていないタグは構文エラー | §6 | `LexProofs.lean:504` tokenize_iff | errors.json「unclosed tag open at end of input」 |
+| タグ本体の先頭と末尾の `-` は、空白制御の指定 | §4.3 | `PrimSpec.lean:691` SplitSpec<br>`PrimSpec.lean:777` splitTrim_iff | whitespace_control.json「variable trim both」 |
+| コメントは項目にならない | §4.5.4 | `TrimSpec.lean:163` isCommentInner<br>`TrimSpec.lean:171` leftRev | comment.json「comment is ignored」 |
+| 左 trim：直前のテキストの、同じ行の末尾の空白を削る | §4.3.1 | `TrimSpec.lean:35` LeftTrimSpec<br>`TrimSpec.lean:171` leftRev | whitespace_control.json「variable trim before」<br>whitespace_control.json「variable left trim no-op when non-whitespace before tag」 |
+| 右 trim：直後のテキストの、空白と改行 1 つを削る | §4.3.2 | `TrimSpec.lean:23` RightTrimSpec<br>`TrimSpec.lean:151` rightPass | whitespace_control.json「variable trim after」<br>whitespace_control.json「variable right trim no-op when non-whitespace on same line」 |
+| 右 trim で空になったテキストは出力されず、あとの左 trim は、さらに手前のテキストに効く | §4.3.3 | `TrimSpec.lean:171` leftRev | whitespace_control.json「left trim skips a text emptied by a right trim」 |
+| 左 trim で空になったテキストは出力されたままで、あとの左 trim は、そこで止まる | §4.3.3 | `TrimSpec.lean:171` leftRev | whitespace_control.json「left trim stops at a text emptied by a left trim」 |
+| 実装の `applyTrim` は、独立した仕様 `trimSpec` と一致する | §4.3 | `TrimSpec.lean:291` applyTrim_eq_trimSpec | whitespace_control.json「if block trim all」 |
+
+#### 入力の文字コード
+
+| 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
+|--------------|-----------|-----------------|----------------------|
+| 無効な UTF-8（過長表現、サロゲート、範囲外、途中で切れた列）のテンプレートは、構文エラー | §2.0 | `Utf8.lean:32` ValidUtf8<br>`Utf8.lean:336` decodeUtf8_iff<br>`RenderBytes.lean:32` renderBytes_invalid | invalid_utf8.json「invalid utf-8: overlong 3 bytes」 |
+| 無効かどうかの検査は、字句解析より先に、全体に対して行う | §2.0 §6 | `RenderBytes.lean:32` renderBytes_invalid | invalid_utf8.json「invalid utf-8: invalid after valid syntax error」 |
+| BOM は、ほかの文字と同じ 1 文字として残す | §2.0 | `Utf8.lean:336` decodeUtf8_iff | invalid_utf8.json「valid utf-8: BOM is kept as a character」 |
+| 有効な UTF-8 なら、どの文字列も、リテラルとして出力できる | §2.3 §2.0 | `Literal.lean:43` literal_render<br>`RenderBytes.lean:46` renderBytes_literal | basic.json「emoji (4-byte UTF-8) in text body」 |
+
+#### 構文
+
+| 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
+|--------------|-----------|-----------------|----------------------|
+| `{[` とタグ種別文字（`#` `/` `!` `%`）の間に、空白は置けない | §4.3.4 | `Grammar.lean:72` TagGram | block_errors.json「whitespace before hash」 |
+| 識別子は `[A-Za-z][A-Za-z0-9_]*`。`_` で始まる識別子は使えない | §2.1 | `Grammar.lean:38` IsIdent<br>`PrimSpec.lean:27` IsAlphaChar | errors.json「identifier starting with underscore」 |
+| 予約語は識別子にできない | §2.2 | `Grammar.lean:38` IsIdent<br>`PrimSpec.lean:42` reserved_eq | errors.json「reserved word if as variable」 |
+| パスは、識別子を `.` でつないだもの（先頭や連続の `.` は不可） | §2.1 §4.4 | `Grammar.lean:43` PathGram | block_errors.json「double dot in path」<br>block_errors.json「path starting with dot」 |
+| 修飾子は `?` か `!` のどちらか 1 つ | §4.4 | `Grammar.lean:49` ModGram | （共有テストなし） |
+| `if` ブロックは `else` を 1 つまで持てる。`unless` は持てない。`else if` はない | §4.5.1 | `Grammar.lean:125` Derives | block_errors.json「else without if」 |
+| ブロックの開きと閉じが対応する | §4.5 | `Grammar.lean:125` Derives<br>`ParseBlocks.lean:440` parse_iff | block_errors.json「if closed with /each」 |
+| `each` は `as 名前` を必ず伴う | §4.5.2 | `Grammar.lean:72` TagGram | block_errors.json「each without as」 |
+
+#### 変数展開と文字列化
+
+| 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
+|--------------|-----------|-----------------|----------------------|
+| 名前解決に失敗すれば、修飾子によらず、そのエラー | §4.4 | `Independent.lean:70` EvalI.var_unresolved | errors.json「undefined variable」 |
+| 修飾子の表：`null` は `?` なら空、ほかは型エラー。空文字列は `!` なら型エラー | §4.4 | `PrimSpec.lean:184` StringifySpec | stringify.json「nullable modifier with null」<br>errors.json「required modifier with empty string」 |
+| 整数は 10 進で出力する（負なら `-` が付く） | §3.4 | `PrimSpec.lean:115` DecInt<br>`PrimSpec.lean:147` decInt_toString | stringify.json「stringify min safe integer」 |
+| 真偽値、配列、オブジェクトは、文字列化できない（型エラー） | §3.4 | `PrimSpec.lean:176` Unprintable | errors.json「stringify array」 |
+| 出力は、`& < > " '` をエスケープする | §4.4 | `PrimSpec.lean:234` EscapeList<br>`PrimSpec.lean:244` EscapeSpec<br>`Independent.lean:72` EvalI.var_ok | basic.json「html escaping single quote」 |
+| `unsecure` は、エスケープしないで出力する | §4.5.3 | `Independent.lean:78` EvalI.unsecure_ok<br>`PrimSpec.lean:504` PlainSpec | unsecure.json「unsecure outputs raw html」 |
+| `unsecure` を使わなければ、データはエスケープされないまま出力に入らない | §4.4 §4.5.3 | `Independent.lean:270` xssI_safe<br>`Independent.lean:285` provenanceI_safe | unsecure.json「escaped and unsecure side by side」 |
+
+#### 真偽判定と制御構文
+
+| 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
+|--------------|-----------|-----------------|----------------------|
+| 偽は `false`、`null`、`0`、`""`、`[]`、`{}`。それ以外（`"0"` を含む）は真 | §3.3 | `PrimSpec.lean:49` TruthySpec | truthiness.json「whitespace string is truthy」 |
+| `if`：真なら then、偽なら else（なければ空） | §4.5.1 | `Independent.lean:84` EvalI.if_then<br>`Independent.lean:86` EvalI.if_else<br>`Independent.lean:88` EvalI.if_empty | if_block.json「if else - false branch」 |
+| `unless`：偽のときだけ本体を評価する | §4.5.1 | `Independent.lean:92` EvalI.unless_skip<br>`Independent.lean:94` EvalI.unless_body | unless_block.json「unless zero shows body」 |
+| `each` の対象は配列だけ（それ以外は型エラー） | §4.5.2 | `Independent.lean:98` EvalI.each_not_array | errors.json「each on non-array string」 |
+| 反復は左から右へ行い、最初のエラーで止まる | §4.5.2 §6 | `Independent.lean:126` EvalI.each_cons_head_error<br>`Independent.lean:128` EvalI.each_cons_tail_error<br>`SemanticsProperties.lean:308` each_first_error | （共有テストなし） |
+| 反復変数は、見えている名前（ルートのキーと外側のスコープ）と重なってはならない | §5.2 | `PrimSpec.lean:570` BindsSpec<br>`Independent.lean:122` EvalI.each_shadow | errors.json「shadowing error in each」 |
+
+#### 名前解決と入力データ
+
+| 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
+|--------------|-----------|-----------------|----------------------|
+| 名前は、内側のスコープから外へ、最後にルートの順に探す | §5.1 | `PrimSpec.lean:404` LookupIn | edge_cases.json「each then access outer variable」 |
+| パスをたどる：キーがなければ未定義参照、オブジェクトでない値の中は型エラー | §5.1 | `PrimSpec.lean:446` WalkSpec | errors.json「undefined nested path」<br>errors.json「access property on integer」 |
+| 入力データは、ルートが連想配列で、浮動小数点数と範囲外の整数を含まない（参照されない値も対象） | §3.2 | `PrimSpec.lean:304` RootOk<br>`PrimSpec.lean:295` ValueOk | errors.json「fractional float not supported」<br>errors.json「out of range positive integer in if condition」 |
+| `3.0` のような整数とみなせる値は、整数として扱う | §3.2 | `PrimSpec.lean:295` ValueOk | basic.json「whole number float treated as integer」 |
+
+#### include
+
+| 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
+|--------------|-----------|-----------------|----------------------|
+| 同じ引数名を 2 回書くと、構文エラー | §4.6.2.1 `bnf.md` (3) | `Grammar.lean:72` TagGram<br>`Grammar.lean:66` ArgsGram | include.json「duplicate include arguments are a syntax error」 |
+| `include` の名前は、`/` で始まり、識別子を `/` でつないだもの | §2.1 §4.5.5 | `Grammar.lean:55` NameGram | include.json「include name cannot end with a slash」<br>include.json「include name must start with a slash」 |
+| 名前の各部分は、予約語や `_` 始まりにできない | §2.2 | `Grammar.lean:55` NameGram<br>`Grammar.lean:38` IsIdent | include.json「include name segment cannot be the reserved word true」<br>include.json「include name segment may contain a reserved word as a prefix」 |
+| 呼び出し中の名前の `include` は、循環参照（Include エラー） | §4.6.3 | `Independent.lean:102` EvalI.include_cycle | include.json「self include is a cycle」 |
+| パーシャルが見つからなければ、Include エラー | §4.6.1 | `Independent.lean:104` EvalI.include_missing | include.json「include of a missing partial is an include error」 |
+| パーシャルの構文エラーは、その `include` を評価する時点で起きる | §4.6.2.1 §6 | `Independent.lean:106` EvalI.include_syntax | include.json「syntax error inside partial is a syntax error」<br>include.json「partial syntax error is reported only when evaluated」 |
+| 無効な UTF-8 のパーシャルも、同じく、評価する時点の構文エラー | §2.0 §4.6.2.1 | `RenderBytes.lean:73` include_invalid_partial | invalid_utf8.json「invalid partial is a syntax error」<br>invalid_utf8.json「invalid partial in a branch that is not evaluated is not an error」 |
+| 評価の順序：循環、パーシャルの読み込みと構文解析、引数、パーシャルの評価 | §4.6.2.1 | `Independent.lean:102` EvalI.include_cycle<br>`Independent.lean:104` EvalI.include_missing<br>`Independent.lean:106` EvalI.include_syntax<br>`Independent.lean:108` EvalI.include_args_error<br>`Independent.lean:110` EvalI.include_ok | include.json「missing partial is reported before an undefined argument」 |
+| 引数は左から順に評価し、最初のエラーで止まる | §4.6.2.1 | `PrimSpec.lean:594` ArgsSpec | include.json「undefined argument value」 |
+| 引数だけを束縛した新しいスコープで、パーシャルを評価する。呼び出し元の名前も、読み取りだけはできる | §4.6.2 | `Independent.lean:110` EvalI.include_ok<br>`SemanticsProperties.lean:345` include_arg_wins<br>`SemanticsProperties.lean:352` include_caller_visible | include.json「partial sees the each variable of the caller」 |
+| ほかの `include` の引数は、パーシャルから見えない | §4.6.2 | `Independent.lean:110` EvalI.include_ok | include.json「partial cannot see the arguments of another include」 |
+| 引数は、同名の変数があってもよい（シャドーイング禁止の例外） | §5.2 | `SemanticsProperties.lean:345` include_arg_wins | include.json「include allows shadowing」 |
+| パーシャルの中の反復変数は、呼び出し元の反復変数や、引数と重なれない | §5.2 | `PrimSpec.lean:570` BindsSpec | include.json「each variable in a partial cannot shadow an argument」<br>include.json「each variable in a partial cannot shadow the caller's each variable」 |
+| 評価されない分岐の `include` は、パーシャルがなくても、エラーにならない | §4.6.2.1 | `Independent.lean:110` EvalI.include_ok | include.json「partial is loaded only when evaluated」 |
+
+#### エラーの順序
+
+| 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
+|--------------|-----------|-----------------|----------------------|
+| 構文、入力データの検査、評価の順。最初に起きたエラーだけを通知する | §6 | `Independent.lean:206` RenderSpecI<br>`Independent.lean:208` RenderSpecI.reject<br>`Independent.lean:209` RenderSpecI.bad_data | include.json「main template syntax error wins over an include error」<br>invalid_utf8.json「invalid utf-8 is reported before the data check」 |
+| 節点の列の評価は、先頭の節点のエラーで止まる | §6 | `Independent.lean:116` EvalI.nodes_cons_head_error<br>`Independent.lean:118` EvalI.nodes_cons_tail_error<br>`SemanticsProperties.lean:34` eval_first_error | include.json「an error in the main template before the include wins」 |
+| 実装の `render` は、独立した参照仕様と、すべての入力で一致する | §6 | `Independent.lean:241` render_iff_I | （共有テストなし） |
+
+#### 対象外
+
+- §4.6.1 ファイル解決、§4.6.4 セキュリティ（パストラバーサル）：ファイルシステムに関わるので、Lean の対象外。Rust と Ruby の共有テストと、difftest が確かめる。
+
+<!-- e5:end -->
+
+### 文書間の差
+
+対応表を作るときに見つけた、文書間の差を記録する。
+
+- 同じ引数名を 2 回書く `include`：`spec.md` 4.6.2.1 は構文エラーと定める。`bnf.md` の追加制約 (3) は「静的検証または実行時エラー」と書いていた。`spec.md`、Lean（`TagGram.include` の `Nodup`）、共有テスト（`include.json`「duplicate include arguments are a syntax error」）は、構文エラーで一致している。`bnf.md` の側を、構文エラーに直した。
 
 ## 重い処理の見張り
 

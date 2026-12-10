@@ -259,7 +259,7 @@ EXPR ::= PATH
 
 ### (3) include 引数の重複
 
-- 同一 INCLUDE の中で IDENT（key）の重複は禁止（静的検証または実行時エラー）
+- 同一 INCLUDE の中で IDENT（key）の重複は禁止（構文エラー。`spec.md` 4.6.2.1）
 
 ### (4) include 名 NAME の禁止パターン
 

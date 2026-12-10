@@ -39,6 +39,10 @@ jobs:
           git diff --exit-code Natsuzora
         working-directory: formal
 
+      - name: E5 correspondence table is up to date
+        run: ruby gen_e5.rb --check
+        working-directory: formal
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
