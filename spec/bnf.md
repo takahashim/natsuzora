@@ -1,4 +1,4 @@
-# ミニテンプレート言語 Natsuzora v4.0 BNF（EBNF表記）
+# ミニテンプレート言語 Natsuzora v4.1 BNF（EBNF表記）
 
 ## 前提（文字コード）
 
@@ -14,7 +14,7 @@ CLOSE ::= "]}"
 HASH ::= "#"
 SLASH ::= "/"
 EQUAL ::= "="
-COMMA ::= ","
+COMMA ::= ","   （現行の文法では使わない）
 EXCLAIM ::= "!"
 PERCENT ::= "%"
 DASH ::= "-"
@@ -82,7 +82,7 @@ MODIFIER ::= QUESTION | BANG
 
 ### (7) include 名（論理名）
 
-```
+```bnf
 NAME ::= "/" IDENT ("/" IDENT)*
 ```
 
@@ -119,6 +119,7 @@ TAG_CLOSE ::= DASH? CLOSE
 - `{[-`: 直前の TEXT の末尾から行頭までの空白を削除（行が空白のみの場合）
 - `-]}`: 直後の TEXT の先頭から行末までの空白と改行を削除（行が空白のみの場合）
 - Lexer レベルで処理され、AST ノードとしては存在しない
+- どのテキストに作用するか（タグやコメントをまたぐ場合）は `spec.md` 4.3.3 に従う
 - 行に非空白文字が含まれる場合は何もしない
 
 ## 構文（文法）規則
@@ -237,7 +238,7 @@ DELIMITER_ESCAPE ::= OPEN LBRACE CLOSE
 - Lexer レベルで処理され、TEXT として `{[` を出力する
 - AST ノードとしては存在しない（TEXT ノードに変換される）
 
-### 2.10 式（v1.4 では PATH のみ）
+### 2.10 式（現行では PATH のみ）
 
 ```bnf
 EXPR ::= PATH
@@ -268,9 +269,13 @@ EXPR ::= PATH
 
 ### (5) 予約語と IDENT の関係
 
-- ブロックキーワード（if, unless, each, as, in, of, else, true, false, null）は識別子として使用不可
-- これらは文脈に関わらず予約語として扱われる
+- 次の語は識別子として使用不可: if, unless, else, each, as, in, of, unsecure, true, false, null, include（`spec.md` 2.2）
+- これらは文脈に関わらず予約語として扱われる。変数名、each の反復変数名、include 引数名、NAME のセグメントのいずれにも使えない
 - `unsecure` と `include` は `!` の後でのみキーワードとして認識される
+
+### (6) 閉じられていないタグ
+
+- `{[` で始まったタグが `]}` で閉じられないまま入力が終わる場合（入力が `{[` や `{[-` で終わる場合を含む）は構文エラー
 
 ## 実装メモ（非規範）
 
