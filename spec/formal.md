@@ -263,7 +263,7 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 ## CI
 
-- Lean は elan で入れ、`formal/.lake` をキャッシュする（`.github/workflows/formal.yml`）。
+- Lean は elan で入れ、`formal/.lake` をキャッシュする（`.github/workflows/formal.yml`）。ビルドは `formal/check.sh` で行う。証明の検査は軽く（全体で約 20 秒、プロセス 1 つが約 800 MB）、`lakefile.lean` で Lean のメモリを 3 GB に絞ってある。重くなるのは、`render` の例を `rfl` で評価させたときと、全列挙の照合（数十万〜数百万件）である。前者は Lean に入れず、共有テストと Lean ワーカーの照合に任せる。
 - PR と push では、共有テストを Lean で確かめ、小さな N の全列挙で Rust、Ruby と照合する。証明は `lake build` が検査する。
 - PR と push の照合には、生成器による 512 ケースも含める。大きな N の全列挙と、生成器による大量のケースは夜間に回す（未実装）。
 

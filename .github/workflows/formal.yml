@@ -28,7 +28,7 @@ jobs:
           key: lake-${{ hashFiles('formal/lean-toolchain', 'formal/**/*.lean') }}
 
       - name: Build the Lean worker
-        run: lake build worker enum
+        run: ./check.sh
         working-directory: formal
 
       - uses: dtolnay/rust-toolchain@stable
