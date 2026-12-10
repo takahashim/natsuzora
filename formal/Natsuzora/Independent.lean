@@ -242,4 +242,51 @@ theorem render_iff_I (src : String) (data : Value) (ps : List (String × String)
     render src data ps = o ↔ RenderSpecI src data ps o :=
   (render_iff src data ps o).trans (renderSpecI_iff src data ps o)
 
+/-! ### 独立した仕様の上の性質
+
+`Eval` の上で示した性質を、実装の関数を使わない `EvalI`、`RenderSpecI` の上の定理としても述べる
+（`eval_backward` で `Eval` に直して、既存の定理を使う）。これらの定理の前提と結論には、
+実装の関数が現れない（`isSpecial`、`PartialsSafe`、`Seg` などは、データの形やテキストの列についての
+述語である）。 -/
+
+/-- `render` の独立した参照仕様は、決定的である。 -/
+theorem renderSpecI_deterministic {src : String} {data : Value} {ps : List (String × String)}
+    {o1 o2 : Outcome} (h1 : RenderSpecI src data ps o1) (h2 : RenderSpecI src data ps o2) :
+    o1 = o2 :=
+  renderSpec_deterministic ((renderSpecI_iff _ _ _ _).mpr h1) ((renderSpecI_iff _ _ _ _).mpr h2)
+
+theorem renderSpecI_total (src : String) (data : Value) (ps : List (String × String)) :
+    ∃ o, RenderSpecI src data ps o :=
+  ⟨render src data ps, (render_iff_I src data ps _).mp rfl⟩
+
+theorem evalI_deterministic {ps : List (String × String)} {stack : List String} {env : Env}
+    {nodes : List Node} {r1 r2 : Except Error String}
+    (h1 : EvalI ps stack env (.nodes nodes) r1) (h2 : EvalI ps stack env (.nodes nodes) r2) :
+    r1 = r2 :=
+  evalNodes_deterministic (eval_backward h1) (eval_backward h2)
+
+/-- エスケープの安全性（`xss_safe`）：`unsecure` を使わなければ、出力に現れる特殊文字は、
+テンプレートかパーシャルのテキストに書かれたものである。 -/
+theorem xssI_safe (ps : List (String × String)) (hps : PartialsSafe ps)
+    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
+    (h : EvalI ps stack env j r) :
+    JSafe j → ∀ out, r = .ok out → ∀ c ∈ out.toList, isSpecial c = true →
+      c ∈ JChars j ∨ PartialChars ps c :=
+  xss_safe ps hps (eval_backward h)
+
+/-- 出力の出自（`output_provenance`）。 -/
+theorem provenanceI (ps : List (String × String))
+    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
+    (h : EvalI ps stack env j r) :
+    ∀ out, r = .ok out → ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
+      ∀ seg ∈ segs, SegOk ps j seg :=
+  output_provenance ps (eval_backward h)
+
+theorem provenanceI_safe (ps : List (String × String)) (hps : PartialsSafe ps)
+    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
+    (h : EvalI ps stack env j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
+    ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
+      ∀ seg ∈ segs, (∃ s, seg = .text s ∧ (s ∈ JTexts j ∨ PartialText ps s)) ∨ ∃ s, seg = .esc s :=
+  output_provenance_safe ps hps (eval_backward h) hj out hr
+
 end Natsuzora

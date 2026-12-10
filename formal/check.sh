@@ -10,6 +10,15 @@ for m in Error Value Lexer Parser Eval Proofs Grammar ParseTag ParseBlocks \
          Semantics SemanticsProofs SemanticsProperties PrimSpec Independent; do
   ./guard.sh lake build "Natsuzora.$m"
 done
+# 主要な定理の公理：標準の 3 つ以外（sorryAx、Lean.ofReduceBool など）に頼らない
+out=$(./guard.sh lake env lean Natsuzora/Audit.lean 2>&1)
+echo "$out" | grep -c "depends on axioms" | xargs echo "公理の検査: 定理の数"
+if echo "$out" | grep -E "sorryAx|ofReduceBool" >/dev/null || echo "$out" | grep -E "error" >/dev/null; then
+  echo "$out"; echo "公理の検査に失敗"; exit 1
+fi
+if echo "$out" | grep "depends on axioms" | grep -vE "^'[A-Za-z_.0-9]+' depends on axioms: \[(propext|Classical.choice|Quot.sound)(, (propext|Classical.choice|Quot.sound))*\]$" >/dev/null; then
+  echo "$out"; echo "標準以外の公理がある"; exit 1
+fi
 # 共有テストの全件（gen_golden.rb --shared が書き出す）。1 ファイルずつ作るので、メモリは増え続けない
 for f in Natsuzora/Shared/*.lean; do
   ./guard.sh lake build "Natsuzora.Shared.$(basename "$f" .lean)"

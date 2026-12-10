@@ -257,6 +257,10 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 - **PATH と include 名（§4.2、§4.5.5）**：`path` は、識別子を `.` でつないだ列と、最長一致の残りに分ける。成功したときは、入力がその形に分かれ、残りの先頭は識別子の文字でも `.` でもない（`path_sound`）。逆に、そういう形の入力には必ず成功して、同じ識別子の列と残りを返す（`path_complete`）。`includeName` も、識別子を `/` でつないだ名前に対して成功し（`includeName_complete`）、区間に識別子でないもの（予約語、`_` で始まる名前、空）があれば失敗する（`includeName_rejects_bad_segment`）。予約語は、12 語のどれも区間にできない（`includeName_rejects_reserved`）。
 - **評価の合成**：節点の列の評価は、前半と後半の評価の連結で、前半が失敗すれば後半は評価されない（`renderNodes_append`）。テキストだけの列は、そのテキストの連結になる（`renderNodes_texts`）。
 
+### 証明が頼るもの
+
+主要な定理（`formal/Natsuzora/Audit.lean` の 16 件）が依存する公理は、Lean 標準の `propext`、`Classical.choice`、`Quot.sound` だけである。証明には、`sorry`、`native_decide`、独自の `axiom` を使っていない。`check.sh` は、公理の一覧を調べ、`sorryAx` や `Lean.ofReduceBool` などが現れれば失敗する。参照仕様の側に残る関数は、文字や文字列の標準の定義（`Char`、`String`、`List`）と、各関数との同値を定理で示したもの（`isWs`、`isAlpha`、`isIdChar`、`reserved`）である。この上で信頼が残るのは、Lean のカーネルと、仕様を書いた関係（`Grammar.lean`、`LexGrammar.lean`、`PrimSpec.lean`、`Independent.lean`）が `spec.md`、`bnf.md` と合っているかを、人が読んで確かめることである。
+
 ### 証明していない性質
 
 - Rust 実装と Ruby 実装についての、すべての入力についての性質。実装は証明の対象外で、Lean ワーカーとの照合（全列挙、生成器、共有テスト）が受け持つ。
