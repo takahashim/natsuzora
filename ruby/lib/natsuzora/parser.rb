@@ -270,6 +270,9 @@ module Natsuzora
                              line: ident_token.line, column: ident_token.column)
       end
 
+      # Segments are IDENTs, so reserved words are not allowed (bnf.md).
+      Validator.validate_identifier!(ident_token.value, line: ident_token.line, column: ident_token.column)
+
       "/#{ident_token.value}"
     end
 

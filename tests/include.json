@@ -26,7 +26,9 @@
       "partials": {
         "/greeting": "Hello, {[ name ]}!"
       },
-      "data": {"user": "Alice"},
+      "data": {
+        "user": "Alice"
+      },
       "expected": "Hello, Alice!"
     },
     {
@@ -35,7 +37,10 @@
       "partials": {
         "/card": "[{[ title ]}] {[ body ]}"
       },
-      "data": {"cardTitle": "Title", "cardBody": "Body"},
+      "data": {
+        "cardTitle": "Title",
+        "cardBody": "Body"
+      },
       "expected": "[Title] Body"
     },
     {
@@ -44,7 +49,11 @@
       "partials": {
         "/user": "User: {[ name ]}"
       },
-      "data": {"user": {"name": "Bob"}},
+      "data": {
+        "user": {
+          "name": "Bob"
+        }
+      },
       "expected": "User: Bob"
     },
     {
@@ -53,7 +62,9 @@
       "partials": {
         "/content": "Shown"
       },
-      "data": {"show": true},
+      "data": {
+        "show": true
+      },
       "expected": "Shown"
     },
     {
@@ -62,7 +73,12 @@
       "partials": {
         "/item": "[{[ value ]}]"
       },
-      "data": {"items": ["a", "b"]},
+      "data": {
+        "items": [
+          "a",
+          "b"
+        ]
+      },
       "expected": "[a][b]"
     },
     {
@@ -71,7 +87,10 @@
       "partials": {
         "/shadow": "{[ name ]}"
       },
-      "data": {"name": "original", "other": "shadowed"},
+      "data": {
+        "name": "original",
+        "other": "shadowed"
+      },
       "expected": "shadowed"
     },
     {
@@ -80,7 +99,9 @@
       "partials": {
         "/wrapper": "{[ globalVar ]}"
       },
-      "data": {"globalVar": "global"},
+      "data": {
+        "globalVar": "global"
+      },
       "expected": "global"
     },
     {
@@ -126,8 +147,347 @@
       "partials": {
         "/broken": "{[#if x]}unclosed"
       },
-      "data": {"x": 1},
+      "data": {
+        "x": 1
+      },
       "error": "SyntaxError"
+    },
+    {
+      "name": "include of a missing partial is an include error",
+      "template": "{[!include /missing ]}",
+      "partials": {},
+      "data": {},
+      "error": "IncludeError"
+    },
+    {
+      "name": "include of a missing nested partial is an include error",
+      "template": "{[!include /a ]}",
+      "partials": {
+        "/a": "{[!include /b ]}"
+      },
+      "data": {},
+      "error": "IncludeError"
+    },
+    {
+      "name": "self include is a cycle",
+      "template": "{[!include /a ]}",
+      "partials": {
+        "/a": "x{[!include /a ]}"
+      },
+      "data": {},
+      "error": "IncludeError"
+    },
+    {
+      "name": "mutual include is a cycle",
+      "template": "{[!include /a ]}",
+      "partials": {
+        "/a": "{[!include /b ]}",
+        "/b": "{[!include /a ]}"
+      },
+      "data": {},
+      "error": "IncludeError"
+    },
+    {
+      "name": "cycle through a longer chain",
+      "template": "{[!include /a ]}",
+      "partials": {
+        "/a": "{[!include /b ]}",
+        "/b": "{[!include /c ]}",
+        "/c": "{[!include /a ]}"
+      },
+      "data": {},
+      "error": "IncludeError"
+    },
+    {
+      "name": "same partial twice in a row is not a cycle",
+      "template": "{[!include /a ]}{[!include /a ]}",
+      "partials": {
+        "/a": "x"
+      },
+      "data": {},
+      "expected": "xx"
+    },
+    {
+      "name": "same partial in sibling branches is not a cycle",
+      "template": "{[!include /a ]}{[!include /b ]}",
+      "partials": {
+        "/a": "{[!include /c ]}",
+        "/b": "{[!include /c ]}",
+        "/c": "c"
+      },
+      "data": {},
+      "expected": "cc"
+    },
+    {
+      "name": "partial is loaded only when evaluated",
+      "template": "{[#if flag]}{[!include /missing ]}{[/if]}ok",
+      "partials": {},
+      "data": {
+        "flag": false
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "partial syntax error is reported only when evaluated",
+      "template": "{[#if flag]}{[!include /broken ]}{[/if]}ok",
+      "partials": {
+        "/broken": "{[#if x]}"
+      },
+      "data": {
+        "flag": false
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "missing partial is reported before an undefined argument",
+      "template": "{[!include /missing v=nothing ]}",
+      "partials": {},
+      "data": {},
+      "error": "IncludeError"
+    },
+    {
+      "name": "undefined argument value",
+      "template": "{[!include /a v=nothing ]}",
+      "partials": {
+        "/a": "x"
+      },
+      "data": {},
+      "error": "UndefinedVariable"
+    },
+    {
+      "name": "undefined variable inside a partial",
+      "template": "{[!include /a ]}",
+      "partials": {
+        "/a": "{[ nothing ]}"
+      },
+      "data": {},
+      "error": "UndefinedVariable"
+    },
+    {
+      "name": "partial cannot see the arguments of another include",
+      "template": "{[!include /a v=x ]}{[ v ]}",
+      "partials": {
+        "/a": "{[ v ]}"
+      },
+      "data": {
+        "x": "X"
+      },
+      "error": "UndefinedVariable"
+    },
+    {
+      "name": "partial sees the each variable of the caller",
+      "template": "{[#each xs as v]}{[!include /a ]}{[/each]}",
+      "partials": {
+        "/a": "<{[ v ]}>"
+      },
+      "data": {
+        "xs": [
+          "1",
+          "2"
+        ]
+      },
+      "expected": "<1><2>"
+    },
+    {
+      "name": "each variable in a partial cannot shadow the caller's each variable",
+      "template": "{[#each xs as v]}{[!include /a ]}{[/each]}",
+      "partials": {
+        "/a": "{[#each xs as v]}{[/each]}"
+      },
+      "data": {
+        "xs": [
+          "1"
+        ]
+      },
+      "error": "ShadowingError"
+    },
+    {
+      "name": "each variable in a partial cannot shadow an argument",
+      "template": "{[!include /a v=x ]}",
+      "partials": {
+        "/a": "{[#each xs as v]}{[/each]}"
+      },
+      "data": {
+        "x": "X",
+        "xs": [
+          "1"
+        ]
+      },
+      "error": "ShadowingError"
+    },
+    {
+      "name": "type error inside a partial",
+      "template": "{[!include /a ]}",
+      "partials": {
+        "/a": "{[ flag ]}"
+      },
+      "data": {
+        "flag": true
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "duplicate include arguments are a syntax error",
+      "template": "{[!include /a v=x v=x ]}",
+      "partials": {
+        "/a": "{[ v ]}"
+      },
+      "data": {
+        "x": "X"
+      },
+      "error": "SyntaxError"
+    },
+    {
+      "name": "include name segment cannot start with underscore",
+      "template": "{[!include /_a ]}",
+      "partials": {},
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "include name must start with a slash",
+      "template": "{[!include a ]}",
+      "partials": {},
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "include name cannot be a lone slash",
+      "template": "{[!include / ]}",
+      "partials": {},
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "include name cannot end with a slash",
+      "template": "{[!include /a/ ]}",
+      "partials": {
+        "/a": "x"
+      },
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "include name cannot contain a dot",
+      "template": "{[!include /a.b ]}",
+      "partials": {},
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "include argument value cannot be a literal",
+      "template": "{[!include /a v=1 ]}",
+      "partials": {
+        "/a": "x"
+      },
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "main template syntax error wins over an include error",
+      "template": "{[!include /missing ]}{[#if x]}",
+      "partials": {},
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "an error in the main template before the include wins",
+      "template": "{[ nothing ]}{[!include /missing ]}",
+      "partials": {},
+      "data": {},
+      "error": "UndefinedVariable"
+    },
+    {
+      "name": "partial with trim markers",
+      "template": "a {[!include /a ]} b",
+      "partials": {
+        "/a": "  {[- x -]}  "
+      },
+      "data": {
+        "x": "X"
+      },
+      "expected": "a X b"
+    },
+    {
+      "name": "include name segment cannot be the reserved word true",
+      "template": "{[!include /true ]}",
+      "partials": {
+        "/true": "x"
+      },
+      "data": {},
+      "error": "ReservedWordError"
+    },
+    {
+      "name": "include name segment cannot be the reserved word null",
+      "template": "{[!include /null ]}",
+      "partials": {
+        "/null": "x"
+      },
+      "data": {},
+      "error": "ReservedWordError"
+    },
+    {
+      "name": "include name segment cannot be the reserved word include",
+      "template": "{[!include /include ]}",
+      "partials": {
+        "/include": "x"
+      },
+      "data": {},
+      "error": "ReservedWordError"
+    },
+    {
+      "name": "include name segment cannot be the reserved word unsecure",
+      "template": "{[!include /unsecure ]}",
+      "partials": {
+        "/unsecure": "x"
+      },
+      "data": {},
+      "error": "ReservedWordError"
+    },
+    {
+      "name": "include name segment cannot be the reserved word in",
+      "template": "{[!include /in ]}",
+      "partials": {
+        "/in": "x"
+      },
+      "data": {},
+      "error": "ReservedWordError"
+    },
+    {
+      "name": "include name segment cannot be the reserved word of",
+      "template": "{[!include /of ]}",
+      "partials": {
+        "/of": "x"
+      },
+      "data": {},
+      "error": "ReservedWordError"
+    },
+    {
+      "name": "include name segment cannot be the reserved word false",
+      "template": "{[!include /false ]}",
+      "partials": {
+        "/false": "x"
+      },
+      "data": {},
+      "error": "ReservedWordError"
+    },
+    {
+      "name": "include name segment cannot be a reserved word in a nested name",
+      "template": "{[!include /a/null ]}",
+      "partials": {
+        "/a/null": "x"
+      },
+      "data": {},
+      "error": "ReservedWordError"
+    },
+    {
+      "name": "include name segment may contain a reserved word as a prefix",
+      "template": "{[!include /include_card ]}",
+      "partials": {
+        "/include_card": "x"
+      },
+      "data": {},
+      "expected": "x"
     }
   ]
 }
