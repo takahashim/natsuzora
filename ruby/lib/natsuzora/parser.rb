@@ -260,18 +260,17 @@ module Natsuzora
         raise ParseError.new("Invalid character in include path: '#{token.value}'",
                              line: token.line, column: token.column)
       end
-      unless current_type == :IDENT
+      # A segment is a NAME_SEGMENT: an identifier that may be a reserved word (bnf.md).
+      unless current_type == :IDENT || keyword_token?(token)
         raise ParseError.new('Expected identifier after /', line: token.line, column: token.column)
       end
 
-      ident_token = consume(:IDENT)
+      ident_token = token
+      advance_token
       if ident_token.value.start_with?('_')
         raise ParseError.new("Include segment cannot start with underscore: #{ident_token.value}",
                              line: ident_token.line, column: ident_token.column)
       end
-
-      # Segments are IDENTs, so reserved words are not allowed (bnf.md).
-      Validator.validate_identifier!(ident_token.value, line: ident_token.line, column: ident_token.column)
 
       "/#{ident_token.value}"
     end

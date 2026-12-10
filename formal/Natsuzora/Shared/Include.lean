@@ -172,36 +172,68 @@ example : render "{[ nothing ]}{[!include /missing ]}" (.obj []) [] = .error .un
 example : render "a {[!include /a ]} b" (.obj [("x", .str "X")]) [("/a", "  {[- x -]}  ")] = .ok "a X b" := by
   render_stageP [Natsuzora.Node.text "a ", Natsuzora.Node.includeN "/a" [], Natsuzora.Node.text " b"] [("/a", Except.ok [Natsuzora.Node.text "", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none)])]
 
-/-- include name segment cannot be the reserved word true -/
-example : render "{[!include /true ]}" (.obj []) [("/true", "x")] = .error .parse := by
+/-- include name segment may be the reserved word if -/
+example : render "{[!include /if ]}" (.obj []) [("/if", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/if" []] [("/if", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word unless -/
+example : render "{[!include /unless ]}" (.obj []) [("/unless", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/unless" []] [("/unless", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word else -/
+example : render "{[!include /else ]}" (.obj []) [("/else", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/else" []] [("/else", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word each -/
+example : render "{[!include /each ]}" (.obj []) [("/each", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/each" []] [("/each", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word as -/
+example : render "{[!include /as ]}" (.obj []) [("/as", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/as" []] [("/as", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word in -/
+example : render "{[!include /in ]}" (.obj []) [("/in", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/in" []] [("/in", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word of -/
+example : render "{[!include /of ]}" (.obj []) [("/of", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/of" []] [("/of", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word unsecure -/
+example : render "{[!include /unsecure ]}" (.obj []) [("/unsecure", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/unsecure" []] [("/unsecure", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word true -/
+example : render "{[!include /true ]}" (.obj []) [("/true", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/true" []] [("/true", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word false -/
+example : render "{[!include /false ]}" (.obj []) [("/false", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/false" []] [("/false", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word null -/
+example : render "{[!include /null ]}" (.obj []) [("/null", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/null" []] [("/null", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be the reserved word include -/
+example : render "{[!include /include ]}" (.obj []) [("/include", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/include" []] [("/include", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be a reserved word in a nested name -/
+example : render "{[!include /a/null ]}" (.obj []) [("/a/null", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/a/null" []] [("/a/null", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include name segment may be a reserved word in the middle -/
+example : render "{[!include /layout/each/item ]}" (.obj []) [("/layout/each/item", "x")] = .ok "x" := by
+  render_stageP [Natsuzora.Node.includeN "/layout/each/item" []] [("/layout/each/item", Except.ok [Natsuzora.Node.text "x"])]
+
+/-- include argument name cannot be a reserved word -/
+example : render "{[!include /a if=x ]}" (.obj [("x", .str "1")]) [("/a", "x")] = .error .parse := by
   render_stage_fail
 
-/-- include name segment cannot be the reserved word null -/
-example : render "{[!include /null ]}" (.obj []) [("/null", "x")] = .error .parse := by
-  render_stage_fail
-
-/-- include name segment cannot be the reserved word include -/
-example : render "{[!include /include ]}" (.obj []) [("/include", "x")] = .error .parse := by
-  render_stage_fail
-
-/-- include name segment cannot be the reserved word unsecure -/
-example : render "{[!include /unsecure ]}" (.obj []) [("/unsecure", "x")] = .error .parse := by
-  render_stage_fail
-
-/-- include name segment cannot be the reserved word in -/
-example : render "{[!include /in ]}" (.obj []) [("/in", "x")] = .error .parse := by
-  render_stage_fail
-
-/-- include name segment cannot be the reserved word of -/
-example : render "{[!include /of ]}" (.obj []) [("/of", "x")] = .error .parse := by
-  render_stage_fail
-
-/-- include name segment cannot be the reserved word false -/
-example : render "{[!include /false ]}" (.obj []) [("/false", "x")] = .error .parse := by
-  render_stage_fail
-
-/-- include name segment cannot be a reserved word in a nested name -/
-example : render "{[!include /a/null ]}" (.obj []) [("/a/null", "x")] = .error .parse := by
+/-- include name segment cannot start with underscore -/
+example : render "{[!include /_a ]}" (.obj []) [("/_a", "x")] = .error .parse := by
   render_stage_fail
 
 /-- include name segment may contain a reserved word as a prefix -/

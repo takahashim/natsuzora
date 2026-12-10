@@ -19,7 +19,7 @@ CLI = File.join(__dir__, 'node_modules/.bin/tree-sitter')
 
 # 文法が、意図して検査しない分類。[分類, 判定する条件]
 LENIENT = [
-  ['予約語（変数、include 名）', ->(f, t) { t['error'] == 'ReservedWordError' }],
+  ['予約語（変数、include の引数名）', ->(_, t) { t['error'] == 'ReservedWordError' || t['name'] == 'include argument name cannot be a reserved word' }],
   ['同じ include 引数名の重複', ->(f, t) { t['name'].start_with?('duplicate include arguments') }],
   ['無効な UTF-8（バイト列の検査はしない）', ->(f, _) { f == 'invalid_utf8' }],
   ['パーシャルの中の構文エラー（テンプレート自体は正しい）', ->(_, t) { t['name'] == 'syntax error inside partial is a syntax error' }]

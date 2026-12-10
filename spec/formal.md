@@ -206,7 +206,7 @@ include の列では、include と each と if の断片 12 個を並べ、`/a` 
 - **見つかった実装の誤り。** Rust と Ruby は、入力が `{[` や `{[-` で終わると、閉じていないタグを黙って受理していた。spec.md §6 は閉じ忘れを構文エラーとしているので、両実装を直し、`tests/errors.json` にケースを足した。タグの内側にトークンがある閉じ忘れは、もともと後段の構文解析で失敗していた。
 - **trim の定義。** spec.md の手順は「直前のテキストノード」としか書いていなかった。両実装はテキストをタグで区切ったトークンの単位で動き、左 trim はコメントやほかのタグをまたいで最後のテキストに効き、右 trim はテキストが現れるまで持ち越される。Lean の定義はこの挙動を写し、spec.md §4.3.3 に書き足した。
 - **include の定義。** パーシャルは、名前から中身への写像として受け取る。評価の順序は、循環の検査、パーシャルの読み込みと解析、引数の評価、本体の評価で、Rust と Ruby の実装がこの順に動いていたので、spec.md §4.6.2.1 に書いた。評価されない分岐の `include` は、パーシャルがなくても、構文エラーがあっても失敗しない。include の列の長さ 3（約 31 万件、結果は成功が約 3%、`IncludeError` が約 11%、そのほか 4 種のエラー）で、Rust、Ruby、Lean が全件一致した。
-- **include 名の予約語。** `/true` や `/include` のように予約語を名前の区間に使う入力を、Rust と Ruby はどちらも受理していた（`/if` など 5 語は拒否）。bnf.md は名前を `IDENT`（予約語を除く）としているので、7 語（`in`、`of`、`unsecure`、`true`、`false`、`null`、`include`）を構文エラーにし、spec.md §4.5.5 に書いた。
+- **include 名の予約語。** `/true` や `/include` のように予約語を名前の区間に使う入力を、Rust と Ruby はどちらも受理していた（`/if` など 5 語は拒否）。bnf.md は名前を `IDENT`（予約語を除く）としていたので、いったん 7 語（`in`、`of`、`unsecure`、`true`、`false`、`null`、`include`）を構文エラーにした。のちに、`/layout/each` のような名前を使えるようにするため、`NAME` のセグメントだけは予約語でもよいと改めた（`NAME_SEGMENT`、spec.md §4.5.5、bnf.md (7)）。引数名と反復変数名は、これまでどおり予約語を使えない。
 - **生成器による照合。** difftest の生成器（`tests/differential.rs` の `lean_agrees`）が作ったケースを、Rust、Ruby、Lean の三者で比べる。固定の乱数ではなく 10 万ケースを走らせ、全件一致した。対象外の応答は一致と数えず、失敗にする。
 - **全列挙が拾いにくいもの。** 断片の列は、成功するケースが約 6% にとどまる。ブロックの対応が取れた入力は、生成器による照合（段階 5）で補った。
 
@@ -256,7 +256,7 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 - **段階をつなぐ性質（§6）**：入力が字句規則と文法に合う（`Accepts`）ことは、`tokenize` と `parse` が成功することと同値である（`accepts_iff`）。合わない入力は、データの検査より先に構文エラーになる（`render_rejects`）。合う入力でも、入力データが不正なら、評価の結果によらず型エラーになる（`render_data_checked`）。タグも `{[` もないテンプレートの出力は、そのテキストそのものである（`render_plain`）。
 - **字句解析の全体（§2.8、§2.9、`bnf.md` の (8)、(9)）**：`tokenize` が成功する入力は、字句規則に合うトークン列（`WFToks`）を元の文字列に戻したもの（`unlex`）に限り、トークン列は文字列から一意に決まる（`tokenize_iff`）。字句規則は、テキストが空でないこと、`{[` はデリミタエスケープ `{[{]}` としてだけテキストに現れること、タグが最初の `]}` で終わること、タグの本文が `{` 1 文字だけならデリミタエスケープであってタグではないこと、テキストが 2 つ続かないこと（最長一致）である。これで、入力が `{[` で終わるなどの閉じ忘れが構文エラーになる理由（そのような入力に対応するトークン列がないこと）も、定理から読める。`WFToks` と `unlex` は `LexGrammar.lean` にあり、構文解析器の文法（`Grammar.lean`）と同じく、`bnf.md` と見比べて読む人が意味を保証する。
 - **ブロックの対応（§2.1〜§2.5、追加制約の (1)）**：構文解析器 `parse` が受理する項目の列は、`bnf.md` の `TEMPLATE ::= NODE*` を書いた `Derives`（`Grammar.lean`）に合うものと、ちょうど一致し、返す節点の列がその導出になる（`parse_iff`）。`if`、`unless`、`each` が対応して閉じること、`else` が `if` の中に 1 つだけあること、閉じる種類が開く種類と一致すること、閉じていないブロックと対応のない閉じタグが拒否されることを含む。同じ項目の列に導出は 1 通りしかない（`Derives.unique`、文法は曖昧でない）。証明は、解析器のスタックの状態が読み終えた項目の何を表すかを不変条件（`Inv`）で定めて行った。
-- **PATH と include 名（§4.2、§4.5.5）**：`path` は、識別子を `.` でつないだ列と、最長一致の残りに分ける。成功したときは、入力がその形に分かれ、残りの先頭は識別子の文字でも `.` でもない（`path_sound`）。逆に、そういう形の入力には必ず成功して、同じ識別子の列と残りを返す（`path_complete`）。`includeName` も、識別子を `/` でつないだ名前に対して成功し（`includeName_complete`）、区間に識別子でないもの（予約語、`_` で始まる名前、空）があれば失敗する（`includeName_rejects_bad_segment`）。予約語は、12 語のどれも区間にできない（`includeName_rejects_reserved`）。
+- **PATH と include 名（§4.2、§4.5.5）**：`path` は、識別子を `.` でつないだ列と、最長一致の残りに分ける。成功したときは、入力がその形に分かれ、残りの先頭は識別子の文字でも `.` でもない（`path_sound`）。逆に、そういう形の入力には必ず成功して、同じ識別子の列と残りを返す（`path_complete`）。`includeName` も、`NAME_SEGMENT` を `/` でつないだ名前に対して成功し（`includeName_complete`）、区間に `NAME_SEGMENT` でないもの（`_` で始まる名前、空）があれば失敗する（`includeName_rejects_bad_segment`）。予約語は、12 語のどれも区間にできる（`includeName_accepts_reserved`）。
 - **評価の合成**：節点の列の評価は、前半と後半の評価の連結で、前半が失敗すれば後半は評価されない（`renderNodes_append`）。テキストだけの列は、そのテキストの連結になる（`renderNodes_texts`）。
 
 ### 証明が頼るもの
@@ -365,14 +365,14 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 | 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
 |--------------|-----------|-----------------|----------------------|
-| `{[` とタグ種別文字（`#` `/` `!` `%`）の間に、空白は置けない | §4.3.4 | `Grammar.lean:72` TagGram | block_errors.json「whitespace before hash」 |
-| 識別子は `[A-Za-z][A-Za-z0-9_]*`。`_` で始まる識別子は使えない | §2.1 | `Grammar.lean:38` IsIdent<br>`PrimSpec.lean:27` IsAlphaChar | errors.json「identifier starting with underscore」 |
-| 予約語は識別子にできない | §2.2 | `Grammar.lean:38` IsIdent<br>`PrimSpec.lean:42` reserved_eq | errors.json「reserved word if as variable」 |
-| パスは、識別子を `.` でつないだもの（先頭や連続の `.` は不可） | §2.1 §4.4 | `Grammar.lean:43` PathGram | block_errors.json「double dot in path」<br>block_errors.json「path starting with dot」 |
-| 修飾子は `?` か `!` のどちらか 1 つ | §4.4 | `Grammar.lean:49` ModGram | （共有テストなし） |
-| `if` ブロックは `else` を 1 つまで持てる。`unless` は持てない。`else if` はない | §4.5.1 | `Grammar.lean:125` Derives | block_errors.json「else without if」 |
-| ブロックの開きと閉じが対応する | §4.5 | `Grammar.lean:125` Derives<br>`ParseBlocks.lean:440` parse_iff | block_errors.json「if closed with /each」 |
-| `each` は `as 名前` を必ず伴う | §4.5.2 | `Grammar.lean:72` TagGram | block_errors.json「each without as」 |
+| `{[` とタグ種別文字（`#` `/` `!` `%`）の間に、空白は置けない | §4.3.4 | `Grammar.lean:75` TagGram | block_errors.json「whitespace before hash」 |
+| 識別子は `[A-Za-z][A-Za-z0-9_]*`。`_` で始まる識別子は使えない | §2.1 | `Grammar.lean:42` IsIdent<br>`PrimSpec.lean:27` IsAlphaChar | errors.json「identifier starting with underscore」 |
+| 予約語は識別子にできない | §2.2 | `Grammar.lean:42` IsIdent<br>`PrimSpec.lean:42` reserved_eq | errors.json「reserved word if as variable」 |
+| パスは、識別子を `.` でつないだもの（先頭や連続の `.` は不可） | §2.1 §4.4 | `Grammar.lean:46` PathGram | block_errors.json「double dot in path」<br>block_errors.json「path starting with dot」 |
+| 修飾子は `?` か `!` のどちらか 1 つ | §4.4 | `Grammar.lean:52` ModGram | （共有テストなし） |
+| `if` ブロックは `else` を 1 つまで持てる。`unless` は持てない。`else if` はない | §4.5.1 | `Grammar.lean:128` Derives | block_errors.json「else without if」 |
+| ブロックの開きと閉じが対応する | §4.5 | `Grammar.lean:128` Derives<br>`ParseBlocks.lean:440` parse_iff | block_errors.json「if closed with /each」 |
+| `each` は `as 名前` を必ず伴う | §4.5.2 | `Grammar.lean:75` TagGram | block_errors.json「each without as」 |
 
 #### 変数展開と文字列化
 
@@ -410,9 +410,10 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 | 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
 |--------------|-----------|-----------------|----------------------|
-| 同じ引数名を 2 回書くと、構文エラー | §4.6.2.1 `bnf.md` (3) | `Grammar.lean:72` TagGram<br>`Grammar.lean:66` ArgsGram | include.json「duplicate include arguments are a syntax error」 |
-| `include` の名前は、`/` で始まり、識別子を `/` でつないだもの | §2.1 §4.5.5 | `Grammar.lean:55` NameGram | include.json「include name cannot end with a slash」<br>include.json「include name must start with a slash」 |
-| 名前の各部分は、予約語や `_` 始まりにできない | §2.2 | `Grammar.lean:55` NameGram<br>`Grammar.lean:38` IsIdent | include.json「include name segment cannot be the reserved word true」<br>include.json「include name segment may contain a reserved word as a prefix」 |
+| 同じ引数名を 2 回書くと、構文エラー | §4.6.2.1 `bnf.md` (3) | `Grammar.lean:75` TagGram<br>`Grammar.lean:69` ArgsGram | include.json「duplicate include arguments are a syntax error」 |
+| `include` の名前は、`/` で始まり、名前セグメントを `/` でつないだもの | §2.1 §4.5.5 | `Grammar.lean:58` NameGram<br>`Grammar.lean:38` IsNameSeg | include.json「include name cannot end with a slash」<br>include.json「include name must start with a slash」 |
+| 名前の各部分は、予約語でもよい。`_` 始まりにはできない | §2.2 §4.5.5 | `Grammar.lean:58` NameGram<br>`Grammar.lean:38` IsNameSeg<br>`Proofs.lean:993` includeName_accepts_reserved | include.json「include name segment may be the reserved word true」<br>include.json「include name segment cannot start with underscore」 |
+| 引数名には、予約語を使えない | §2.2 | `Grammar.lean:63` ArgGram<br>`Grammar.lean:42` IsIdent | include.json「include argument name cannot be a reserved word」 |
 | 呼び出し中の名前の `include` は、循環参照（Include エラー） | §4.6.3 | `Independent.lean:102` EvalI.include_cycle | include.json「self include is a cycle」 |
 | パーシャルが見つからなければ、Include エラー | §4.6.1 | `Independent.lean:104` EvalI.include_missing | include.json「include of a missing partial is an include error」 |
 | パーシャルの構文エラーは、その `include` を評価する時点で起きる | §4.6.2.1 §6 | `Independent.lean:106` EvalI.include_syntax | include.json「syntax error inside partial is a syntax error」<br>include.json「partial syntax error is reported only when evaluated」 |
@@ -444,6 +445,16 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 対応表を作るときに見つけた、文書間の差を記録する。
 
 - 同じ引数名を 2 回書く `include`：`spec.md` 4.6.2.1 は構文エラーと定める。`bnf.md` の追加制約 (3) は「静的検証または実行時エラー」と書いていた。`spec.md`、Lean（`TagGram.include` の `Nodup`）、共有テスト（`include.json`「duplicate include arguments are a syntax error」）は、構文エラーで一致している。`bnf.md` の側を、構文エラーに直した。
+
+## `spec.md` の例の検査
+
+`spec.md` の例と表は、Lean の定理にして `check.sh` で検査する（`formal/gen_spec_examples.rb`）。
+
+- 正例・誤例（`- 正:`、`- 誤:` の行と、§4.1 の表）は、`Accepts`（字句規則と文法に合う）か `¬ Accepts` の主張にする（`SpecAccepts.lean`）。
+- §3.3、§3.4、§4.4 の表と §4.3 の例は、`spec.md` の ```ntzr-example の JSON 行（共有テストと同じ書式）にあり、`render` の定理にする（`SpecRender.lean`、`gen_golden.rb` が書き出す）。
+- 例を書き換えたら `ruby gen_spec_examples.rb` を実行する。CI は、書き出した結果に差がないことを確かめる。
+
+この検査で、`spec.md` §4.1 の表のブロック終了の例が `{[ /if ]}` だったこと（§4.3.4 と `tests/block_errors.json` は誤りとする形）を見つけ、`{[/if]}` に直した。§4.2 の `OPEN`、`CLOSE` は `bnf.md` と同じ `TAG_OPEN`、`TAG_CLOSE` に揃えた。
 
 ## 重い処理の見張り
 

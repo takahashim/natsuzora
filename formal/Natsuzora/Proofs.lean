@@ -957,47 +957,47 @@ theorem includeName_split (segs : List (List Char)) (rest : List Char) (hne : se
   · simpa using key.2
   · simp [splitOnChar, splitOnChar_joinSep '/' segs hne hnoslash]
 
-/-- include 名の完全性：識別子を `/` でつないだ名前に、識別子の文字でも `/` でもない文字で
+/-- include 名の完全性：区間（予約語でもよい）を `/` でつないだ名前に、識別子の文字でも `/` でもない文字で
 始まる残りが続けば、`includeName` は成功する。 -/
-theorem includeName_complete (segs : List (List Char)) (rest : List Char) (p : Path)
-    (hne : segs ≠ []) (hm : segs.mapM ident = some p)
+theorem includeName_complete (segs : List (List Char)) (rest : List Char)
+    (hne : segs ≠ []) (hseg : ∀ s ∈ segs, (nameSeg s).isSome = true)
     (hchars : ∀ s ∈ segs, ∀ c ∈ s, isIdChar c = true)
     (hrest : ∀ y ∈ rest.head?, ¬(isIdChar y = true ∨ y = '/')) :
     includeName ('/' :: joinSep '/' segs ++ rest) =
       some (String.ofList ('/' :: joinSep '/' segs), rest) := by
   obtain ⟨h1, h2, h3⟩ := includeName_split segs rest hne hchars hrest
-  have hsome := mapM_ident_isSome segs p hm
   unfold includeName
   simp only [h1, h2, h3]
   have : segs.isEmpty = false := by cases segs <;> simp_all
-  have hall : segs.all (fun s => (ident s).isSome) = true := by
+  have hall : segs.all (fun s => (nameSeg s).isSome) = true := by
     simp only [List.all_eq_true]
-    exact hsome
+    exact hseg
   simp [this, hall]
 
-/-- include 名の区間に、識別子でないもの（予約語、`_` で始まる名前、空）があれば、`includeName` は失敗する。 -/
+/-- include 名の区間に、`NAME_SEGMENT` でないもの（`_` で始まる名前、空）があれば、`includeName` は失敗する。 -/
 theorem includeName_rejects_bad_segment (segs : List (List Char)) (rest : List Char)
     (hne : segs ≠ []) (hchars : ∀ s ∈ segs, ∀ c ∈ s, isIdChar c = true)
     (hrest : ∀ y ∈ rest.head?, ¬(isIdChar y = true ∨ y = '/'))
-    (hbad : ∃ s ∈ segs, ident s = none) :
+    (hbad : ∃ s ∈ segs, nameSeg s = none) :
     includeName ('/' :: joinSep '/' segs ++ rest) = none := by
   obtain ⟨h1, h2, h3⟩ := includeName_split segs rest hne hchars hrest
   obtain ⟨s, hs, hsn⟩ := hbad
   unfold includeName
   simp only [h1, h2, h3]
-  have : segs.all (fun s => (ident s).isSome) = false := by
+  have : segs.all (fun s => (nameSeg s).isSome) = false := by
     simp only [List.all_eq_false]
     exact ⟨s, hs, by simp [hsn]⟩
   simp [this]
 
-/-- 予約語を区間にした include 名は拒否される（§4.5.5）。 -/
-theorem includeName_rejects_reserved (w : String) (hw : w ∈ reserved) (rest : List Char)
+/-- 予約語を区間にした include 名も受理される（§4.5.5）。 -/
+theorem includeName_accepts_reserved (w : String) (hw : w ∈ reserved) (rest : List Char)
     (hrest : ∀ y ∈ rest.head?, ¬(isIdChar y = true ∨ y = '/')) :
-    includeName ('/' :: w.toList ++ rest) = none := by
+    includeName ('/' :: w.toList ++ rest) = some (String.ofList ('/' :: w.toList), rest) := by
   have hchars : ∀ w ∈ reserved, ∀ c ∈ w.toList, isIdChar c = true := by decide
-  have := includeName_rejects_bad_segment [w.toList] rest (by simp)
+  have hseg : ∀ w ∈ reserved, (nameSeg w.toList).isSome = true := by decide
+  have := includeName_complete [w.toList] rest (by simp)
+    (by intro s hs; simp at hs; subst hs; exact hseg w hw)
     (by intro s hs; simp at hs; subst hs; exact hchars w hw) hrest
-    ⟨w.toList, by simp, ident_rejects_reserved w hw⟩
   simpa [joinSep] using this
 
 end Natsuzora

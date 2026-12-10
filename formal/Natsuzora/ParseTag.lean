@@ -94,6 +94,22 @@ theorem ident_complete (w : List Char) (h : IsIdent w) : ident w = some (String.
   simp [ident, hc]
   simpa using hr
 
+theorem nameSeg_sound (w : List Char) (s : String) (hall : ∀ c ∈ w, isIdChar c = true)
+    (h : nameSeg w = some s) : IsNameSeg w ∧ s = String.ofList w := by
+  cases w with
+  | nil => simp [nameSeg] at h
+  | cons c t =>
+    simp only [nameSeg] at h
+    split at h
+    · rename_i hc
+      simp only [Option.some.injEq] at h
+      exact ⟨⟨c, t, rfl, hc, fun x hx => hall x (by simp [hx])⟩, h.symm⟩
+    · simp at h
+
+theorem nameSeg_complete (w : List Char) (h : IsNameSeg w) : (nameSeg w).isSome = true := by
+  obtain ⟨c, t, rfl, hc, _⟩ := h
+  simp [nameSeg, hc]
+
 /-! ### PATH と名前 -/
 
 theorem mapM_ident_of_isIdent :
@@ -176,10 +192,10 @@ theorem path_complete' (pc rest : List Char) (p : Path) (h : PathGram pc p)
 
 theorem nameGram_segs {nc : List Char} (h : NameGram nc) :
     ∃ segs : List (List Char), segs ≠ [] ∧ nc = '/' :: joinSep '/' segs ∧
-      (∀ s ∈ segs, IsIdent s) ∧ ∀ s ∈ segs, ∀ c ∈ s, isIdChar c = true := by
-  have hch : ∀ s, IsIdent s → ∀ c ∈ s, isIdChar c = true := by
+      (∀ s ∈ segs, IsNameSeg s) ∧ ∀ s ∈ segs, ∀ c ∈ s, isIdChar c = true := by
+  have hch : ∀ s, IsNameSeg s → ∀ c ∈ s, isIdChar c = true := by
     intro s hs c hc
-    obtain ⟨⟨a, r, rfl, ha, hr⟩, _⟩ := hs
+    obtain ⟨a, r, rfl, ha, hr⟩ := hs
     simp at hc
     rcases hc with rfl | hc
     · simp [isIdChar, ha]
@@ -207,7 +223,7 @@ theorem nameGram_segs {nc : List Char} (h : NameGram nc) :
       · exact hc u hu
 
 theorem nameGram_of_segs :
-    ∀ segs : List (List Char), segs ≠ [] → (∀ s ∈ segs, IsIdent s) →
+    ∀ segs : List (List Char), segs ≠ [] → (∀ s ∈ segs, IsNameSeg s) →
       NameGram ('/' :: joinSep '/' segs)
   | [], h, _ => absurd rfl h
   | [s], _, hid => by simpa [joinSep] using NameGram.one s (hid s (by simp))
@@ -223,13 +239,13 @@ theorem includeName_sound' (cs rest : List Char) (n : String) (h : includeName c
   simp only [] at h
   split at h
   · rename_i segs hsp
-    by_cases hc : (segs.isEmpty || !segs.all fun s => (ident s).isSome) = true
+    by_cases hc : (segs.isEmpty || !segs.all fun s => (nameSeg s).isSome) = true
     · simp [hc] at h
     · simp only [hc] at h
       obtain ⟨rfl, rfl⟩ := h
-      have hc' : segs.isEmpty = false ∧ (segs.all fun s => (ident s).isSome) = true := by
+      have hc' : segs.isEmpty = false ∧ (segs.all fun s => (nameSeg s).isSome) = true := by
         revert hc
-        cases h1 : segs.isEmpty <;> cases h2 : (segs.all fun s => (ident s).isSome) <;> simp
+        cases h1 : segs.isEmpty <;> cases h2 : (segs.all fun s => (nameSeg s).isSome) <;> simp
       have hne : segs ≠ [] := by
         intro e; subst e; simp at hc'
       obtain ⟨run, hrun⟩ : ∃ run, run = cs.takeWhile (fun c => isIdChar c || c == '/') := ⟨_, rfl⟩
@@ -240,12 +256,12 @@ theorem includeName_sound' (cs rest : List Char) (n : String) (h : includeName c
         have := splitOnChar_mem '/' run s hmem c hc
         have hp := mem_takeWhile_prop (hrun ▸ this.1)
         simpa [this.2] using hp
-      have hidents : ∀ s ∈ segs, IsIdent s := by
+      have hidents : ∀ s ∈ segs, IsNameSeg s := by
         intro s hs
         have hsome := (List.all_eq_true.mp hc'.2) s hs
-        cases hid : ident s with
+        cases hid : nameSeg s with
         | none => simp [hid] at hsome
-        | some a => exact (ident_sound s a (hchars s hs) hid).1
+        | some a => exact (nameSeg_sound s a (hchars s hs) hid).1
       have hrunj : run = '/' :: joinSep '/' segs := by
         have := joinSep_splitOnChar '/' run
         rw [hsp] at this
@@ -265,7 +281,7 @@ theorem includeName_complete' (nc rest : List Char) (h : NameGram nc)
     (hrest : ∀ y ∈ rest.head?, ¬(isIdChar y = true ∨ y = '/')) :
     includeName (nc ++ rest) = some (String.ofList nc, rest) := by
   obtain ⟨segs, hne, rfl, hid, hch⟩ := nameGram_segs h
-  exact includeName_complete segs rest _ hne (mapM_ident_of_isIdent segs hid) hch hrest
+  exact includeName_complete segs rest hne (fun s hs => nameSeg_complete s (hid s hs)) hch hrest
 
 /-! ### include の引数 -/
 

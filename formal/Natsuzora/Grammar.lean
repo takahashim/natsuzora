@@ -34,10 +34,13 @@ def IsWsOpt (w : List Char) : Prop := ∀ c ∈ w, isWs c = true
 /-- `WS+`：空でない空白だけの列。 -/
 def IsWsPlus (w : List Char) : Prop := w ≠ [] ∧ IsWsOpt w
 
-/-- `IDENT`：英字で始まり、英数字と `_` が続き、予約語でない。 -/
+/-- `NAME_SEGMENT`：英字で始まり、英数字と `_` が続く。予約語でもよい。 -/
+def IsNameSeg (cs : List Char) : Prop :=
+  ∃ c r, cs = c :: r ∧ isAlpha c = true ∧ ∀ x ∈ r, isIdChar x = true
+
+/-- `IDENT`：`NAME_SEGMENT` のうち、予約語でないもの。 -/
 def IsIdent (cs : List Char) : Prop :=
-  (∃ c r, cs = c :: r ∧ isAlpha c = true ∧ ∀ x ∈ r, isIdChar x = true) ∧
-  String.ofList cs ∉ reserved
+  IsNameSeg cs ∧ String.ofList cs ∉ reserved
 
 /-- `PATH ::= IDENT ("." IDENT)*`。木の側の値は、識別子の列。 -/
 inductive PathGram : List Char → Path → Prop where
@@ -51,10 +54,10 @@ inductive ModGram : List Char → Modifier → Prop where
   | nullable : ModGram ['?'] .nullable
   | required : ModGram ['!'] .required
 
-/-- `NAME ::= "/" IDENT ("/" IDENT)*`。`cons` の `r` は、残りの `("/" IDENT)*` を含む名前（`/` で始まる）。 -/
+/-- `NAME ::= "/" NAME_SEGMENT ("/" NAME_SEGMENT)*`。`cons` の `r` は、残りの `("/" IDENT)*` を含む名前（`/` で始まる）。 -/
 inductive NameGram : List Char → Prop where
-  | one (s : List Char) : IsIdent s → NameGram ('/' :: s)
-  | cons (s r : List Char) : IsIdent s → NameGram r → NameGram ('/' :: s ++ r)
+  | one (s : List Char) : IsNameSeg s → NameGram ('/' :: s)
+  | cons (s r : List Char) : IsNameSeg s → NameGram r → NameGram ('/' :: s ++ r)
 
 /-- `INCLUDE_ARG ::= IDENT WS? "=" WS? PATH`。 -/
 inductive ArgGram : List Char → String × Path → Prop where

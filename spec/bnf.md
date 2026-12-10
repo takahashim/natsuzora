@@ -82,7 +82,8 @@ MODIFIER ::= QUESTION | EXCLAIM
 ### (7) include 名（論理名）
 
 ```bnf
-NAME ::= "/" IDENT ("/" IDENT)*
+NAME_SEGMENT ::= IDENT_START IDENT_CONT*
+NAME ::= "/" NAME_SEGMENT ("/" NAME_SEGMENT)*
 ```
 
 ### 追加制約（構文外の検証）
@@ -94,7 +95,7 @@ NAME は以下を満たす必要がある（満たさない場合は構文エラ
 - ":" を含まない（Windows パス区切り禁止）
 - 空でない（NAME自体が空を許さないが明記）
 
-注: `.` や `..` は IDENT に含まれないため、文法上すでに禁止されている
+注: `NAME_SEGMENT` は `IDENT` から予約語の除外を外したもので、予約語（`if`、`include` など）もセグメントにできる。`.` や `..` は NAME_SEGMENT に含まれないため、文法上すでに禁止されている
 
 ### (8) テキスト
 
@@ -269,7 +270,7 @@ EXPR ::= PATH
 ### (5) 予約語と IDENT の関係
 
 - 次の語は識別子として使用不可: if, unless, else, each, as, in, of, unsecure, true, false, null, include（`spec.md` 2.2）
-- これらは文脈に関わらず予約語として扱われる。変数名、each の反復変数名、include 引数名、NAME のセグメントのいずれにも使えない
+- これらは文脈に関わらず予約語として扱われる。変数名、each の反復変数名、include 引数名のいずれにも使えない。例外として、NAME のセグメント（`NAME_SEGMENT`）には予約語を使える。`_` で始まる名前は使えない
 - `unsecure` と `include` は `!` の後でのみキーワードとして認識される
 
 ### (6) 閉じられていないタグ

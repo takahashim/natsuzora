@@ -409,76 +409,150 @@
       "expected": "a X b"
     },
     {
-      "name": "include name segment cannot be the reserved word true",
-      "template": "{[!include /true ]}",
+      "name": "include name segment may be the reserved word if",
+      "template": "{[!include /if ]}",
       "partials": {
-        "/true": "x"
+        "/if": "x"
       },
       "data": {},
-      "error": "ReservedWordError"
+      "expected": "x"
     },
     {
-      "name": "include name segment cannot be the reserved word null",
-      "template": "{[!include /null ]}",
+      "name": "include name segment may be the reserved word unless",
+      "template": "{[!include /unless ]}",
       "partials": {
-        "/null": "x"
+        "/unless": "x"
       },
       "data": {},
-      "error": "ReservedWordError"
+      "expected": "x"
     },
     {
-      "name": "include name segment cannot be the reserved word include",
-      "template": "{[!include /include ]}",
+      "name": "include name segment may be the reserved word else",
+      "template": "{[!include /else ]}",
       "partials": {
-        "/include": "x"
+        "/else": "x"
       },
       "data": {},
-      "error": "ReservedWordError"
+      "expected": "x"
     },
     {
-      "name": "include name segment cannot be the reserved word unsecure",
-      "template": "{[!include /unsecure ]}",
+      "name": "include name segment may be the reserved word each",
+      "template": "{[!include /each ]}",
       "partials": {
-        "/unsecure": "x"
+        "/each": "x"
       },
       "data": {},
-      "error": "ReservedWordError"
+      "expected": "x"
     },
     {
-      "name": "include name segment cannot be the reserved word in",
+      "name": "include name segment may be the reserved word as",
+      "template": "{[!include /as ]}",
+      "partials": {
+        "/as": "x"
+      },
+      "data": {},
+      "expected": "x"
+    },
+    {
+      "name": "include name segment may be the reserved word in",
       "template": "{[!include /in ]}",
       "partials": {
         "/in": "x"
       },
       "data": {},
-      "error": "ReservedWordError"
+      "expected": "x"
     },
     {
-      "name": "include name segment cannot be the reserved word of",
+      "name": "include name segment may be the reserved word of",
       "template": "{[!include /of ]}",
       "partials": {
         "/of": "x"
       },
       "data": {},
-      "error": "ReservedWordError"
+      "expected": "x"
     },
     {
-      "name": "include name segment cannot be the reserved word false",
+      "name": "include name segment may be the reserved word unsecure",
+      "template": "{[!include /unsecure ]}",
+      "partials": {
+        "/unsecure": "x"
+      },
+      "data": {},
+      "expected": "x"
+    },
+    {
+      "name": "include name segment may be the reserved word true",
+      "template": "{[!include /true ]}",
+      "partials": {
+        "/true": "x"
+      },
+      "data": {},
+      "expected": "x"
+    },
+    {
+      "name": "include name segment may be the reserved word false",
       "template": "{[!include /false ]}",
       "partials": {
         "/false": "x"
       },
       "data": {},
-      "error": "ReservedWordError"
+      "expected": "x"
     },
     {
-      "name": "include name segment cannot be a reserved word in a nested name",
+      "name": "include name segment may be the reserved word null",
+      "template": "{[!include /null ]}",
+      "partials": {
+        "/null": "x"
+      },
+      "data": {},
+      "expected": "x"
+    },
+    {
+      "name": "include name segment may be the reserved word include",
+      "template": "{[!include /include ]}",
+      "partials": {
+        "/include": "x"
+      },
+      "data": {},
+      "expected": "x"
+    },
+    {
+      "name": "include name segment may be a reserved word in a nested name",
       "template": "{[!include /a/null ]}",
       "partials": {
         "/a/null": "x"
       },
       "data": {},
-      "error": "ReservedWordError"
+      "expected": "x"
+    },
+    {
+      "name": "include name segment may be a reserved word in the middle",
+      "template": "{[!include /layout/each/item ]}",
+      "partials": {
+        "/layout/each/item": "x"
+      },
+      "data": {},
+      "expected": "x"
+    },
+    {
+      "name": "include argument name cannot be a reserved word",
+      "template": "{[!include /a if=x ]}",
+      "partials": {
+        "/a": "x"
+      },
+      "data": {
+        "x": "1"
+      },
+      "error": "ParseError"
+    },
+    {
+      "name": "include name segment cannot start with underscore",
+      "template": "{[!include /_a ]}",
+      "partials": {
+        "/_a": "x"
+      },
+      "data": {},
+      "error": "ParseError"
     },
     {
       "name": "include name segment may contain a reserved word as a prefix",

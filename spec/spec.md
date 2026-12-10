@@ -27,7 +27,7 @@ Natsuzoraは、HTML生成に特化したミニマルなテンプレート言語�
 
 ## 2. 字句構造 (Lexical Structure)
 
-ソースコードはUTF-8エンコーディングされた文字列として扱われる。
+ソースコードはUTF-8エンコーディングされた文字列として扱う。
 
 ### 2.0 文字エンコーディングの検査
 
@@ -48,7 +48,8 @@ Natsuzoraは、HTML生成に特化したミニマルなテンプレート言語�
 - 空白(Whitespace): スペース (`U+0020`)、タブ (`U+0009`)、改行 (LF `U+000A`, CR `U+000D`)。
 - 識別子(Identifier): `[A-Za-z][A-Za-z0-9_]*` にマッチする文字列のうち、予約語以外のもの。`_`で始まる識別子は予約されており使用できない。
 - パス(Path): `Identifier` をドット `.` で連結したもの（例: `author.name`）。
-- インクルード名(Include Name): `/`で始まり、`Identifier`をスラッシュ`/`で連結した論理名（例: `/components/card`）。
+- インクルード名セグメント(Name Segment): `[A-Za-z][A-Za-z0-9_]*` にマッチする文字列。`Identifier` と違い、予約語でもよい。
+- インクルード名(Include Name): `/`で始まり、名前セグメントをスラッシュ`/`で連結した論理名（例: `/components/card`、`/layout/each`）。
 - タグ(Tag): `{[` で始まり `]}` で終わる構文要素。
 
 ### 2.2 予約語
@@ -56,6 +57,8 @@ Natsuzoraは、HTML生成に特化したミニマルなテンプレート言語�
 以下の単語は識別子として使用できない。字句解析または構文解析の段階でエラーとする。
 
 `if`, `unless`, `else`, `each`, `as`, `in`, `of`, `unsecure`, `true`, `false`, `null`, `include`
+
+例外として、インクルード名のセグメントには予約語を使える（4.5.5）。`_`で始まる名前は、インクルード名のセグメントでも使えない。
 
 ### 2.3 デリミタとエスケープ
 
@@ -111,6 +114,23 @@ Natsuzoraは、HTML生成に特化したミニマルなテンプレート言語�
 
 これら以外の全ての値は **真 (Truthy)** とみなす（例: 文字列の `"0"`）。
 
+上の表を、機械が読める例にしたもの（`formal/gen_spec_examples.rb` が Lean の定理にする。書式は `tests/README.md` の共有テストと同じ）。
+
+```ntzr-example
+{"name":"§3.3 truthiness of false","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":false},"expected":"F"}
+{"name":"§3.3 truthiness of null","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":null},"expected":"F"}
+{"name":"§3.3 truthiness of 0","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":0},"expected":"F"}
+{"name":"§3.3 truthiness of \"\"","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":""},"expected":"F"}
+{"name":"§3.3 truthiness of []","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":[]},"expected":"F"}
+{"name":"§3.3 truthiness of {}","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":{}},"expected":"F"}
+{"name":"§3.3 truthiness of \"0\"","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":"0"},"expected":"T"}
+{"name":"§3.3 truthiness of true","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":true},"expected":"T"}
+{"name":"§3.3 truthiness of 1","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":1},"expected":"T"}
+{"name":"§3.3 truthiness of \"a\"","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":"a"},"expected":"T"}
+{"name":"§3.3 truthiness of [1]","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":[1]},"expected":"T"}
+{"name":"§3.3 truthiness of {\"a\":1}","template":"{[#if v]}T{[#else]}F{[/if]}","data":{"v":{"a":1}},"expected":"T"}
+```
+
 ### 3.4 文字列化 (Stringification)
 
 変数展開時の文字列変換ルールは以下の通りである。
@@ -123,10 +143,24 @@ Natsuzoraは、HTML生成に特化したミニマルなテンプレート言語�
 | Boolean      | 不可（エラー）                         |
 | Array / Map  | 不可（エラー）                         |
 
+上の表を、機械が読める例にしたもの（`formal/gen_spec_examples.rb` が Lean の定理にする。書式は `tests/README.md` の共有テストと同じ）。
+
+```ntzr-example
+{"name":"§3.4 stringify \"abc\"","template":"{[ v ]}","data":{"v":"abc"},"expected":"abc"}
+{"name":"§3.4 stringify 123","template":"{[ v ]}","data":{"v":123},"expected":"123"}
+{"name":"§3.4 stringify -45","template":"{[ v ]}","data":{"v":-45},"expected":"-45"}
+{"name":"§3.4 stringify null","template":"{[ v ]}","data":{"v":null},"error":"TypeError"}
+{"name":"§3.4 stringify true","template":"{[ v ]}","data":{"v":true},"error":"TypeError"}
+{"name":"§3.4 stringify false","template":"{[ v ]}","data":{"v":false},"error":"TypeError"}
+{"name":"§3.4 stringify []","template":"{[ v ]}","data":{"v":[]},"error":"TypeError"}
+{"name":"§3.4 stringify {}","template":"{[ v ]}","data":{"v":{}},"error":"TypeError"}
+```
+
 ##### 設計意図
 
 NatsuzoraではルートのJSONオブジェクトは表示のために渡される情報であるため、本来値としてはStringまたはIntergerだけあれば十分なはずである。
-それもあり、Null、Boolean、Array、Mapは誤って渡されたものとみなす。
+そのため、NatsuzoraではNull、Boolean、Array、Mapは誤って渡されたものとみなす。
+Integerすら許さない方針も検討したが、カンマ等を入れなければ文字列化した結果が自明な上、文字列化の手間が煩雑だったため許すことにした。
 
 `null`や`false`を渡された場合に`""`や`"false"`といった文字列と解釈することも考えられるが、そうしたいのであればJSONオブジェクトを生成・加工するタイミングで`""`や`"false"`にするべきである。
 
@@ -148,7 +182,7 @@ Natsuzoraテンプレートは、以下の種類のタグをサポートする�
 | include      | `{[!include /c/header]}` | 別ファイルを読み込み評価           |
 | コメント     | `{[% This is a comment ]}` | テンプレート中にコメントを記述   |
 | デリミタエスケープ | `{[{]}`            | リテラルの`{[`を出力               |
-| ブロック終了 | `{[ /if ]}`             | ブロックの終わりを示す             |
+| ブロック終了 | `{[/if]}`               | ブロックの終わりを示す             |
 
 ### 4.2 構文規則 (EBNF)
 
@@ -156,41 +190,42 @@ Natsuzoraテンプレートは、以下の種類のタグをサポートする�
 TEMPLATE      := NODE*
 NODE          := TEXT | VAR | IF_BLOCK | UNLESS_BLOCK | EACH_BLOCK | UNSECURE | INCLUDE
 
-OPEN          := "{[" ["-"]
-CLOSE         := ["-"] "]}"
+TAG_OPEN      := "{[" ["-"]
+TAG_CLOSE     := ["-"] "]}"
 WS            := (" " | "\t" | "\r" | "\n")+
 IDENT         := /[A-Za-z][A-Za-z0-9_]*/
 PATH          := IDENT ("." IDENT)*
 MODIFIER      := "?" | "!"
 EXPR          := PATH
 
-VAR           := OPEN WS? PATH MODIFIER? WS? CLOSE
+VAR           := TAG_OPEN WS? PATH MODIFIER? WS? TAG_CLOSE
 
 IF_BLOCK      := IF_OPEN NODE* (ELSE_OPEN NODE*)? IF_CLOSE
-IF_OPEN       := OPEN "#" WS? "if" WS+ EXPR WS? CLOSE
-ELSE_OPEN     := OPEN "#" WS? "else" WS? CLOSE
-IF_CLOSE      := OPEN "/" WS? "if" WS? CLOSE
+IF_OPEN       := TAG_OPEN "#" WS? "if" WS+ EXPR WS? TAG_CLOSE
+ELSE_OPEN     := TAG_OPEN "#" WS? "else" WS? TAG_CLOSE
+IF_CLOSE      := TAG_OPEN "/" WS? "if" WS? TAG_CLOSE
 
 UNLESS_BLOCK  := UNLESS_OPEN NODE* UNLESS_CLOSE
-UNLESS_OPEN   := OPEN "#" WS? "unless" WS+ EXPR WS? CLOSE
-UNLESS_CLOSE  := OPEN "/" WS? "unless" WS? CLOSE
+UNLESS_OPEN   := TAG_OPEN "#" WS? "unless" WS+ EXPR WS? TAG_CLOSE
+UNLESS_CLOSE  := TAG_OPEN "/" WS? "unless" WS? TAG_CLOSE
 
 EACH_BLOCK    := EACH_OPEN NODE* EACH_CLOSE
-EACH_OPEN     := OPEN "#" WS? "each" WS+ EXPR WS+ "as" WS+ IDENT WS? CLOSE
-EACH_CLOSE    := OPEN "/" WS? "each" WS? CLOSE
+EACH_OPEN     := TAG_OPEN "#" WS? "each" WS+ EXPR WS+ "as" WS+ IDENT WS? TAG_CLOSE
+EACH_CLOSE    := TAG_OPEN "/" WS? "each" WS? TAG_CLOSE
 
-UNSECURE      := OPEN "!unsecure" WS+ PATH WS? CLOSE
+UNSECURE      := TAG_OPEN "!unsecure" WS+ PATH WS? TAG_CLOSE
 
-INCLUDE       := OPEN "!include" WS+ NAME (WS+ INCLUDE_ARG)* WS? CLOSE
+INCLUDE       := TAG_OPEN "!include" WS+ NAME (WS+ INCLUDE_ARG)* WS? TAG_CLOSE
 INCLUDE_ARG   := IDENT WS? "=" WS? PATH
-NAME          := "/" IDENT ("/" IDENT)*
+NAME_SEGMENT  := /[A-Za-z][A-Za-z0-9_]*/
+NAME          := "/" NAME_SEGMENT ("/" NAME_SEGMENT)*
 
-COMMENT       := "{[%" COMMENT_TEXT CLOSE
-              | "{[-%" COMMENT_TEXT CLOSE
+COMMENT       := "{[%" COMMENT_TEXT TAG_CLOSE
+              | "{[-%" COMMENT_TEXT TAG_CLOSE
 ```
 
 ##### 注
-- `OPEN` の `["-"]` はオプションの空白制御フラグ（trim）を表す。`CLOSE` も同様。
+- `TAG_OPEN` の `["-"]` はオプションの空白制御フラグ（trim）を表す。`TAG_CLOSE` も同様。`bnf.md` の `TAG_OPEN`、`TAG_CLOSE` と同じ。
 - `COMMENT` および `DELIMITER_ESCAPE`（`{[{]}`）はLexerレベルで処理され、ASTには出現しない。
 
 ### 4.3 テキストと空白制御
@@ -227,6 +262,13 @@ COMMENT       := "{[%" COMMENT_TEXT CLOSE
 
 `-]}  \nafter` → `after`（空白＋改行を削除）
 
+上の2つの例を、機械が読める例にしたもの（変数 `x` は空文字列）。
+
+```ntzr-example
+{"name":"§4.3.1 left trim example","template":"line1\n  {[- x ]}","data":{"x":""},"expected":"line1\n"}
+{"name":"§4.3.2 right trim example","template":"{[ x -]}  \nafter","data":{"x":""},"expected":"after"}
+```
+
 #### 4.3.3 trim の適用範囲
 
 trim は変数、ブロック開始/終了、include、コメントの各タグで同じ規則を適用する。trim 記号 `-` 自体は出力に現れない。
@@ -262,6 +304,23 @@ MODIFIER ::= "?" | "!"
 | (なし) | `{[ name ]}` | エラー | エラー | 空出力 | 出力 |
 | `?` | `{[ name? ]}` | エラー | 空出力 | 空出力 | 出力 |
 | `!` | `{[ name! ]}` | エラー | エラー | エラー | 出力 |
+
+上の表を、機械が読める例にしたもの（`formal/gen_spec_examples.rb` が Lean の定理にする。書式は `tests/README.md` の共有テストと同じ）。
+
+```ntzr-example
+{"name":"§4.4 modifier none on undefined","template":"{[ name ]}","data":{},"error":"UndefinedVariable"}
+{"name":"§4.4 modifier ? on undefined","template":"{[ name? ]}","data":{},"error":"UndefinedVariable"}
+{"name":"§4.4 modifier ! on undefined","template":"{[ name! ]}","data":{},"error":"UndefinedVariable"}
+{"name":"§4.4 modifier none on null","template":"{[ name ]}","data":{"name":null},"error":"TypeError"}
+{"name":"§4.4 modifier ? on null","template":"{[ name? ]}","data":{"name":null},"expected":""}
+{"name":"§4.4 modifier ! on null","template":"{[ name! ]}","data":{"name":null},"error":"TypeError"}
+{"name":"§4.4 modifier none on empty","template":"{[ name ]}","data":{"name":""},"expected":""}
+{"name":"§4.4 modifier ? on empty","template":"{[ name? ]}","data":{"name":""},"expected":""}
+{"name":"§4.4 modifier ! on empty","template":"{[ name! ]}","data":{"name":""},"error":"TypeError"}
+{"name":"§4.4 modifier none on value","template":"{[ name ]}","data":{"name":"x"},"expected":"x"}
+{"name":"§4.4 modifier ? on value","template":"{[ name? ]}","data":{"name":"x"},"expected":"x"}
+{"name":"§4.4 modifier ! on value","template":"{[ name! ]}","data":{"name":"x"},"expected":"x"}
+```
 
 ##### 設計意図
 
@@ -357,7 +416,7 @@ COMMENT ::= TAG_OPEN "%"COMMENT_CONTENT TAG_CLOSE
 INCLUDE_NODE ::= TAG_OPEN "!" "include" WS+ NAME (WS+ INCLUDE_ARG)* WS? TAG_CLOSE
 INCLUDE_ARG  ::= IDENT WS? "=" WS? PATH
 ```
-- `NAME`: `/`で始まるパーシャルの論理名。`IDENT` をセグメントとして `/` で連結したもの（`bnf.md`）。セグメントは `[A-Za-z][A-Za-z0-9_]*` で、予約語（2.2）は使えない（予約語の使用は構文エラー）。`.` `..` `\` `//` などは禁止。
+- `NAME`: `/`で始まるパーシャルの論理名。`NAME_SEGMENT` をセグメントとして `/` で連結したもの（`bnf.md`）。セグメントは `[A-Za-z][A-Za-z0-9_]*` で、予約語（2.2）も使える（`/layout/each` など）。`_` で始まるセグメント、`.` `..` `\` `//` などは禁止。引数名（`INCLUDE_ARG` の `IDENT`）には予約語を使えない。
 - `INCLUDE_ARG`: `key=value` 形式でパーシャルに渡す引数。`key`は識別子、`value`はパス参照のみ。
 - ここに書いた文法は要約で、規範は `bnf.md` である。
 

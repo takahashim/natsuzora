@@ -25,3 +25,6 @@ import Natsuzora.Independent
 import Natsuzora.Literal
 import Natsuzora.Utf8
 import Natsuzora.RenderBytes
+import Natsuzora.SpecLemmas
+import Natsuzora.SpecAccepts
+import Natsuzora.SpecRender

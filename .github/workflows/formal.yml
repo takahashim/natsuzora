@@ -36,6 +36,7 @@ jobs:
         run: |
           ruby gen_golden.rb
           ruby gen_golden.rb --shared
+          ruby gen_spec_examples.rb
           git diff --exit-code Natsuzora
         working-directory: formal
 

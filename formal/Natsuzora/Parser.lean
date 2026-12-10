@@ -62,6 +62,12 @@ def ident (w : List Char) : Option String :=
   | c :: _ => if isAlpha c && !reserved.contains (String.ofList w) then some (String.ofList w) else none
   | [] => none
 
+/-- `NAME_SEGMENT`：英字で始まる。`IDENT` と違い、予約語でもよい（`bnf.md` (7)）。 -/
+def nameSeg (w : List Char) : Option String :=
+  match w with
+  | c :: _ => if isAlpha c then some (String.ofList w) else none
+  | [] => none
+
 /-- 文字 `c` で区切る。区切りが連続すれば空の区間ができ、区切りで始まる（終わる）なら、先頭（末尾）
 に空の区間ができる。空の入力は、空の区間 1 つになる。 -/
 def splitOnChar (c : Char) : List Char → List (List Char)
@@ -79,13 +85,13 @@ def path (cs : List Char) : Option (Path × List Char) :=
   if run.isEmpty then none else
   ((splitOnChar '.' run).mapM ident).map (fun p => (p, rest))
 
-/-- `NAME`：`/` で始まり、`IDENT` を `/` でつないだもの。 -/
+/-- `NAME`：`/` で始まり、`NAME_SEGMENT` を `/` でつないだもの。 -/
 def includeName (cs : List Char) : Option (String × List Char) :=
   let run := cs.takeWhile (fun c => isIdChar c || c == '/')
   let rest := cs.dropWhile (fun c => isIdChar c || c == '/')
   match splitOnChar '/' run with
   | [] :: segs =>
-    if segs.isEmpty || !segs.all (fun s => (ident s).isSome) then none
+    if segs.isEmpty || !segs.all (fun s => (nameSeg s).isSome) then none
     else some (String.ofList run, rest)
   | _ => none
 

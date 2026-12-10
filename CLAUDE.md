@@ -42,6 +42,7 @@ cd formal
 ./check.sh                  # 証明の検査（Lean を 1 つずつ作り、メモリを見張る。全体で約 15 秒、約 900 MB）
 ruby gen_golden.rb          # golden.json から Natsuzora/RenderGolden.lean を書き出す（check.sh のあとに実行する）
 ruby gen_golden.rb --shared # tests/*.json の全件を Natsuzora/Shared/*.lean に書き出す
+ruby gen_spec_examples.rb   # spec/spec.md の例（正誤、ntzr-example）を Natsuzora/SpecAccepts.lean、SpecRender.lean に書き出す。--check で最新か確かめる
 ruby gen_e5.rb              # spec/formal.md の E5 対応表（規則ごと）を書き出す。Lean の定義の行や共有テストの名前が変わったら実行する
 SCALE=smoke ./nightly.sh all # 夜間の照合の縮小版（動作確認用）。本番は .github/workflows/nightly.yml
 lake build worker enum      # Lean ワーカーと全列挙の生成器（check.sh の最後にも含まれる）

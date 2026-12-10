@@ -1,0 +1,275 @@
+{
+  "description": "spec/spec.md の ntzr-example（gen_spec_examples.rb が書き出す）",
+  "tests": [
+    {
+      "name": "§3.3 truthiness of false",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": false
+      },
+      "expected": "F"
+    },
+    {
+      "name": "§3.3 truthiness of null",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": null
+      },
+      "expected": "F"
+    },
+    {
+      "name": "§3.3 truthiness of 0",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": 0
+      },
+      "expected": "F"
+    },
+    {
+      "name": "§3.3 truthiness of \"\"",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": ""
+      },
+      "expected": "F"
+    },
+    {
+      "name": "§3.3 truthiness of []",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": []
+      },
+      "expected": "F"
+    },
+    {
+      "name": "§3.3 truthiness of {}",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": {}
+      },
+      "expected": "F"
+    },
+    {
+      "name": "§3.3 truthiness of \"0\"",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": "0"
+      },
+      "expected": "T"
+    },
+    {
+      "name": "§3.3 truthiness of true",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": true
+      },
+      "expected": "T"
+    },
+    {
+      "name": "§3.3 truthiness of 1",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": 1
+      },
+      "expected": "T"
+    },
+    {
+      "name": "§3.3 truthiness of \"a\"",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": "a"
+      },
+      "expected": "T"
+    },
+    {
+      "name": "§3.3 truthiness of [1]",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": [
+          1
+        ]
+      },
+      "expected": "T"
+    },
+    {
+      "name": "§3.3 truthiness of {\"a\":1}",
+      "template": "{[#if v]}T{[#else]}F{[/if]}",
+      "data": {
+        "v": {
+          "a": 1
+        }
+      },
+      "expected": "T"
+    },
+    {
+      "name": "§3.4 stringify \"abc\"",
+      "template": "{[ v ]}",
+      "data": {
+        "v": "abc"
+      },
+      "expected": "abc"
+    },
+    {
+      "name": "§3.4 stringify 123",
+      "template": "{[ v ]}",
+      "data": {
+        "v": 123
+      },
+      "expected": "123"
+    },
+    {
+      "name": "§3.4 stringify -45",
+      "template": "{[ v ]}",
+      "data": {
+        "v": -45
+      },
+      "expected": "-45"
+    },
+    {
+      "name": "§3.4 stringify null",
+      "template": "{[ v ]}",
+      "data": {
+        "v": null
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "§3.4 stringify true",
+      "template": "{[ v ]}",
+      "data": {
+        "v": true
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "§3.4 stringify false",
+      "template": "{[ v ]}",
+      "data": {
+        "v": false
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "§3.4 stringify []",
+      "template": "{[ v ]}",
+      "data": {
+        "v": []
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "§3.4 stringify {}",
+      "template": "{[ v ]}",
+      "data": {
+        "v": {}
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "§4.3.1 left trim example",
+      "template": "line1\n  {[- x ]}",
+      "data": {
+        "x": ""
+      },
+      "expected": "line1\n"
+    },
+    {
+      "name": "§4.3.2 right trim example",
+      "template": "{[ x -]}  \nafter",
+      "data": {
+        "x": ""
+      },
+      "expected": "after"
+    },
+    {
+      "name": "§4.4 modifier none on undefined",
+      "template": "{[ name ]}",
+      "data": {},
+      "error": "UndefinedVariable"
+    },
+    {
+      "name": "§4.4 modifier ? on undefined",
+      "template": "{[ name? ]}",
+      "data": {},
+      "error": "UndefinedVariable"
+    },
+    {
+      "name": "§4.4 modifier ! on undefined",
+      "template": "{[ name! ]}",
+      "data": {},
+      "error": "UndefinedVariable"
+    },
+    {
+      "name": "§4.4 modifier none on null",
+      "template": "{[ name ]}",
+      "data": {
+        "name": null
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "§4.4 modifier ? on null",
+      "template": "{[ name? ]}",
+      "data": {
+        "name": null
+      },
+      "expected": ""
+    },
+    {
+      "name": "§4.4 modifier ! on null",
+      "template": "{[ name! ]}",
+      "data": {
+        "name": null
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "§4.4 modifier none on empty",
+      "template": "{[ name ]}",
+      "data": {
+        "name": ""
+      },
+      "expected": ""
+    },
+    {
+      "name": "§4.4 modifier ? on empty",
+      "template": "{[ name? ]}",
+      "data": {
+        "name": ""
+      },
+      "expected": ""
+    },
+    {
+      "name": "§4.4 modifier ! on empty",
+      "template": "{[ name! ]}",
+      "data": {
+        "name": ""
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "§4.4 modifier none on value",
+      "template": "{[ name ]}",
+      "data": {
+        "name": "x"
+      },
+      "expected": "x"
+    },
+    {
+      "name": "§4.4 modifier ? on value",
+      "template": "{[ name? ]}",
+      "data": {
+        "name": "x"
+      },
+      "expected": "x"
+    },
+    {
+      "name": "§4.4 modifier ! on value",
+      "template": "{[ name! ]}",
+      "data": {
+        "name": "x"
+      },
+      "expected": "x"
+    }
+  ]
+}

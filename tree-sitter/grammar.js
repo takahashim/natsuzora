@@ -2,8 +2,8 @@
  * Tree-sitter grammar for Natsuzora template language v4.2
  *
  * This grammar is for syntax highlighting, so it is more lenient than
- * spec/bnf.md: reserved words are accepted as identifiers and include name
- * segments, duplicate include arguments are not checked, and the bytes are not
+ * spec/bnf.md: reserved words are accepted as identifiers (variables, include argument
+ * names), duplicate include arguments are not checked, and the bytes are not
  * checked to be valid UTF-8 (spec 2.0). Trim (spec 4.3) and the evaluation
  * rules do not affect the syntax, so they are not in the grammar.
  *

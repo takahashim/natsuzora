@@ -293,7 +293,8 @@ impl Parser {
         self.consume(TokenType::Slash)?;
 
         let loc = self.current_location();
-        if self.current_type() != TokenType::Ident {
+        // A segment is a NAME_SEGMENT: an identifier that may be a reserved word (bnf.md).
+        if self.current_type() != TokenType::Ident && !self.is_keyword_token() {
             return Err(ParseError::UnexpectedToken {
                 message: "Expected identifier after /".to_string(),
                 line: loc.line,
@@ -301,10 +302,16 @@ impl Parser {
             });
         }
 
-        let ident_token = self.consume(TokenType::Ident)?;
-        // Segments are IDENTs, so reserved words are not allowed (bnf.md).
-        validate_identifier(&ident_token.value, loc)?;
-        Ok(format!("/{}", ident_token.value))
+        let token = self.current_token().cloned().unwrap();
+        self.advance();
+        if token.value.starts_with('_') {
+            return Err(ParseError::InvalidIdentifier {
+                name: token.value,
+                line: loc.line,
+                column: loc.column,
+            });
+        }
+        Ok(format!("/{}", token.value))
     }
 
     fn parse_include_args(&mut self) -> Result<Vec<IncludeArg>, ParseError> {
