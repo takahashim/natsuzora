@@ -212,7 +212,7 @@ include の列では、include と each と if の断片 12 個を並べ、`/a` 
 
 ## 段階 6 の結果
 
-`formal/Natsuzora/Proofs.lean` に、230 の定理を Lean で証明した（`Proofs.lean`、`ParseTag.lean`、`ParseBlocks.lean`、`LexProofs.lean`、`TrimProofs.lean`、`EndToEnd.lean`）。
+`formal/Natsuzora/Proofs.lean` に、274 の定理を Lean で証明した。
 `sorry` はなく、使う公理は `propext`、`Classical.choice`、`Quot.sound` だけである。
 ライブラリのルート（`Natsuzora.lean`）が `Proofs` を読み込むので、`lake build` が証明を検査する。
 
@@ -258,7 +258,8 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 ### 証明していない性質
 
 - `applyTrim` が、テキストごとに、どの trim をどの順で適用するかを、トークン列から直接決める形（`bnf.md` の trim の規則に対応する別の定義）で書くこと。個別の規則、タグとテキストへの影響（`applyTrim_tags`、`applyTrim_texts`）、`spec.md` の例は固定したが、テキストごとの結果を、定義の再実装なしに一意に決める定理は書いていない。
-- 共有テストにない入力についての、評価の全体にわたる性質（たとえば、`each` の反復の順序、`include` の引数の評価順など）。共有テストの全件は、`render` の定理として示した。それ以外は、字句、構文、評価の各段の定理（上）と、全列挙・生成器による照合が受け持つ。
+- E4 の残り（上）。参照仕様の規則から導けるが、まだ書いていない。
+- Rust 実装と Ruby 実装についての、すべての入力についての性質。実装は証明の対象外で、Lean ワーカーとの照合（全列挙、生成器、共有テスト）が受け持つ。
 - `lex` の出力が、入力のテキストとタグの連結に戻ること（字句解析の保存性）。
 
 ## `render` の例
@@ -289,6 +290,47 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 `RenderExamples.lean` と `RenderInclude.lean` には、手で書いた例（3 段に分ける前の形、`include` の 1 回分の
 規則 `includeStep_run` を使った循環の例）が残っている。
+
+## 評価の参照仕様と、すべての入力についての性質
+
+共有テストにない入力すべてについて示すために、評価の全体を、実装とは別の参照仕様に対応させた。
+
+| 段階 | 内容 | 状況 |
+|------|------|------|
+| E1 | 評価の参照仕様を、`spec.md` §3〜§6 から、関係 `Eval`（節点、節点の列、`each` の反復）と `RenderSpec` として書く（`Semantics.lean`）。名前解決や引数の評価のような単純な部分には、既存の関数（`Env.resolve` など）を使う。 | 完了 |
+| E2 | 実装の評価（`renderLevel`）と参照仕様が、両方向で一致する：`renderLevel_iff_eval`（`remaining ps stack < n` の下で `renderLevel ps n stack env nodes = r ↔ EvalNodes ps stack env nodes r`）。方向は、参照仕様から実装へ（`eval_impl`）と、実装から参照仕様へ（`spec_all`）。 | 完了 |
+| E3 | `render` 全体：`render_iff`（`render src data ps = o ↔ RenderSpec src data ps o`）。字句、構文、評価の 3 つの一致の合成。 | 完了 |
+| E4 | 参照仕様から導く、すべての入力についての性質（下）。 | 一部（決定性、全域性、評価順、エスケープの安全性） |
+| E5 | `spec.md` の各節と、定理、定義の対応表（下）。 | 完了 |
+
+`Semantics.lean` は、`Grammar.lean`、`LexGrammar.lean` と同じく、`spec.md` と見比べて読む人が、意味を保証する。
+相互帰納型ではなく、判断の種類（`Judge`）を持つ 1 つの帰納型 `Eval` にしたのは、相互帰納型に対する構造再帰が、
+添字が構成子の引数でもあるために、カーネルの型検査を通らなかったからである。
+
+### E4：すべての入力についての性質
+
+- **決定性**：`render` の参照仕様は、同じ入力に、結果を 1 つしか持たない（`renderSpec_deterministic`）。節点の列の評価も決定的である（`evalNodes_deterministic`）。
+- **全域性**：どの入力にも、参照仕様の結果がある（`renderSpec_total`）。
+- **評価順（§6）**：先頭の節点がエラーになれば、残りが何であっても、そのエラーが結果になる（`eval_first_error`）。
+- **エスケープの安全性（XSS 対策、§4.4、§4.5.3）**：`unsecure` を使わないテンプレートとパーシャルでは、出力に現れる `<`、`>`、`"`、`'` は、必ず、テンプレートかパーシャルのテキストに書かれたものである。データの値からは入らない（`xss_safe`）。`include` の先のパーシャルも対象で、読み込めるパーシャルのすべてが `unsecure` を含まないことを仮定する（`PartialsSafe`）。
+
+E4 の残り（エラーが起きる条件の導出の形での網羅、スコープが評価の外に漏れないこと、条件の等価性など）は、参照仕様の
+規則から、同じ形で導ける。
+
+### E5：`spec.md` の各節と Lean の対応
+
+| `spec.md` | Lean |
+|-----------|------|
+| §2 字句、§4.3 空白制御、§4.5.4 コメント、§2.9 エスケープ | `LexGrammar.lean`（`WFToks`、`unlex`）、`tokenize_iff`、`TrimProofs.lean` |
+| §4.2 構文、`bnf.md` | `Grammar.lean`（`TagGram`、`Derives`）、`parseTag_iff`、`parse_iff` |
+| §3 値 | `Value.lean`、`truthy_*`、`stringify_*`（`Proofs.lean`） |
+| §4.4 変数展開、§4.5.3 unsecure | `Eval.var_*`、`Eval.unsecure_*`、`xss_safe` |
+| §4.5.1 if、unless | `Eval.if_*`、`Eval.unless_*` |
+| §4.5.2 each、§5.2 シャドーイング | `Eval.each_*` |
+| §5.1 名前解決 | `Env.resolve`（`lookup_scope_before_root`、`lookup_root_after_scopes`、`walk_missing`、`walk_non_object`） |
+| §4.6 include、§4.6.2.1 評価の順序、§4.6.3 循環 | `Eval.include_*`、`includeStep_run`、`include_cycle`、`renderLevel_entry_fuel_sufficient` |
+| §6 エラーと検査の順序 | `RenderSpec`、`render_rejects`、`render_data_checked`、`eval_first_error` |
+| §4.6.1 ファイル解決、§4.6.4 セキュリティ | 対象外（ファイルシステムに関わる） |
 
 ## 重い処理の見張り
 

@@ -6,7 +6,8 @@
 set -e
 cd "$(dirname "$0")"
 for m in Error Value Lexer Parser Eval Proofs Grammar ParseTag ParseBlocks \
-         LexGrammar LexProofs TrimProofs EndToEnd RenderExamples RenderInclude RenderGolden; do
+         LexGrammar LexProofs TrimProofs EndToEnd RenderExamples RenderInclude RenderParsed RenderGolden \
+         Semantics SemanticsProofs SemanticsProperties; do
   ./guard.sh lake build "Natsuzora.$m"
 done
 # 共有テストの全件（gen_golden.rb --shared が書き出す）。1 ファイルずつ作るので、メモリは増え続けない

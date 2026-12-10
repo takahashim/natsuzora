@@ -16,3 +16,6 @@ import Natsuzora.RenderInclude
 import Natsuzora.RenderGolden
 import Natsuzora.RenderParsed
 import Natsuzora.Shared
+import Natsuzora.Semantics
+import Natsuzora.SemanticsProofs
+import Natsuzora.SemanticsProperties
