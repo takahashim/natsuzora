@@ -13,8 +13,8 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   escape, what a trim removes, the include cycle error, where a tag ends,
   the order of checks, per-iteration shadowing, that a trim removes exactly
   what the spec says, that a variable is escaped, that the include fuel
-  is sufficient, and that PATH and include names are parsed exactly as the
-  grammar says
+  is sufficient, and that every tag form is parsed exactly as the
+  grammar (`formal/Natsuzora/Grammar.lean`) says
   (`formal/Natsuzora/Proofs.lean`).
 - Differential driver: JSONL case files and the shared tests can be
   checked against external workers; the generated cases are also

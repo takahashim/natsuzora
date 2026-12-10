@@ -212,7 +212,7 @@ include の列では、include と each と if の断片 12 個を並べ、`/a` 
 
 ## 段階 6 の結果
 
-`formal/Natsuzora/Proofs.lean` に、107 の定理を Lean で証明した。
+`formal/Natsuzora/Proofs.lean` に、164 の定理を Lean で証明した（`Proofs.lean` と `ParseTag.lean`）。
 `sorry` はなく、使う公理は `propext`、`Classical.choice`、`Quot.sound` だけである。
 ライブラリのルート（`Natsuzora.lean`）が `Proofs` を読み込むので、`lake build` が証明を検査する。
 
@@ -247,12 +247,13 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 - **if と unless（§4.5.1）**：真偽と `else` の有無の各場合で、評価される節を定理にした。
 - **識別子（§2.2、§5.2）**：予約語と、`_` で始まる名前は識別子にならない。識別子は英字で始まる。
 - **include（§4.6.3）**：呼び出し中の名前と同じ名前の `include` は `IncludeError` になる（`include_cycle`）。燃料は十分である。呼び出し中の名前の重ならないパーシャルの数が `remaining` で、呼び出しごとに真に減る（`remaining_lt`）。燃料が `remaining` より大きければ、評価の結果は燃料によらない（`renderLevel_fuel_stable`）。公開入口の `パーシャルの数 + 1` はこれを満たすので、燃料の上限のせいで本来成功する評価が `IncludeError` になることはない（`renderLevel_entry_fuel_sufficient`）。
+- **各タグの形（§2.2〜§2.7）**：構文解析器 `parseTag` が受理するタグの内側の文字列は、`bnf.md` の規則を書いた `TagGram`（`Grammar.lean`）に合うものと、ちょうど一致する（`parseTag_iff`）。木の側の値（パス、修飾子、反復変数名、include の名前と引数）も一致する。`var`、`unsecure`、`if`、`else`、`unless`、`each`、`include` と各閉じタグを含み、`include` の引数名が重ならないことも文法の側に書いた。`TagGram` は構文解析器とは独立に書いてあるので、この定理の意味は `Grammar.lean` を `bnf.md` と見比べて読む人が保証する。
 - **PATH と include 名（§4.2、§4.5.5）**：`path` は、識別子を `.` でつないだ列と、最長一致の残りに分ける。成功したときは、入力がその形に分かれ、残りの先頭は識別子の文字でも `.` でもない（`path_sound`）。逆に、そういう形の入力には必ず成功して、同じ識別子の列と残りを返す（`path_complete`）。`includeName` も、識別子を `/` でつないだ名前に対して成功し（`includeName_complete`）、区間に識別子でないもの（予約語、`_` で始まる名前、空）があれば失敗する（`includeName_rejects_bad_segment`）。予約語は、12 語のどれも区間にできない（`includeName_rejects_reserved`）。
 - **評価の合成**：節点の列の評価は、前半と後半の評価の連結で、前半が失敗すれば後半は評価されない（`renderNodes_append`）。テキストだけの列は、そのテキストの連結になる（`renderNodes_texts`）。
 
 ### 証明していない性質
 
-- 構文解析の全体が `spec/bnf.md` の文法と一致すること。`path` と include 名は証明したが、ブロックの対応、各タグの形（`if`、`each`、`unsecure`、`include` の引数）は残っている。文法を Lean の帰納型で書き、構文解析の健全性と完全性を示す必要がある。
+- ブロックの対応が `spec/bnf.md` の文法と一致すること。各タグの形は証明したが、`if`、`unless`、`each` が対応して閉じること、`else` の位置、異なる種類で閉じるとエラーになることは残っている。項目の列と節点の列の対応（`Derives`）を帰納的な関係で書き、スタックの不変条件で健全性と完全性を示す必要がある。
 - `lex` の出力が、入力のテキストとタグの連結に戻ること（字句解析の保存性）。
 
 ## CI

@@ -53,7 +53,7 @@ def wsPlus : List Char → Option (List Char)
   | [] => none
 
 /-- 識別子の字を最長に読む。キーワードの判定は呼び出し側が行う。 -/
-def word (cs : List Char) : List Char × List Char := cs.span isIdChar
+def word (cs : List Char) : List Char × List Char := (cs.takeWhile isIdChar, cs.dropWhile isIdChar)
 
 /-- `IDENT`：英字で始まり、予約語でない。 -/
 def ident (w : List Char) : Option String :=
@@ -88,7 +88,17 @@ def includeName (cs : List Char) : Option (String × List Char) :=
     else some (String.ofList run, rest)
   | _ => none
 
-/-- `INCLUDE_ARG ::= IDENT WS? "=" WS? PATH` を、空白で区切って読めるだけ読む。
+/-- `INCLUDE_ARG ::= IDENT WS? "=" WS? PATH`。 -/
+def includeArg (r : List Char) : Option ((String × Path) × List Char) := do
+  let (k, r) := word r
+  let key ← ident k
+  match wsOpt r with
+  | '=' :: r =>
+    let (p, r) ← path (wsOpt r)
+    some ((key, p), r)
+  | _ => none
+
+/-- `(WS+ INCLUDE_ARG)*` を、空白で区切って読めるだけ読む。末尾の空白は消費せずに残す。
 各引数は 1 文字以上を読むので、燃料は残りの長さで足りる。 -/
 def includeArgs : Nat → List Char → Option (List (String × Path) × List Char)
   | 0, r => some ([], r)
@@ -96,76 +106,76 @@ def includeArgs : Nat → List Char → Option (List (String × Path) × List Ch
     match r with
     | c :: _ =>
       if !isWs c then some ([], r) else
-      let r := wsOpt r
-      if r.isEmpty then some ([], r) else do
-        let (k, r) := word r
-        let key ← ident k
-        let r := wsOpt r
-        match r with
-        | '=' :: r =>
-          let (p, r) ← path (wsOpt r)
-          let (rest, r) ← includeArgs n r
-          some ((key, p) :: rest, r)
-        | _ => none
+      let r' := wsOpt r
+      if r'.isEmpty then some ([], r) else do
+        let (kv, r) ← includeArg r'
+        let (rest, r) ← includeArgs n r
+        some (kv :: rest, r)
     | [] => some ([], [])
+
+/-- `WS+ PATH WS?`（`if`、`unless`、`unsecure` の残り）。 -/
+def spacedPath (r : List Char) : Option Path := do
+  let r ← wsPlus r
+  let (p, r) ← path r
+  if (wsOpt r).isEmpty then some p else none
+
+/-- `WS+ PATH WS+ "as" WS+ IDENT WS?`（`each` の残り）。 -/
+def eachTail (r : List Char) : Option (Path × String) := do
+  let r ← wsPlus r
+  let (p, r) ← path r
+  let r ← wsPlus r
+  let (as_, r) := word r
+  if as_ = "as".toList then do
+    let r ← wsPlus r
+    let (nm, r) := word r
+    let name ← ident nm
+    if (wsOpt r).isEmpty then some (p, name) else none
+  else none
+
+/-- `WS+ NAME INCLUDE_ARGS? WS?`（`include` の残り）。同じ引数名は二つ書けない。 -/
+def includeTail (r : List Char) : Option Tag := do
+  let r ← wsPlus r
+  let (name, r) ← includeName r
+  let (args, r) ← includeArgs (r.length + 1) r
+  if !(wsOpt r).isEmpty then none else
+  if !(args.map Prod.fst).Nodup then none else
+  some (.include name args)
+
+/-- `MODIFIER?`：先頭の `?` か `!` を修飾子として外す。 -/
+def modSplit (r : List Char) : Modifier × List Char :=
+  match r with
+  | '?' :: t => (.nullable, t)
+  | '!' :: t => (.required, t)
+  | _ => (.none, r)
+
+/-- `VAR ::= WS? PATH MODIFIER? WS?` -/
+def varTag (inner : List Char) : Option Tag := do
+  let (p, r) ← path (wsOpt inner)
+  let (m, r) := modSplit r
+  if (wsOpt r).isEmpty then some (.var p m) else none
 
 def parseTag (inner : List Char) : Option Tag :=
   match inner with
   | '#' :: r =>
     let (w, r) := word (wsOpt r)
-    match String.ofList w with
-    | "if" => do
-      let r ← wsPlus r
-      let (p, r) ← path r
-      if (wsOpt r).isEmpty then some (.ifOpen p) else none
-    | "unless" => do
-      let r ← wsPlus r
-      let (p, r) ← path r
-      if (wsOpt r).isEmpty then some (.unlessOpen p) else none
-    | "else" => if (wsOpt r).isEmpty then some .elseTag else none
-    | "each" => do
-      let r ← wsPlus r
-      let (p, r) ← path r
-      let r ← wsPlus r
-      let (as_, r) := word r
-      if String.ofList as_ != "as" then none else
-      let r ← wsPlus r
-      let (nm, r) := word r
-      let name ← ident nm
-      if (wsOpt r).isEmpty then some (.eachOpen p name) else none
-    | _ => none
+    if w = "if".toList then (spacedPath r).map .ifOpen
+    else if w = "unless".toList then (spacedPath r).map .unlessOpen
+    else if w = "else".toList then (if (wsOpt r).isEmpty then some .elseTag else none)
+    else if w = "each".toList then (eachTail r).map fun (p, name) => .eachOpen p name
+    else none
   | '/' :: r =>
     let (w, r) := word (wsOpt r)
-    if !(wsOpt r).isEmpty then none else
-    match String.ofList w with
-    | "if" => some .ifClose
-    | "unless" => some .unlessClose
-    | "each" => some .eachClose
-    | _ => none
+    if !(wsOpt r).isEmpty then none
+    else if w = "if".toList then some .ifClose
+    else if w = "unless".toList then some .unlessClose
+    else if w = "each".toList then some .eachClose
+    else none
   | '!' :: r =>
     let (w, r) := word r
-    match String.ofList w with
-    | "unsecure" => do
-      let r ← wsPlus r
-      let (p, r) ← path r
-      if (wsOpt r).isEmpty then some (.unsecure p) else none
-    | "include" => do
-      let r ← wsPlus r
-      let (name, r) ← includeName r
-      let (args, r) ← includeArgs (r.length + 1) r
-      if !(wsOpt r).isEmpty then none else
-      -- 同じ IDENT の引数は二つ書けない（bnf.md の禁止事項）
-      let keys := args.map Prod.fst
-      if keys.eraseDups.length != keys.length then none else
-      some (.include name args)
-    | _ => none
-  | _ => do
-    let (p, r) ← path (wsOpt inner)
-    let (m, r) := match r with
-      | '?' :: t => (Modifier.nullable, t)
-      | '!' :: t => (Modifier.required, t)
-      | _ => (Modifier.none, r)
-    if (wsOpt r).isEmpty then some (.var p m) else none
+    if w = "unsecure".toList then (spacedPath r).map .unsecure
+    else if w = "include".toList then includeTail r
+    else none
+  | _ => varTag inner
 
 /-! ### ブロックの対応 -/
 
