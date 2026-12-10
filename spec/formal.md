@@ -22,12 +22,10 @@ Lean の定義を書く過程で spec.md の曖昧な点が見つかったら、
 すでに分かっている改訂点は「spec.md を先に改訂する点」に挙げる。
 Lean の定義を規範に格上げするかどうかは、まだ決めていない（「まだ決めていないこと」）。
 
-構文は `spec/bnf.md` の EBNF を規範とし、Lean では構文の文法を別に書かない。
-Lean の構文解析器は、bnf.md の「構文（文法）規則」と1対1に対応させる。
-bnf.md が文章で定めている部分は、規則と1対1にはできない。
-`TEXT` と `COMMENT_CONTENT` の範囲、キーワードと `IDENT` の最長一致がこれに当たる。
-この部分は spec.md の §2 と §4.5.4 に従って Lean の字句解析器が定義を持ち、全列挙で実装と照合して確かめる。
-bnf.md は v4.2 に合わせて更新した。両者に差がないことは、Lean の定義と照合で確かめた。
+構文は `spec/bnf.md` の EBNF を規範とする。`bnf.md` の文法ブロックは、Lean の値（`Spec/Bnf.lean`）から書き出す
+（「文法の値と `bnf.md`」）。Lean の構文解析器は、`bnf.md` の「構文（文法）規則」と1対1に対応させ、対応は証明している
+（`Grammar.lean`、`LexGrammar.lean`）。`TEXT` と `COMMENT_CONTENT` の範囲、キーワードと `IDENT` の除外は、文法の演算子で書いてあり、
+全列挙で実装と照合して確かめる。
 
 ## 用語
 
@@ -366,14 +364,14 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 | ID | 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
 |----|--------------|-----------|-----------------|----------------------|
-| `syntax.no-space-after-open` | `{[` とタグ種別文字（`#` `/` `!` `%`）の間に、空白は置けない | §4.3.4 | `Spec/Grammar.lean:55` TagGram<br>`Spec/Grammar.lean:12` IsWsOpt<br>`Spec/Grammar.lean:15` IsWsPlus | block_errors.json「whitespace before hash」 |
-| `syntax.ident` | 識別子は `[A-Za-z][A-Za-z0-9_]*`。`_` で始まる識別子は使えない | §2.1 | `Spec/Grammar.lean:22` IsIdent<br>`Spec/Chars.lean:24` IsAlphaChar | errors.json「identifier starting with underscore」 |
-| `syntax.reserved` | 予約語は識別子にできない | §2.2 | `Spec/Grammar.lean:22` IsIdent<br>`PrimSpec.lean:37` reserved_eq | errors.json「reserved word if as variable」 |
-| `syntax.path` | パスは、識別子を `.` でつないだもの（先頭や連続の `.` は不可） | §2.1 §4.4 | `Spec/Grammar.lean:26` PathGram | block_errors.json「double dot in path」<br>block_errors.json「path starting with dot」 |
-| `syntax.modifier` | 修飾子は `?` か `!` のどちらか 1 つ | §4.4 | `Spec/Grammar.lean:32` ModGram | （共有テストなし） |
+| `syntax.no-space-after-open` | `{[` とタグ種別文字（`#` `/` `!` `%`）の間に、空白は置けない | §4.3.4 | `Spec/Grammar.lean:57` TagGram<br>`Spec/Grammar.lean:14` IsWsOpt<br>`Spec/Grammar.lean:17` IsWsPlus | block_errors.json「whitespace before hash」 |
+| `syntax.ident` | 識別子は `[A-Za-z][A-Za-z0-9_]*`。`_` で始まる識別子は使えない | §2.1 | `Spec/Grammar.lean:24` IsIdent<br>`Spec/Chars.lean:24` IsAlphaChar | errors.json「identifier starting with underscore」 |
+| `syntax.reserved` | 予約語は識別子にできない | §2.2 | `Spec/Grammar.lean:24` IsIdent<br>`PrimSpec.lean:37` reserved_eq | errors.json「reserved word if as variable」 |
+| `syntax.path` | パスは、識別子を `.` でつないだもの（先頭や連続の `.` は不可） | §2.1 §4.4 | `Spec/Grammar.lean:28` PathGram | block_errors.json「double dot in path」<br>block_errors.json「path starting with dot」 |
+| `syntax.modifier` | 修飾子は `?` か `!` のどちらか 1 つ | §4.4 | `Spec/Grammar.lean:34` ModGram | （共有テストなし） |
 | `syntax.if-else` | `if` ブロックは `else` を 1 つまで持てる。`unless` は持てない。`else if` はない | §4.5.1 | `ParseBlocks.lean:12` Derives | block_errors.json「else without if」 |
 | `syntax.block-match` | ブロックの開きと閉じが対応する | §4.5 | `ParseBlocks.lean:12` Derives<br>`ParseBlocks.lean:440` parse_iff | block_errors.json「if closed with /each」 |
-| `syntax.each-as` | `each` は `as 名前` を必ず伴う | §4.5.2 | `Spec/Grammar.lean:55` TagGram | block_errors.json「each without as」 |
+| `syntax.each-as` | `each` は `as 名前` を必ず伴う | §4.5.2 | `Spec/Grammar.lean:57` TagGram | block_errors.json「each without as」 |
 
 #### 変数展開と文字列化
 
@@ -411,10 +409,10 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 | ID | 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
 |----|--------------|-----------|-----------------|----------------------|
-| `include.dup-args` | 同じ引数名を 2 回書くと、構文エラー | §4.6.2.1 `bnf.md` (3) | `Spec/Grammar.lean:55` TagGram<br>`Spec/Grammar.lean:49` ArgsGram | include.json「duplicate include arguments are a syntax error」 |
-| `include.name` | `include` の名前は、`/` で始まり、名前セグメントを `/` でつないだもの | §2.1 §4.5.5 | `Spec/Grammar.lean:38` NameGram<br>`Spec/Grammar.lean:18` IsNameSeg | include.json「include name cannot end with a slash」<br>include.json「include name must start with a slash」 |
-| `include.name-segment` | 名前の各部分は、予約語でもよい。`_` 始まりにはできない | §2.2 §4.5.5 | `Spec/Grammar.lean:38` NameGram<br>`Spec/Grammar.lean:18` IsNameSeg<br>`Proofs.lean:993` includeName_accepts_reserved | include.json「include name segment may be the reserved word true」<br>include.json「include name segment cannot start with underscore」 |
-| `include.arg-name` | 引数名には、予約語を使えない | §2.2 | `Spec/Grammar.lean:43` ArgGram<br>`Spec/Grammar.lean:22` IsIdent | include.json「include argument name cannot be a reserved word」 |
+| `include.dup-args` | 同じ引数名を 2 回書くと、構文エラー | §4.6.2.1 `bnf.md` (3) | `Spec/Grammar.lean:57` TagGram<br>`Spec/Grammar.lean:51` ArgsGram | include.json「duplicate include arguments are a syntax error」 |
+| `include.name` | `include` の名前は、`/` で始まり、名前セグメントを `/` でつないだもの | §2.1 §4.5.5 | `Spec/Grammar.lean:40` NameGram<br>`Spec/Grammar.lean:20` IsNameSeg | include.json「include name cannot end with a slash」<br>include.json「include name must start with a slash」 |
+| `include.name-segment` | 名前の各部分は、予約語でもよい。`_` 始まりにはできない | §2.2 §4.5.5 | `Spec/Grammar.lean:40` NameGram<br>`Spec/Grammar.lean:20` IsNameSeg<br>`Proofs.lean:993` includeName_accepts_reserved | include.json「include name segment may be the reserved word true」<br>include.json「include name segment cannot start with underscore」 |
+| `include.arg-name` | 引数名には、予約語を使えない | §2.2 | `Spec/Grammar.lean:45` ArgGram<br>`Spec/Grammar.lean:24` IsIdent | include.json「include argument name cannot be a reserved word」 |
 | `include.cycle` | 呼び出し中の名前の `include` は、循環参照（Include エラー） | §4.6.3 | `Spec/Eval.lean:61` EvalI.include_cycle | include.json「self include is a cycle」 |
 | `include.missing` | パーシャルが見つからなければ、Include エラー | §4.6.1 | `Spec/Eval.lean:63` EvalI.include_missing | include.json「include of a missing partial is an include error」 |
 | `include.syntax-at-eval` | パーシャルの構文エラーは、その `include` を評価する時点で起きる | §4.6.2.1 §6 | `Spec/Eval.lean:65` EvalI.include_syntax | include.json「syntax error inside partial is a syntax error」<br>include.json「partial syntax error is reported only when evaluated」 |
@@ -426,6 +424,12 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 | `include.arg-shadow` | 引数は、同名の変数があってもよい（シャドーイング禁止の例外） | §5.2 | `SemanticsProperties.lean:345` include_arg_wins | include.json「include allows shadowing」 |
 | `include.each-shadow` | パーシャルの中の反復変数は、呼び出し元の反復変数や、引数と重なれない | §5.2 | `Spec/Prim.lean:131` BindsSpec | include.json「each variable in a partial cannot shadow an argument」<br>include.json「each variable in a partial cannot shadow the caller's each variable」 |
 | `include.lazy` | 評価されない分岐の `include` は、パーシャルがなくても、エラーにならない | §4.6.2.1 | `Spec/Eval.lean:69` EvalI.include_ok | include.json「partial is loaded only when evaluated」 |
+
+#### 文法（`bnf.md`）
+
+| ID | 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
+|----|--------------|-----------|-----------------|----------------------|
+| `meta.bnf-grammar` | `bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙） | `bnf.md` | `Spec/Bnf.lean:18` Ex<br>`Spec/Bnf.lean:33` Rule<br>`Spec/Bnf.lean:46` rules<br>`Spec/Bnf.lean:116` constraints<br>`Spec/Bnf.lean:121` lookup<br>`Spec/Bnf.lean:125` words<br>`Spec/Bnf.lean:140` Matches<br>`Spec/Bnf.lean:161` MatchesSeq<br>`Spec/Bnf.lean:168` BnfAccepts | （共有テストなし） |
 
 #### エラーの順序
 
@@ -493,6 +497,19 @@ Natsuzora/Theorems.lean   実装との一致と、主な性質の主張
 
 まだ検査していないこと：`spec.md` の規範文のうち、印のない文が残っていないか（文の単位を機械で決められない）、
 構成子が共有テストの導出で使われるか（評価器に、使った規則を記録させる必要がある）。
+
+### 文法の値と `bnf.md`
+
+`bnf.md` の文法ブロックは、手で書かない。文法を Lean の値（`Spec/Bnf.lean` の `Bnf.rules`）として持ち、`gen_bnf.rb` が、`bnfdoc`（実行ファイル）の出力を、`<!-- bnf: 規則名... -->` のあとのブロックに書き出す。CI は `gen_bnf.rb --check` で、書き出した結果に差がないこと、すべての規則がちょうど 1 つのブロックに現れることを確かめる。
+
+- 文法は、文字の列についての文脈自由文法で、演算子は連接、選択、`?`、`*`、`+`、除外（`A - RESERVED`）、`NOT_CONTAINING("s")` である。最長一致や「`]}` を含まない」は、注ではなく演算子で書く。`TEXT` は `{[` を含まない文字列、`COMMENT_CONTENT` は `]}` を含まない文字列である。
+- コメントとデリミタエスケープは、`TAG_NODE` の 1 つとして文法に入った（`NODES ::= TEXT? (TAG_NODE TEXT?)*`）。ブロックの対応は、ブロックが `NODES` を内側に持つ形で、文法が強制する。
+- `Matches`（`Spec/Bnf.lean`）は、式と文字列の関係で、文法の意味を決める。`BnfAccepts` は、入力が `TEMPLATE` に合うこと。
+- 文脈自由文法で書けない制約は、引数名の重複の禁止だけで、`Bnf.constraints` と `bnf.md` の追加制約 (3) に書く。
+
+実装の構文判定との照合は、`check_bnf.rb` が行う。`bnfdoc json` で文法を読み、字句、文法の両方を、文字の位置ごとに調べる小さな照合器（`ends`）で、全列挙の入力が文法に合うかを求め、Lean ワーカーが構文エラーにするかどうかと比べる（パーシャルのない入力に限る）。PR では小さな N、夜間では大きな N で走らせる。実行した範囲（乖離 0）：文字の列の長さ 5（約 3.7 万件）、タグの形を作る文字の長さ 4（約 5.4 万件）、断片の列の長さ 3（約 7.6 万件）、include の列の長さ 3（約 30.5 万件）。照合器が検査として働くことは、除外の語を空にした変異で、乖離が出ることで確かめた。
+
+まだ証明していないこと：`BnfAccepts src ↔ Accepts src`（文法の値の意味と、字句規則と `TagGram`、`Derives` の一致）。いまは、上の全列挙が、この一致を、範囲を限って確かめている。引数名の重複は、照合の例外として、入力から重複を数えて除く。`spec.md` §4.2 などの文法の断片は、`bnf.md` と名前も形も違うので、まだ書き出していない。
 
 ## 重い処理の見張り
 

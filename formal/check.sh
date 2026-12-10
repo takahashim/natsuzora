@@ -26,4 +26,4 @@ for f in Natsuzora/Shared/*.lean; do
   ./guard.sh lake build "Natsuzora.Shared.$(basename "$f" .lean)"
 done
 # 上の一覧にないモジュールと、ワーカーと生成器
-./guard.sh lake build Natsuzora worker enum front
+./guard.sh lake build Natsuzora worker enum front bnfdoc

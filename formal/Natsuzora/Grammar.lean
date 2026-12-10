@@ -22,7 +22,7 @@ import Natsuzora.Parser
 | `EACH_OPEN`、`EACH_CLOSE`（2.5） | `TagGram.eachOpen`、`eachClose` |
 | `UNSECURE_EXPR`（2.6） | `TagGram.unsecure` |
 | `INCLUDE`、`INCLUDE_ARGS`、`INCLUDE_ARG`（2.7）と、引数の重複の禁止（追加制約の (3)） | `TagGram.include`、`ArgsGram`、`ArgGram` |
-| `TEMPLATE`、`NODE`（2.1）、`IF_BLOCK`（2.3）、`UNLESS_BLOCK`（2.4）、`EACH_BLOCK`（2.5）、ブロックの対応（追加制約の (1)） | `Derives` |
+| `TEMPLATE`、`NODES`、`TAG_NODE`（2.1）、`IF_BLOCK`（2.3）、`UNLESS_BLOCK`（2.4）、`EACH_BLOCK`（2.5）、ブロックの対応（追加制約の (1)） | `Derives` |
 
 タグの両端の `{[`、`-`、`]}`、コメント、デリミタエスケープは字句解析の仕事なので、
 ここでは扱わない。入力は、両端を外したタグの内側の文字列である。 -/
@@ -32,8 +32,8 @@ namespace Natsuzora
 /-! ### 項目の列と節点の列
 
 字句解析と trim のあと、入力は項目（`Item`）の列で、テキストか、タグの内側の文字列である。
-`Derives items nodes` は、`bnf.md` の `TEMPLATE ::= NODE*` に従って、項目の列が節点の列に
-なることを表す。ブロックは、開きタグ、本文（`NODE*`）、閉じタグの形で、開きと閉じの種類は
+`Derives items nodes` は、`bnf.md` の `TEMPLATE ::= NODES` に従って、項目の列が節点の列に
+なることを表す。ブロックは、開きタグ、本文（`NODES`）、閉じタグの形で、開きと閉じの種類は
 一致しなければならない（追加制約の (1)）。`if` は、本文の途中に `else` を 1 つだけ持てる。
 
 どの規則も、最後に残りの項目（`rest`）を持つ。これで、項目の列を前から読んだときの形になる。 -/

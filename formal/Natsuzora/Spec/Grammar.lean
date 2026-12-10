@@ -4,7 +4,9 @@ import Natsuzora.Spec.Chars
 /-! `spec/bnf.md` の構文規則（2.1〜2.7、追加制約）を、関係として書く。
 
 タグの両端の `{[`、`-`、`]}`、コメント、デリミタエスケープは字句規則（`Spec/Lex.lean`）の仕事なので、
-ここでは扱わない。入力は、両端を外したタグの内側の文字列である。 -/
+ここでは扱わない。入力は、両端を外したタグの内側の文字列である。
+
+項目の列（テキストとタグ）のレベルの文法で、`bnf.md` の文字のレベルの文法（`Spec/Bnf.lean`）とは別の定義である。 -/
 
 namespace Natsuzora
 
@@ -97,39 +99,39 @@ inductive TagGram : List Char → Tag → Prop where
       TagGram ('!' :: "include".toList ++ w1 ++ nc ++ ac ++ w2) (.include (String.ofList nc) args)
 
 inductive Derives : List Item → List Node → Prop where
-  /-- `TEMPLATE ::= NODE*` の、空の場合。 -/
+  /-- `TEMPLATE ::= NODES` の、空の場合。 -/
   | nil : Derives [] []
-  /-- `NODE ::= TEXT` -/
+  /-- `NODES` のテキスト（`TEXT`） -/
   | text (s : String) (rest : List Item) (ns : List Node) :
       Derives rest ns → Derives (Item.text s :: rest) (Node.text s :: ns)
-  /-- `NODE ::= VAR_NODE` -/
+  /-- `TAG_NODE ::= VAR_NODE` -/
   | var (inner : List Char) (p : Path) (m : Modifier) (rest : List Item) (ns : List Node) :
       TagGram inner (.var p m) → Derives rest ns →
       Derives (Item.tag inner :: rest) (Node.var p m :: ns)
-  /-- `NODE ::= UNSECURE_OUTPUT` -/
+  /-- `TAG_NODE ::= UNSECURE_OUTPUT` -/
   | unsecure (inner : List Char) (p : Path) (rest : List Item) (ns : List Node) :
       TagGram inner (.unsecure p) → Derives rest ns →
       Derives (Item.tag inner :: rest) (Node.unsecure p :: ns)
-  /-- `NODE ::= INCLUDE_NODE` -/
+  /-- `TAG_NODE ::= INCLUDE_NODE` -/
   | include (inner : List Char) (name : String) (args : List (String × Path))
       (rest : List Item) (ns : List Node) :
       TagGram inner (.include name args) → Derives rest ns →
       Derives (Item.tag inner :: rest) (Node.includeN name args :: ns)
-  /-- `IF_BLOCK ::= IF_OPEN NODE* IF_CLOSE` -/
+  /-- `IF_BLOCK ::= IF_OPEN NODES IF_CLOSE` -/
   | ifBlock (oi ci : List Char) (p : Path) (body rest : List Item) (nb ns : List Node) :
       TagGram oi (.ifOpen p) → Derives body nb → TagGram ci .ifClose → Derives rest ns →
       Derives (Item.tag oi :: (body ++ Item.tag ci :: rest)) (Node.ifN p nb none :: ns)
-  /-- `IF_BLOCK ::= IF_OPEN NODE* ELSE_OPEN NODE* IF_CLOSE` -/
+  /-- `IF_BLOCK ::= IF_OPEN NODES ELSE_OPEN NODES IF_CLOSE` -/
   | ifElse (oi ei ci : List Char) (p : Path) (b1 b2 rest : List Item) (n1 n2 ns : List Node) :
       TagGram oi (.ifOpen p) → Derives b1 n1 → TagGram ei .elseTag → Derives b2 n2 →
       TagGram ci .ifClose → Derives rest ns →
       Derives (Item.tag oi :: (b1 ++ Item.tag ei :: (b2 ++ Item.tag ci :: rest)))
         (Node.ifN p n1 (some n2) :: ns)
-  /-- `UNLESS_BLOCK ::= UNLESS_OPEN NODE* UNLESS_CLOSE` -/
+  /-- `UNLESS_BLOCK ::= UNLESS_OPEN NODES UNLESS_CLOSE` -/
   | unlessBlock (oi ci : List Char) (p : Path) (body rest : List Item) (nb ns : List Node) :
       TagGram oi (.unlessOpen p) → Derives body nb → TagGram ci .unlessClose → Derives rest ns →
       Derives (Item.tag oi :: (body ++ Item.tag ci :: rest)) (Node.unlessN p nb :: ns)
-  /-- `EACH_BLOCK ::= EACH_OPEN NODE* EACH_CLOSE` -/
+  /-- `EACH_BLOCK ::= EACH_OPEN NODES EACH_CLOSE` -/
   | eachBlock (oi ci : List Char) (p : Path) (name : String) (body rest : List Item)
       (nb ns : List Node) :
       TagGram oi (.eachOpen p name) → Derives body nb → TagGram ci .eachClose → Derives rest ns →

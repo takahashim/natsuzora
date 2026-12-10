@@ -3,7 +3,7 @@
 # PR ごとの検査（.github/workflows/formal.yml）は小さい N で、ここは大きい N で、時間を使う。
 #
 # 使い方:
-#   ./nightly.sh <ケース名>      ケース名: chars6 charscrtab5 tagchars5 frag4 include3 generator all
+#   ./nightly.sh <ケース名>      ケース名: chars6 charscrtab5 tagchars5 frag4 include3 bnf generator all
 #   SCALE=smoke ./nightly.sh all   縮小版（動作確認用。数十秒）
 #
 # 前提: ./check.sh で Lean のワーカーと生成器をビルド済みで、ruby/ で bundle install 済み。
@@ -51,14 +51,24 @@ case_tagchars5()   { run_enum tagchars5 "$(len 3 5)" "$A_TAG"; }
 case_frag4()       { run_enum frag4 frag "$(len 2 4)"; }
 case_include3()    { run_enum include3 include "$(len 1 3)"; }
 
+# 文法の値（Spec/Bnf.lean）と、Lean ワーカーの構文判定を、全列挙で比べる（check_bnf.rb）
+case_bnf() {
+  echo "== bnf"
+  ruby check_bnf.rb "$A_TAG" "$(len 3 5)" 2>&1 | tee "$OUT/bnf-tag.log"
+  ruby check_bnf.rb --frag "$(len 2 3)" 2>&1 | tee "$OUT/bnf-frag.log"
+  "$ENUM" include "$(len 1 3)" > "$OUT/bnf-include.jsonl"
+  ruby check_bnf.rb --jsonl "$OUT/bnf-include.jsonl" 2>&1 | tee "$OUT/bnf-include.log"
+}
+
 case "${1:-}" in
   chars6) case_chars6 ;;
   charscrtab5) case_charscrtab5 ;;
   tagchars5) case_tagchars5 ;;
   frag4) case_frag4 ;;
   include3) case_include3 ;;
+  bnf) case_bnf ;;
   generator) run_generator ;;
-  all) case_chars6; case_charscrtab5; case_tagchars5; case_frag4; case_include3; run_generator ;;
-  *) echo "usage: $0 chars6|charscrtab5|tagchars5|frag4|include3|generator|all" >&2; exit 2 ;;
+  all) case_chars6; case_charscrtab5; case_tagchars5; case_frag4; case_include3; case_bnf; run_generator ;;
+  *) echo "usage: $0 chars6|charscrtab5|tagchars5|frag4|include3|bnf|generator|all" >&2; exit 2 ;;
 esac
 echo "nightly.sh: ${1} ok (out: $OUT)"

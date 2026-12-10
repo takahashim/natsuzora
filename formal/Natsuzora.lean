@@ -7,6 +7,7 @@ import Natsuzora.Spec.Grammar
 import Natsuzora.Spec.Prim
 import Natsuzora.Spec.Eval
 import Natsuzora.Spec.Render
+import Natsuzora.Spec.Bnf
 import Natsuzora.Error
 import Natsuzora.Value
 import Natsuzora.Lexer

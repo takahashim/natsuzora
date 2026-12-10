@@ -123,6 +123,9 @@ SECTIONS = [
     ['include.lazy', '評価されない分岐の `include` は、パーシャルがなくても、エラーにならない', '§4.6.2.1', %w[EvalI.include_ok],
      ['include::partial is loaded only when evaluated']]
   ]],
+  ['文法（`bnf.md`）', [
+    ['meta.bnf-grammar', '`bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙）', '`bnf.md`', %w[Ex Rule rules constraints lookup words Matches MatchesSeq BnfAccepts], []]
+  ]],
   ['エラーの順序', [
     ['error.order', '構文、入力データの検査、評価の順。最初に起きたエラーだけを通知する', '§6', %w[RenderSpecI RenderSpecI.reject RenderSpecI.bad_data],
      ['include::main template syntax error wins over an include error', 'invalid_utf8::invalid utf-8 is reported before the data check']],
@@ -196,8 +199,8 @@ end
 # --- 規則 ID の検査（spec/formal.md の「規則 ID」） ---------------------------------------------------
 # - `spec.md` と `bnf.md` の `<!-- rule: ID -->` と、表の規則 ID が、過不足なく対応する
 # - `Spec/` のすべての定義（型と文字の分類を除く）が、どれかの規則の行に現れる。`EvalI` は、構成子ごとに現れる
-META_IDS = %w[trim.impl-eq-spec meta.render-eq-spec].freeze # 仕様の文ではなく、実装と仕様の一致の定理
-AUX_DECLS = %w[Tok.isText RTok].freeze # 他の定義の補助（トークンの判定、走査の途中結果の型）
+META_IDS = %w[trim.impl-eq-spec meta.render-eq-spec meta.bnf-grammar].freeze # 仕様の文ではなく、実装と仕様の一致の定理
+AUX_DECLS = %w[Tok.isText RTok t r s a].freeze # 他の定義の補助（トークンの判定、走査の途中結果の型）
 
 def check_rules
   errors = []

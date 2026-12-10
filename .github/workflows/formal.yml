@@ -40,6 +40,16 @@ jobs:
           git diff --exit-code Natsuzora
         working-directory: formal
 
+      - name: bnf.md grammar blocks are generated from Spec/Bnf.lean
+        run: ruby gen_bnf.rb --check
+        working-directory: formal
+
+      - name: Grammar value agrees with the Lean worker on a small enumeration
+        run: |
+          ruby check_bnf.rb $'{[]}-% \na#/x.?!' 3
+          ruby check_bnf.rb --frag 2
+        working-directory: formal
+
       - name: E5 correspondence table is up to date
         run: ruby gen_e5.rb --check
         working-directory: formal

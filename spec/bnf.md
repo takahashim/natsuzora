@@ -4,17 +4,32 @@
 
 入力テンプレートは UTF-8 のテキストである。無効な UTF-8（`spec.md` 2.0）は、字句解析の前に、構文エラーとして拒否する。
 
+## 表記
+
+この文書の文法ブロックは、文字の列についての文脈自由文法で、`formal/Natsuzora/Spec/Bnf.lean` の値から
+`formal/gen_bnf.rb` が書き出す。ブロックは手で直さない（直すときは `Bnf.lean` を直して、`gen_bnf.rb` を実行する）。
+
+| 記法 | 意味 |
+|------|------|
+| `"abc"`、`"a".."z"` | 文字列、文字の範囲 |
+| `A B`、`A \| B`、`A?`、`A*`、`A+` | 連接、選択、省略可、0 回以上、1 回以上 |
+| `A - NAME` | `A` に合う文字列のうち、規則 `NAME`（語の選択）が表す語を除く |
+| `NOT_CONTAINING("s")` | 文字列 `s` を含まない任意の文字列（空を含む） |
+| `(* ... *)` | 注 |
+
+入力の全体は `TEMPLATE` に合う。引数名の重複の禁止は、文脈自由文法で書けないので、下の追加制約 (3) に書く。
+
 ## 字句（トークン）規則
 
 ### (1) 予約記号（固定文字列）
 
+<!-- bnf: OPEN CLOSE HASH SLASH EQUAL EXCLAIM PERCENT DASH DOT QUESTION LBRACE -->
 ```bnf
 OPEN ::= "{["
 CLOSE ::= "]}"
 HASH ::= "#"
 SLASH ::= "/"
 EQUAL ::= "="
-COMMA ::= ","   （現行の文法では使わない）
 EXCLAIM ::= "!"
 PERCENT ::= "%"
 DASH ::= "-"
@@ -25,6 +40,7 @@ LBRACE ::= "{"
 
 ### (2) キーワード
 
+<!-- bnf: KW_IF KW_UNLESS KW_EACH KW_AS KW_IN KW_OF KW_ELSE KW_TRUE KW_FALSE KW_NULL -->
 ```bnf
 KW_IF ::= "if"
 KW_UNLESS ::= "unless"
@@ -42,6 +58,7 @@ KW_NULL ::= "null"
 
 ### (3) 特殊キーワード（`!` の後に続く）
 
+<!-- bnf: KW_UNSECURE KW_INCLUDE -->
 ```bnf
 KW_UNSECURE ::= "unsecure"
 KW_INCLUDE ::= "include"
@@ -51,28 +68,44 @@ KW_INCLUDE ::= "include"
 
 ### (4) 空白
 
+<!-- bnf: WS -->
 ```bnf
 WS ::= (" " | "\t" | "\r" | "\n")+
 ```
 
 ### (5) 識別子
 
+<!-- bnf: IDENT_START IDENT_CONT RESERVED IDENT -->
 ```bnf
 IDENT_START ::= "A".."Z" | "a".."z"
 IDENT_CONT ::= IDENT_START | "0".."9" | "_"
-IDENT ::= IDENT_START IDENT_CONT*
+RESERVED ::= KW_IF
+  | KW_UNLESS
+  | KW_ELSE
+  | KW_EACH
+  | KW_AS
+  | KW_IN
+  | KW_OF
+  | KW_UNSECURE
+  | KW_TRUE
+  | KW_FALSE
+  | KW_NULL
+  | KW_INCLUDE  (* 予約語。識別子にできない *)
+IDENT ::= (IDENT_START IDENT_CONT*) - RESERVED  (* 予約語は識別子にできない *)
 ```
 
-注: `_` で始まる識別子は禁止（`_` は2文字目以降でのみ使用可能）
+注: `_` で始まる識別子は禁止（`_` は2文字目以降でのみ使用可能）。`RESERVED` は予約語の一覧で、識別子（`IDENT`）にできない（追加制約 (5)）
 
 ### (6) 変数パス（ドット区切り）
 
+<!-- bnf: PATH -->
 ```bnf
-PATH ::= IDENT ( DOT IDENT )*
+PATH ::= IDENT (DOT IDENT)*
 ```
 
 ### (6.1) 変数修飾子
 
+<!-- bnf: MODIFIER -->
 ```bnf
 MODIFIER ::= QUESTION | EXCLAIM
 ```
@@ -81,9 +114,10 @@ MODIFIER ::= QUESTION | EXCLAIM
 
 ### (7) include 名（論理名）
 
+<!-- bnf: NAME_SEGMENT NAME -->
 ```bnf
-NAME_SEGMENT ::= IDENT_START IDENT_CONT*
-NAME ::= "/" NAME_SEGMENT ("/" NAME_SEGMENT)*
+NAME_SEGMENT ::= IDENT_START IDENT_CONT*  (* 予約語でもよい *)
+NAME ::= SLASH NAME_SEGMENT (SLASH NAME_SEGMENT)*
 ```
 
 ### 追加制約（構文外の検証）
@@ -99,14 +133,20 @@ NAME は以下を満たす必要がある（満たさない場合は構文エラ
 
 ### (8) テキスト
 
+<!-- bnf: TEXT -->
 ```bnf
-TEXT ::= （OPEN を開始としない任意の文字列の最長一致）
+TEXT ::= NOT_CONTAINING("{[")  (* `{[` は、デリミタエスケープとしてだけ現れる *)
 ```
 
-注: 実装では通常「次の '{[' まで」を TEXT として切り出す
+注:
+
+- TEXT は `{[` を含まない任意の文字列で、`{[` は DELIMITER_ESCAPE（2.9）としてだけ入力に現れる
+- テキストは続けて並ばない（`NODES ::= TEXT? (TAG_NODE TEXT?)*`）。入力の `{[` は、必ずタグかデリミタエスケープの始まりである
+- 実装では通常「次の '{[' まで」を TEXT として切り出す
 
 ### (9) タグ開閉（空白制御対応）
 
+<!-- bnf: TAG_OPEN TAG_CLOSE -->
 ```bnf
 TAG_OPEN ::= OPEN DASH?
 TAG_CLOSE ::= DASH? CLOSE
@@ -126,20 +166,28 @@ TAG_CLOSE ::= DASH? CLOSE
 
 ### 2.1 ルート
 
+<!-- bnf: TEMPLATE NODES TAG_NODE -->
 ```bnf
-TEMPLATE ::= NODE*
-
-NODE ::= TEXT
-  | VAR_NODE
+TEMPLATE ::= NODES
+NODES ::= TEXT? (TAG_NODE TEXT?)*  (* テキストは続けて並ばない *)
+TAG_NODE ::= VAR_NODE
   | IF_BLOCK
   | UNLESS_BLOCK
   | EACH_BLOCK
   | UNSECURE_OUTPUT
   | INCLUDE_NODE
+  | COMMENT
+  | DELIMITER_ESCAPE
 ```
+
+注:
+
+- `NODES` は、テキストとタグ（ブロックを含む）が交互に並んだもの。コメント（2.8）とデリミタエスケープ（2.9）も `TAG_NODE` の 1 つで、AST ノードは生まない（コメントは出力もノードもなく、デリミタエスケープは TEXT ノードの `{[` になる）
+- ブロックの対応（追加制約 (1)）は、`IF_BLOCK`、`UNLESS_BLOCK`、`EACH_BLOCK` が `NODES` を内側に持つ形で、文法が強制する
 
 ### 2.2 変数展開
 
+<!-- bnf: VAR_NODE VAR -->
 ```bnf
 VAR_NODE ::= TAG_OPEN VAR TAG_CLOSE
 VAR ::= WS? PATH MODIFIER? WS?
@@ -152,32 +200,36 @@ VAR ::= WS? PATH MODIFIER? WS?
 
 ### 2.3 if ブロック
 
+<!-- bnf: IF_BLOCK IF_OPEN IF_CLOSE IF_ELSE_PART ELSE_OPEN -->
 ```bnf
-IF_BLOCK ::= IF_OPEN NODE* IF_ELSE_PART? IF_CLOSE
+IF_BLOCK ::= IF_OPEN NODES IF_ELSE_PART? IF_CLOSE
 IF_OPEN ::= TAG_OPEN HASH WS? KW_IF WS+ EXPR WS? TAG_CLOSE
 IF_CLOSE ::= TAG_OPEN SLASH WS? KW_IF WS? TAG_CLOSE
-IF_ELSE_PART ::= ELSE_OPEN NODE*
+IF_ELSE_PART ::= ELSE_OPEN NODES
 ELSE_OPEN ::= TAG_OPEN HASH WS? KW_ELSE WS? TAG_CLOSE
 ```
 
 ### 2.4 unless ブロック
 
+<!-- bnf: UNLESS_BLOCK UNLESS_OPEN UNLESS_CLOSE -->
 ```bnf
-UNLESS_BLOCK ::= UNLESS_OPEN NODE* UNLESS_CLOSE
+UNLESS_BLOCK ::= UNLESS_OPEN NODES UNLESS_CLOSE
 UNLESS_OPEN ::= TAG_OPEN HASH WS? KW_UNLESS WS+ EXPR WS? TAG_CLOSE
 UNLESS_CLOSE ::= TAG_OPEN SLASH WS? KW_UNLESS WS? TAG_CLOSE
 ```
 
 ### 2.5 each ブロック
 
+<!-- bnf: EACH_BLOCK EACH_OPEN EACH_CLOSE -->
 ```bnf
-EACH_BLOCK ::= EACH_OPEN NODE* EACH_CLOSE
+EACH_BLOCK ::= EACH_OPEN NODES EACH_CLOSE
 EACH_OPEN ::= TAG_OPEN HASH WS? KW_EACH WS+ EXPR WS+ KW_AS WS+ IDENT WS? TAG_CLOSE
 EACH_CLOSE ::= TAG_OPEN SLASH WS? KW_EACH WS? TAG_CLOSE
 ```
 
 ### 2.6 unsecure 出力（エスケープなし変数展開）
 
+<!-- bnf: UNSECURE_OUTPUT UNSECURE_EXPR -->
 ```bnf
 UNSECURE_OUTPUT ::= TAG_OPEN UNSECURE_EXPR TAG_CLOSE
 UNSECURE_EXPR ::= EXCLAIM KW_UNSECURE WS+ PATH WS?
@@ -191,11 +243,11 @@ UNSECURE_EXPR ::= EXCLAIM KW_UNSECURE WS+ PATH WS?
 
 ### 2.7 include（パーシャル）
 
+<!-- bnf: INCLUDE_NODE INCLUDE INCLUDE_ARGS INCLUDE_ARG -->
 ```bnf
 INCLUDE_NODE ::= TAG_OPEN INCLUDE TAG_CLOSE
 INCLUDE ::= EXCLAIM KW_INCLUDE WS+ NAME INCLUDE_ARGS? WS?
-
-INCLUDE_ARGS ::= (WS+ INCLUDE_ARG)+
+INCLUDE_ARGS ::= (WS+ INCLUDE_ARG)+  (* 引数名は重複できない（`constraints`） *)
 INCLUDE_ARG ::= IDENT WS? EQUAL WS? PATH
 ```
 
@@ -209,15 +261,16 @@ INCLUDE_ARG ::= IDENT WS? EQUAL WS? PATH
 
 ### 2.8 コメント
 
+<!-- bnf: COMMENT COMMENT_CONTENT -->
 ```bnf
 COMMENT ::= TAG_OPEN PERCENT COMMENT_CONTENT TAG_CLOSE
-COMMENT_CONTENT ::= （CLOSE を含まない任意の文字列）
+COMMENT_CONTENT ::= NOT_CONTAINING("]}")  (* `]}` の直前の `-` は、内容でなく TAG_CLOSE の一部として読む *)
 ```
 
 注:
 
 - コメントは Lexer レベルで完全にスキップされ、AST ノードとしては存在しない
-- そのため NODE の選択肢には含まれない
+- 文法上は TAG_NODE の 1 つだが、AST ノードは生まない
 - 複数行のコメントも可能
 - COMMENT_CONTENT は字句解析されず生のまま読み飛ばされ、最初に出現する `]}` で終端する
 - `]}` の直前の `-` は内容ではなく右 trim フラグとして解釈される（内容は `-` で終われない）
@@ -227,6 +280,7 @@ COMMENT_CONTENT ::= （CLOSE を含まない任意の文字列）
 
 ### 2.9 デリミタエスケープ
 
+<!-- bnf: DELIMITER_ESCAPE -->
 ```bnf
 DELIMITER_ESCAPE ::= OPEN LBRACE CLOSE
 ```
@@ -236,10 +290,11 @@ DELIMITER_ESCAPE ::= OPEN LBRACE CLOSE
 - `{[{]}` は厳密に 5 文字で固定（空白の挿入は一切許容されない）
 - 空白制御との併用は不可（`{[-{]}` や `{[{-]}` は存在しない）
 - Lexer レベルで処理され、TEXT として `{[` を出力する
-- AST ノードとしては存在しない（TEXT ノードに変換される）
+- 文法上は TAG_NODE の 1 つで、AST では TEXT ノードに変換される
 
 ### 2.10 式（現行では PATH のみ）
 
+<!-- bnf: EXPR -->
 ```bnf
 EXPR ::= PATH
 ```
