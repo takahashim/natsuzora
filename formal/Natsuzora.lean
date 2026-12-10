@@ -22,3 +22,4 @@ import Natsuzora.SemanticsProperties
 import Natsuzora.TrimSpec
 import Natsuzora.PrimSpec
 import Natsuzora.Independent
+import Natsuzora.Literal

@@ -22,3 +22,4 @@ open Natsuzora
 #print axioms escape_iff
 #print axioms decInt_toString
 #print axioms splitTrim_iff
+#print axioms literal_render
