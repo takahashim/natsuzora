@@ -17,7 +17,7 @@ inductive LexResult where
   | ok (toks : List Tok)
   | error (e : Error)
 
-private def flush (acc : List Char) (out : List Tok) : List Tok :=
+def flush (acc : List Char) (out : List Tok) : List Tok :=
   if acc.isEmpty then out else .text (String.ofList acc.reverse) :: out
 
 /-- `{[` の直後から最初の `]}` までを読む。`]}` がなければ `none`。 -/

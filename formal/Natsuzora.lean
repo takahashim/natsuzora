@@ -7,3 +7,5 @@ import Natsuzora.Proofs
 import Natsuzora.Grammar
 import Natsuzora.ParseTag
 import Natsuzora.ParseBlocks
+import Natsuzora.LexGrammar
+import Natsuzora.LexProofs
