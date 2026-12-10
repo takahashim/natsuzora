@@ -54,9 +54,9 @@ jobs:
 
       - name: Shared tests and a small enumeration against Lean
         run: |
-          formal/.lake/build/bin/enum 4 $'{[]}-% \na' > /tmp/chars4.jsonl
-          formal/.lake/build/bin/enum frag 2 > /tmp/frag2.jsonl
-          formal/.lake/build/bin/enum include 1 > /tmp/include1.jsonl
+          ../formal/.lake/build/bin/enum 4 $'{[]}-% \na' > /tmp/chars4.jsonl
+          ../formal/.lake/build/bin/enum frag 2 > /tmp/frag2.jsonl
+          ../formal/.lake/build/bin/enum include 1 > /tmp/include1.jsonl
           for f in chars4 frag2 include1; do
             NATSUZORA_DIFFTEST_CASES=/tmp/$f.jsonl cargo test --release -p natsuzora-difftest --test lean_check
           done

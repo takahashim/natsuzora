@@ -4,7 +4,7 @@ source 'https://rubygems.org'
 
 gemspec
 
-gem 'lexer_kit', '~> 0.6'
+gem 'lexer_kit', '~> 0.6.1' # 0.7 以降は、リポジトリのプリコンパイル済み字句解析器（data/lexers/*.lkt1）を読めない
 
 group :development, :test do
   gem 'rake'
