@@ -203,12 +203,16 @@ end
 META_IDS = %w[trim.impl-eq-spec meta.render-eq-spec meta.bnf-grammar].freeze # 仕様の文ではなく、実装と仕様の一致の定理
 AUX_DECLS = %w[Tok.isText RTok t r s a].freeze # 他の定義の補助（トークンの判定、走査の途中結果の型）
 
-# `spec.md` §2〜§6 の箇条書きと表（正例・誤例、注、設計意図、4.1 の例の表を除く）は、導入の行か、その群の
-# どれかの行に、規則の印を持つ。文の単位で書いた散文は、検査しない。
+# `spec.md` §2〜§6 の箇条書き、表、段落（正例・誤例、注、設計意図、§4.1 の例の表を除く）は、導入の行か、その群の
+# どれかの行に、印を持つ。印は、規則 ID（`<!-- rule: ID -->`）か、範囲の印（`<!-- scope: intro -->` 見出しの導入、
+# `<!-- scope: cont -->` 直前の規則の続き、`<!-- scope: out -->` Lean の対象外で `spec.md` が規範）のどれか。
+MARK = /<!-- (rule|scope): /
+
 def unmarked_groups
   fence = false
   skip = false
   cur = nil
+  para = nil
   prev_marked = false
   groups = []
   File.readlines(File.join(ROOT, 'spec/spec.md')).each_with_index do |l, i|
@@ -216,18 +220,31 @@ def unmarked_groups
     elsif fence then next
     elsif (m = l.match(/^(#+) (.*)/))
       skip = m[1].size <= 1 || m[2].match?(/\A(0\.|1\.|4\.1)|設計意図|正例|\A例|\A注|手順|概要/)
-      cur = nil
+      cur = para = nil
       prev_marked = false
-    elsif l.strip.empty? then cur = nil
+    elsif l.strip.empty? then cur = para = nil
     elsif l.match?(/\A(- |\d+\. |\| )/) && !l.match?(/\A\|[-| ]+\|\s*$/)
+      para = nil
       next if skip
 
       if cur.nil?
         cur = { line: i + 1, marked: prev_marked, text: l.strip[0, 40] }
         groups << cur
       end
-      cur[:marked] ||= l.include?('<!-- rule:')
-    else prev_marked = l.include?('<!-- rule:')
+      cur[:marked] ||= l.match?(MARK)
+    elsif l.match?(/\A\s+- /) || l.match?(/\A\s*\(例/) || l.include?('機械が読める例') || l.match?(/\A\|[-| ]+\|\s*$/)
+      next
+    else
+      cur = nil
+      marked = l.match?(MARK)
+      prev_marked = marked
+      next if skip
+
+      if para.nil?
+        para = { line: i + 1, marked: marked, text: l.strip[0, 40] }
+        groups << para
+      else para[:marked] ||= marked
+      end
     end
   end
   groups.reject { |g| g[:marked] }
@@ -235,7 +252,7 @@ end
 
 def check_rules
   errors = []
-  unmarked_groups.each { |g| errors << "spec.md:#{g[:line]} の箇条書きか表に、規則の印がない: #{g[:text]}" }
+  unmarked_groups.each { |g| errors << "spec.md:#{g[:line]} の箇条書き、表、段落に、規則か範囲の印がない: #{g[:text]}" }
   rows = SECTIONS.flat_map { |_, r| r }
   ids = rows.map(&:first)
   errors << "規則 ID が重複している: #{ids.tally.select { |_, n| n > 1 }.keys}" if ids.uniq.size != ids.size
