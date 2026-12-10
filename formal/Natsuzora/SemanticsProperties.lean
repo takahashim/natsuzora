@@ -11,19 +11,19 @@ namespace Natsuzora
 
 /-- `render` の参照仕様は決定的である：同じ入力に、結果は 1 つ。 -/
 theorem renderSpec_deterministic {src : String} {data : Value} {ps : List (String × String)}
-    {o1 o2 : Outcome} (h1 : RenderSpec src data ps o1) (h2 : RenderSpec src data ps o2) :
+    {o1 o2 : Outcome} (h1 : RenderSpecF src data ps o1) (h2 : RenderSpecF src data ps o2) :
     o1 = o2 := by
   rw [← (render_iff src data ps o1).mpr h1, ← (render_iff src data ps o2).mpr h2]
 
 /-- 全域である：どの入力にも、結果がある。 -/
 theorem renderSpec_total (src : String) (data : Value) (ps : List (String × String)) :
-    ∃ o, RenderSpec src data ps o :=
+    ∃ o, RenderSpecF src data ps o :=
   ⟨render src data ps, (render_iff src data ps _).mp rfl⟩
 
 /-- 節点の列の評価は、決定的である（燃料が足りる範囲で、実装の関数と一致するため）。 -/
 theorem evalNodes_deterministic {ps : List (String × String)} {stack : List String} {env : Env}
-    {nodes : List Node} {r1 r2 : Except Error String} (h1 : EvalNodes ps stack env nodes r1)
-    (h2 : EvalNodes ps stack env nodes r2) : r1 = r2 := by
+    {nodes : List Node} {r1 r2 : Except Error String} (h1 : EvalNodesF ps stack env nodes r1)
+    (h2 : EvalNodesF ps stack env nodes r2) : r1 = r2 := by
   have hf : remaining ps stack < remaining ps stack + 1 := Nat.lt_succ_self _
   rw [← (renderLevel_iff_eval ps _ stack env nodes r1 hf).mpr h1,
     ← (renderLevel_iff_eval ps _ stack env nodes r2 hf).mpr h2]
@@ -33,9 +33,9 @@ theorem evalNodes_deterministic {ps : List (String × String)} {stack : List Str
 /-- 先頭の節点がエラーになれば、残りの節点が何であっても、そのエラーが結果になる。 -/
 theorem eval_first_error {ps : List (String × String)} {stack : List String} {env : Env}
     {n : Node} {ns : List Node} {e : Error} {r : Except Error String}
-    (h : EvalNode ps stack env n (.error e)) (hr : EvalNodes ps stack env (n :: ns) r) :
+    (h : EvalNodeF ps stack env n (.error e)) (hr : EvalNodesF ps stack env (n :: ns) r) :
     r = .error e :=
-  evalNodes_deterministic hr (Eval.nodes_cons_head_error _ _ _ _ _ h)
+  evalNodes_deterministic hr (EvalF.nodes_cons_head_error _ _ _ _ _ h)
 
 /-! ### エスケープの安全性（XSS 対策）
 
@@ -98,11 +98,11 @@ def JChars : Judge → List Char
 
 /-- パーシャルに書かれたテキストの文字：読み込めるパーシャルの本体のテキストの文字。 -/
 def PartialChars (ps : List (String × String)) (c : Char) : Prop :=
-  ∃ k src body, (k, src) ∈ ps ∧ Loads src body ∧ c ∈ textCharsNodes body
+  ∃ k src body, (k, src) ∈ ps ∧ LoadsF src body ∧ c ∈ textCharsNodes body
 
 /-- どのパーシャルも、`unsecure` を含まない。 -/
 def PartialsSafe (ps : List (String × String)) : Prop :=
-  ∀ k src body, (k, src) ∈ ps → Loads src body → NoUnsecureNodes body
+  ∀ k src body, (k, src) ∈ ps → LoadsF src body → NoUnsecureNodes body
 
 theorem lookup_mem_pair (ps : List (String × String)) (k v : String) (h : ps.lookup k = some v) :
     (k, v) ∈ ps := by
@@ -124,7 +124,7 @@ theorem lookup_mem_pair (ps : List (String × String)) (k v : String) (h : ps.lo
 テンプレートかパーシャルのテキストに書かれたものである。データの値からは、入らない。 -/
 theorem xss_safe (ps : List (String × String)) (hps : PartialsSafe ps)
     {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env j r) :
+    (h : EvalF ps stack env j r) :
     JSafe j → ∀ out, r = .ok out → ∀ c ∈ out.toList, isSpecial c = true →
       c ∈ JChars j ∨ PartialChars ps c := by
   induction h with
@@ -236,8 +236,8 @@ theorem xss_safe (ps : List (String × String)) (hps : PartialsSafe ps)
 /-- 前半と後半のそれぞれの結果から、全体の結果が決まる。前半がエラーなら、後半は評価されない。 -/
 theorem evalNodes_append {ps : List (String × String)} {stack : List String} {env : Env}
     {a b : List Node} {ra rb : Except Error String}
-    (h1 : EvalNodes ps stack env a ra) (h2 : EvalNodes ps stack env b rb) :
-    EvalNodes ps stack env (a ++ b) (do let x ← ra; let y ← rb; pure (x ++ y)) := by
+    (h1 : EvalNodesF ps stack env a ra) (h2 : EvalNodesF ps stack env b rb) :
+    EvalNodesF ps stack env (a ++ b) (do let x ← ra; let y ← rb; pure (x ++ y)) := by
   have hf : remaining ps stack < remaining ps stack + 1 := Nat.lt_succ_self _
   rw [← renderLevel_iff_eval ps _ stack env (a ++ b) _ hf]
   have e1 := (renderLevel_iff_eval ps _ stack env a ra hf).mpr h1
@@ -250,12 +250,12 @@ theorem evalNodes_append {ps : List (String × String)} {stack : List String} {e
 
 /-- テキストだけの列は、そのテキストの連結になる。 -/
 theorem evalNodes_texts (ps : List (String × String)) (stack : List String) (env : Env)
-    (ss : List String) : EvalNodes ps stack env (ss.map Node.text) (.ok (String.join ss)) := by
+    (ss : List String) : EvalNodesF ps stack env (ss.map Node.text) (.ok (String.join ss)) := by
   induction ss with
-  | nil => exact Eval.nodes_nil _ _
+  | nil => exact EvalF.nodes_nil _ _
   | cons s ss ih =>
-    have := Eval.nodes_cons_ok stack env (.text s) (ss.map Node.text) s (String.join ss)
-      (Eval.text _ _ _) ih
+    have := EvalF.nodes_cons_ok stack env (.text s) (ss.map Node.text) s (String.join ss)
+      (EvalF.text _ _ _) ih
     simpa [String.join_cons] using this
 
 /-! ### 段階：エラーがどの段階で起きるか -/
@@ -264,9 +264,9 @@ theorem evalNodes_texts (ps : List (String × String)) (stack : List String) (en
 どちらでもなければ、構文エラーにならない。 -/
 theorem render_parse_error_cases {src : String} {data : Value} {ps : List (String × String)}
     (h : render src data ps = .error .parse) :
-    (¬ ∃ nodes, Loads src nodes) ∨
-      ∃ nodes kvs, Loads src nodes ∧ data = .obj kvs ∧ data.validRoot = true ∧
-        EvalNodes ps [] { root := kvs } nodes (.error .parse) := by
+    (¬ ∃ nodes, LoadsF src nodes) ∨
+      ∃ nodes kvs, LoadsF src nodes ∧ data = .obj kvs ∧ data.validRoot = true ∧
+        EvalNodesF ps [] { root := kvs } nodes (.error .parse) := by
   have hs := (render_iff src data ps _).mp h
   generalize ho : (Outcome.error Error.parse) = o at hs
   cases hs with
@@ -285,22 +285,22 @@ theorem render_parse_error_cases {src : String} {data : Value} {ps : List (Strin
 /-- 入力データの不正（連想配列でない、禁じられた値を含む）による型エラーは、構文が正しければ必ず起き、
 評価には進まない。 -/
 theorem render_data_error {src : String} {data : Value} {ps : List (String × String)}
-    {nodes : List Node} (hl : Loads src nodes) (hd : data.validRoot = false) :
+    {nodes : List Node} (hl : LoadsF src nodes) (hd : data.validRoot = false) :
     render src data ps = .error .type :=
-  (render_iff src data ps _).mpr (RenderSpec.bad_data nodes hl hd)
+  (render_iff src data ps _).mpr (RenderSpecF.bad_data nodes hl hd)
 
 /-! ### `if` と `unless` の双対（§4.5.1） -/
 
 /-- 同じ値に対して、`if`（`else` なし）と `unless` は、本体の評価と空の出力を、入れ替えた形になる。 -/
 theorem if_unless_dual {ps : List (String × String)} {stack : List String} {env : Env}
     {p : Path} {v : Value} {body : List Node} {r : Except Error String}
-    (hv : env.resolve p = .ok v) (hb : EvalNodes ps stack env body r) :
-    (v.truthy = true → EvalNode ps stack env (.ifN p body none) r ∧
-        EvalNode ps stack env (.unlessN p body) (.ok "")) ∧
-    (v.truthy = false → EvalNode ps stack env (.ifN p body none) (.ok "") ∧
-        EvalNode ps stack env (.unlessN p body) r) :=
-  ⟨fun ht => ⟨Eval.if_then _ _ _ _ _ _ _ hv ht hb, Eval.unless_skip _ _ _ _ _ hv ht⟩,
-    fun ht => ⟨Eval.if_empty _ _ _ _ _ hv ht, Eval.unless_body _ _ _ _ _ _ hv ht hb⟩⟩
+    (hv : env.resolve p = .ok v) (hb : EvalNodesF ps stack env body r) :
+    (v.truthy = true → EvalNodeF ps stack env (.ifN p body none) r ∧
+        EvalNodeF ps stack env (.unlessN p body) (.ok "")) ∧
+    (v.truthy = false → EvalNodeF ps stack env (.ifN p body none) (.ok "") ∧
+        EvalNodeF ps stack env (.unlessN p body) r) :=
+  ⟨fun ht => ⟨EvalF.if_then _ _ _ _ _ _ _ hv ht hb, EvalF.unless_skip _ _ _ _ _ hv ht⟩,
+    fun ht => ⟨EvalF.if_empty _ _ _ _ _ hv ht, EvalF.unless_body _ _ _ _ _ _ hv ht hb⟩⟩
 
 /-! ### `each` の反復の順序（§4.5.2） -/
 
@@ -308,10 +308,10 @@ theorem if_unless_dual {ps : List (String × String)} {stack : List String} {env
 theorem each_first_error {ps : List (String × String)} {stack : List String} {env : Env}
     {name : String} {body : List Node} {it : Value} {its : List Value} {e : Error}
     {r : Except Error String} (hb : env.binds name = false)
-    (h1 : EvalNodes ps stack { env with scopes := [(name, it)] :: env.scopes } body (.error e))
-    (hr : Eval ps stack env (.each name body (it :: its)) r) : r = .error e := by
+    (h1 : EvalNodesF ps stack { env with scopes := [(name, it)] :: env.scopes } body (.error e))
+    (hr : EvalF ps stack env (.each name body (it :: its)) r) : r = .error e := by
   have hf : remaining ps stack < remaining ps stack + 1 := Nat.lt_succ_self _
-  have := Eval.each_cons_head_error stack env name body it its e hb h1
+  have := EvalF.each_cons_head_error stack env name body it its e hb h1
   have i1 := eval_impl ps this (remaining ps stack) hf
   have i2 := eval_impl ps hr (remaining ps stack) hf
   simp only [Impl] at i1 i2
@@ -324,10 +324,10 @@ theorem each_first_error {ps : List (String × String)} {stack : List String} {e
 先頭の節点が導入する束縛（`each` の反復変数、`include` の引数）は、残りの節点からは見えない。 -/
 theorem evalNodes_cons_inv {ps : List (String × String)} {stack : List String} {env : Env}
     {n : Node} {ns : List Node} {r : Except Error String}
-    (h : EvalNodes ps stack env (n :: ns) r) :
-    (∃ e, EvalNode ps stack env n (.error e) ∧ r = .error e) ∨
-    (∃ a, EvalNode ps stack env n (.ok a) ∧
-      ∃ rt, EvalNodes ps stack env ns rt ∧ r = (rt.map (a ++ ·))) := by
+    (h : EvalNodesF ps stack env (n :: ns) r) :
+    (∃ e, EvalNodeF ps stack env n (.error e) ∧ r = .error e) ∨
+    (∃ a, EvalNodeF ps stack env n (.ok a) ∧
+      ∃ rt, EvalNodesF ps stack env ns rt ∧ r = (rt.map (a ++ ·))) := by
   generalize hj : Judge.nodes (n :: ns) = j at h
   cases h with
   | nodes_cons_ok _ _ n' ns' a b h1 h2 =>
@@ -360,8 +360,8 @@ theorem include_caller_visible (env : Env) (bound : List (String × Value)) (k :
 theorem render_eval_error {src : String} {data : Value} {ps : List (String × String)}
     {e : Error} (he : e = .undefinedVariable ∨ e = .shadowing ∨ e = .include)
     (h : render src data ps = .error e) :
-    ∃ nodes kvs, Loads src nodes ∧ data = .obj kvs ∧ data.validRoot = true ∧
-      EvalNodes ps [] { root := kvs } nodes (.error e) := by
+    ∃ nodes kvs, LoadsF src nodes ∧ data = .obj kvs ∧ data.validRoot = true ∧
+      EvalNodesF ps [] { root := kvs } nodes (.error e) := by
   have hs := (render_iff src data ps _).mp h
   generalize ho : (Outcome.error e) = o at hs
   cases hs with
@@ -429,7 +429,7 @@ def JTexts : Judge → List String
 
 /-- 読み込めるパーシャルに書かれたテキストの文字列。 -/
 def PartialText (ps : List (String × String)) (s : String) : Prop :=
-  ∃ k src body, (k, src) ∈ ps ∧ Loads src body ∧ s ∈ textsNodes body
+  ∃ k src body, (k, src) ∈ ps ∧ LoadsF src body ∧ s ∈ textsNodes body
 
 /-- 部品が、評価の対象 `j` に対して許される：テキストは、`j` かパーシャルに書かれたもの。
 エスケープした部品は、いつでもよい。そのままの部品は、`unsecure` がある場合に限る。 -/
@@ -453,7 +453,7 @@ theorem join_segs_append (a b : List Seg) :
 /-- 出力の出自：出力は、許された部品の連結である。 -/
 theorem output_provenance (ps : List (String × String))
     {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env j r) :
+    (h : EvalF ps stack env j r) :
     ∀ out, r = .ok out → ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, SegOk ps j seg := by
   induction h with
@@ -555,7 +555,7 @@ theorem output_provenance (ps : List (String × String))
 エスケープしない部品（データがそのまま入る部品）は、存在しない。 -/
 theorem output_provenance_safe (ps : List (String × String)) (hps : PartialsSafe ps)
     {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
+    (h : EvalF ps stack env j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
     ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, (∃ s, seg = .text s ∧ (s ∈ JTexts j ∨ PartialText ps s)) ∨ ∃ s, seg = .esc s := by
   obtain ⟨segs, ho, hs⟩ := output_provenance ps h out hr
@@ -571,13 +571,13 @@ theorem output_provenance_safe (ps : List (String × String)) (hps : PartialsSaf
 
 /-! ### trim の仕様への依存
 
-参照仕様の `Loads` は、`applyTrim`（実装）を使って書いてある。trim の仕様（`trimSpec`、`TrimSpec.lean`）は、
+参照仕様の `LoadsF` は、`applyTrim`（実装）を使って書いてある。trim の仕様（`trimSpec`、`TrimSpec.lean`）は、
 実装とは別の形（2 つの走査）で書いてあり、`applyTrim` と一致する（`applyTrim_eq_trimSpec`）。したがって、
-`Loads` の trim を `trimSpec` に置き換えても、意味は変わらない。参照仕様は、trim について、実装に依存しない。 -/
+`LoadsF` の trim を `trimSpec` に置き換えても、意味は変わらない。参照仕様は、trim について、実装に依存しない。 -/
 
 theorem loads_iff_trimSpec (src : String) (nodes : List Node) :
-    Loads src nodes ↔
-      ∃ toks : List Tok, WFToks toks ∧ unlex toks = src.toList ∧ Derives (trimSpec toks) nodes := by
-  simp [Loads, applyTrim_eq_trimSpec]
+    LoadsF src nodes ↔
+      ∃ toks : List Tok, WFToksF toks ∧ unlex toks = src.toList ∧ Derives (trimSpec toks) nodes := by
+  simp [LoadsF, applyTrim_eq_trimSpec]
 
 end Natsuzora

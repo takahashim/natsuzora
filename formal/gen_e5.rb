@@ -22,10 +22,10 @@ END_MARK = '<!-- e5:end -->'
 # [見出し, [[規則 ID, 規則, 条項, [Lean の名前...], [テスト "ファイル::名前"...]], ...]]
 SECTIONS = [
   ['字句と空白制御', [
-    ['lex.text-verbatim', 'テキストは、そのまま出力する', '§4.3', %w[EvalI.text], ['basic::plain text']],
+    ['lex.text-verbatim', 'テキストは、そのまま出力する', '§4.3', %w[Eval.text], ['basic::plain text']],
     ['lex.delimiter-escape', '`{[` は、デリミタエスケープ `{[{]}` としてだけテキストに現れる。テキストが 2 つ続かない（最長一致）', '§2.3',
-     %w[WFToks encText tokenize_iff WFToksI TokOkI unlex unlexTok tagBody], ['delimiter_escape::consecutive escapes']],
-    ['lex.tag-end', 'タグは最初の `]}` で終わる', '§2.3', %w[NoClose TokOk], ['comment::comment terminates at first close delimiter']],
+     %w[WFToksF encText tokenize_iff WFToks TokOk unlex unlexTok tagBody], ['delimiter_escape::consecutive escapes']],
+    ['lex.tag-end', 'タグは最初の `]}` で終わる', '§2.3', %w[NoClose TokOkF], ['comment::comment terminates at first close delimiter']],
     ['lex.unclosed-tag', '閉じていないタグは構文エラー', '§6', %w[tokenize_iff], ['errors::unclosed tag open at end of input']],
     ['trim.dash-flag', 'タグ本体の先頭と末尾の `-` は、空白制御の指定', '§4.3', %w[SplitSpec splitTrim_iff DashLeft DashRight],
      ['whitespace_control::variable trim both']],
@@ -64,26 +64,26 @@ SECTIONS = [
     ['syntax.each-as', '`each` は `as 名前` を必ず伴う', '§4.5.2', %w[TagGram], ['block_errors::each without as']]
   ]],
   ['変数展開と文字列化', [
-    ['var.unresolved', '名前解決に失敗すれば、修飾子によらず、そのエラー', '§4.4', %w[EvalI.var_unresolved ResolveSpec], ['errors::undefined variable']],
+    ['var.unresolved', '名前解決に失敗すれば、修飾子によらず、そのエラー', '§4.4', %w[Eval.var_unresolved ResolveSpec], ['errors::undefined variable']],
     ['var.modifier-table', '修飾子の表：`null` は `?` なら空、ほかは型エラー。空文字列は `!` なら型エラー', '§4.4', %w[StringifySpec],
      ['stringify::nullable modifier with null', 'errors::required modifier with empty string']],
     ['stringify.integer', '整数は 10 進で出力する（負なら `-` が付く）', '§3.4', %w[DecInt decInt_toString DecNat], ['stringify::stringify min safe integer']],
-    ['stringify.unprintable', '真偽値、配列、オブジェクトは、文字列化できない（型エラー）', '§3.4', %w[Unprintable EvalI.var_stringify_error], ['errors::stringify array']],
-    ['escape.html', '出力は、`& < > " \'` をエスケープする', '§4.4', %w[EscapeList EscapeSpec EvalI.var_ok],
+    ['stringify.unprintable', '真偽値、配列、オブジェクトは、文字列化できない（型エラー）', '§3.4', %w[Unprintable Eval.var_stringify_error], ['errors::stringify array']],
+    ['escape.html', '出力は、`& < > " \'` をエスケープする', '§4.4', %w[EscapeList EscapeSpec Eval.var_ok],
      ['basic::html escaping single quote']],
-    ['unsecure.raw', '`unsecure` は、エスケープしないで出力する', '§4.5.3', %w[EvalI.unsecure_ok PlainSpec EvalI.unsecure_unresolved EvalI.unsecure_stringify_error], ['unsecure::unsecure outputs raw html']],
+    ['unsecure.raw', '`unsecure` は、エスケープしないで出力する', '§4.5.3', %w[Eval.unsecure_ok PlainSpec Eval.unsecure_unresolved Eval.unsecure_stringify_error], ['unsecure::unsecure outputs raw html']],
     ['unsecure.no-raw-data', '`unsecure` を使わなければ、データはエスケープされないまま出力に入らない', '§4.4 §4.5.3', %w[xssI_safe provenanceI_safe],
      ['unsecure::escaped and unsecure side by side']]
   ]],
   ['真偽判定と制御構文', [
     ['truthy.table', '偽は `false`、`null`、`0`、`""`、`[]`、`{}`。それ以外（`"0"` を含む）は真', '§3.3', %w[TruthySpec],
      ['truthiness::whitespace string is truthy']],
-    ['if.branch', '`if`：真なら then、偽なら else（なければ空）', '§4.5.1', %w[EvalI.if_then EvalI.if_else EvalI.if_empty EvalI.if_unresolved],
+    ['if.branch', '`if`：真なら then、偽なら else（なければ空）', '§4.5.1', %w[Eval.if_then Eval.if_else Eval.if_empty Eval.if_unresolved],
      ['if_block::if else - false branch']],
-    ['unless.body', '`unless`：偽のときだけ本体を評価する', '§4.5.1', %w[EvalI.unless_skip EvalI.unless_body EvalI.unless_unresolved], ['unless_block::unless zero shows body']],
-    ['each.array-only', '`each` の対象は配列だけ（それ以外は型エラー）', '§4.5.2', %w[EvalI.each_not_array EvalI.each_unresolved EvalI.each_items], ['errors::each on non-array string']],
-    ['each.order', '反復は左から右へ行い、最初のエラーで止まる', '§4.5.2 §6', %w[EvalI.each_cons_head_error EvalI.each_cons_tail_error each_first_error EvalI.each_nil EvalI.each_cons_ok], []],
-    ['each.shadowing', '反復変数は、見えている名前（ルートのキーと外側のスコープ）と重なってはならない', '§5.2', %w[BindsSpec EvalI.each_shadow],
+    ['unless.body', '`unless`：偽のときだけ本体を評価する', '§4.5.1', %w[Eval.unless_skip Eval.unless_body Eval.unless_unresolved], ['unless_block::unless zero shows body']],
+    ['each.array-only', '`each` の対象は配列だけ（それ以外は型エラー）', '§4.5.2', %w[Eval.each_not_array Eval.each_unresolved Eval.each_items], ['errors::each on non-array string']],
+    ['each.order', '反復は左から右へ行い、最初のエラーで止まる', '§4.5.2 §6', %w[Eval.each_cons_head_error Eval.each_cons_tail_error each_first_error Eval.each_nil Eval.each_cons_ok], []],
+    ['each.shadowing', '反復変数は、見えている名前（ルートのキーと外側のスコープ）と重なってはならない', '§5.2', %w[BindsSpec Eval.each_shadow],
      ['errors::shadowing error in each']]
   ]],
   ['名前解決と入力データ', [
@@ -92,6 +92,7 @@ SECTIONS = [
      ['errors::undefined nested path', 'errors::access property on integer']],
     ['data.root-valid', '入力データは、ルートが連想配列で、浮動小数点数と範囲外の整数を含まない（参照されない値も対象）', '§3.2', %w[RootOk ValueOk],
      ['errors::fractional float not supported', 'errors::out of range positive integer in if condition']],
+    ['data.types', 'Integer、String、Boolean、Null、Array、Map の 6 種類。整数は ±(2^53−1) の範囲', '§3.1', %w[ValueOk], ['errors::out of range positive integer in if condition']],
     ['data.whole-float', '`3.0` のような整数とみなせる値は、整数として扱う', '§3.2', %w[ValueOk], ['basic::whole number float treated as integer']]
   ]],
   ['include', [
@@ -102,36 +103,36 @@ SECTIONS = [
     ['include.name-segment', '名前の各部分は、予約語でもよい。`_` 始まりにはできない', '§2.2 §4.5.5', %w[NameGram IsNameSeg includeName_accepts_reserved],
      ['include::include name segment may be the reserved word true', 'include::include name segment cannot start with underscore']],
     ['include.arg-name', '引数名には、予約語を使えない', '§2.2', %w[ArgGram IsIdent], ['include::include argument name cannot be a reserved word']],
-    ['include.cycle', '呼び出し中の名前の `include` は、循環参照（Include エラー）', '§4.6.3', %w[EvalI.include_cycle], ['include::self include is a cycle']],
-    ['include.missing', 'パーシャルが見つからなければ、Include エラー', '§4.6.1', %w[EvalI.include_missing],
+    ['include.cycle', '呼び出し中の名前の `include` は、循環参照（Include エラー）', '§4.6.3', %w[Eval.include_cycle], ['include::self include is a cycle']],
+    ['include.missing', 'パーシャルが見つからなければ、Include エラー', '§4.6.1', %w[Eval.include_missing],
      ['include::include of a missing partial is an include error']],
-    ['include.syntax-at-eval', 'パーシャルの構文エラーは、その `include` を評価する時点で起きる', '§4.6.2.1 §6', %w[EvalI.include_syntax],
+    ['include.syntax-at-eval', 'パーシャルの構文エラーは、その `include` を評価する時点で起きる', '§4.6.2.1 §6', %w[Eval.include_syntax],
      ['include::syntax error inside partial is a syntax error', 'include::partial syntax error is reported only when evaluated']],
     ['include.invalid-utf8-partial', '無効な UTF-8 のパーシャルも、同じく、評価する時点の構文エラー', '§2.0 §4.6.2.1', %w[include_invalid_partial RenderBytesSpec PartialSource PartialsSource],
      ['invalid_utf8::invalid partial is a syntax error', 'invalid_utf8::invalid partial in a branch that is not evaluated is not an error']],
     ['include.eval-order', '評価の順序：循環、パーシャルの読み込みと構文解析、引数、パーシャルの評価', '§4.6.2.1',
-     %w[EvalI.include_cycle EvalI.include_missing EvalI.include_syntax EvalI.include_args_error EvalI.include_ok],
+     %w[Eval.include_cycle Eval.include_missing Eval.include_syntax Eval.include_args_error Eval.include_ok],
      ['include::missing partial is reported before an undefined argument']],
     ['include.args-order', '引数は左から順に評価し、最初のエラーで止まる', '§4.6.2.1', %w[ArgsSpec], ['include::undefined argument value']],
     ['include.scope', '引数だけを束縛した新しいスコープで、パーシャルを評価する。呼び出し元の名前も、読み取りだけはできる', '§4.6.2',
-     %w[EvalI.include_ok include_arg_wins include_caller_visible], ['include::partial sees the each variable of the caller']],
-    ['include.args-private', 'ほかの `include` の引数は、パーシャルから見えない', '§4.6.2', %w[EvalI.include_ok],
+     %w[Eval.include_ok include_arg_wins include_caller_visible], ['include::partial sees the each variable of the caller']],
+    ['include.args-private', 'ほかの `include` の引数は、パーシャルから見えない', '§4.6.2', %w[Eval.include_ok],
      ['include::partial cannot see the arguments of another include']],
     ['include.arg-shadow', '引数は、同名の変数があってもよい（シャドーイング禁止の例外）', '§5.2', %w[include_arg_wins], ['include::include allows shadowing']],
     ['include.each-shadow', 'パーシャルの中の反復変数は、呼び出し元の反復変数や、引数と重なれない', '§5.2', %w[BindsSpec],
      ['include::each variable in a partial cannot shadow an argument', "include::each variable in a partial cannot shadow the caller's each variable"]],
-    ['include.lazy', '評価されない分岐の `include` は、パーシャルがなくても、エラーにならない', '§4.6.2.1', %w[EvalI.include_ok],
+    ['include.lazy', '評価されない分岐の `include` は、パーシャルがなくても、エラーにならない', '§4.6.2.1', %w[Eval.include_ok],
      ['include::partial is loaded only when evaluated']]
   ]],
   ['文法（`bnf.md`）', [
     ['meta.bnf-grammar', '`bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙）', '`bnf.md`', %w[Ex Rule rules constraints lookup words Matches MatchesSeq BnfAccepts], []]
   ]],
   ['エラーの順序', [
-    ['error.order', '構文、入力データの検査、評価の順。最初に起きたエラーだけを通知する', '§6', %w[RenderSpecI RenderSpecI.reject RenderSpecI.bad_data],
+    ['error.order', '構文、入力データの検査、評価の順。最初に起きたエラーだけを通知する', '§6', %w[RenderSpec RenderSpec.reject RenderSpec.bad_data],
      ['include::main template syntax error wins over an include error', 'invalid_utf8::invalid utf-8 is reported before the data check']],
-    ['error.node-order', '節点の列の評価は、先頭の節点のエラーで止まる', '§6', %w[EvalI.nodes_cons_head_error EvalI.nodes_cons_tail_error eval_first_error EvalI.nodes_nil EvalI.nodes_cons_ok],
+    ['error.node-order', '節点の列の評価は、先頭の節点のエラーで止まる', '§6', %w[Eval.nodes_cons_head_error Eval.nodes_cons_tail_error eval_first_error Eval.nodes_nil Eval.nodes_cons_ok],
      ['include::an error in the main template before the include wins']],
-    ['meta.render-eq-spec', '実装の `render` は、独立した参照仕様と、すべての入力で一致する', '§6', %w[render_iff_I Judge LoadsI toOutcome], []]
+    ['meta.render-eq-spec', '実装の `render` は、独立した参照仕様と、すべての入力で一致する', '§6', %w[render_iff_I Judge Loads toOutcome], []]
   ]]
 ].freeze
 
@@ -198,12 +199,43 @@ end
 
 # --- 規則 ID の検査（spec/formal.md の「規則 ID」） ---------------------------------------------------
 # - `spec.md` と `bnf.md` の `<!-- rule: ID -->` と、表の規則 ID が、過不足なく対応する
-# - `Spec/` のすべての定義（型と文字の分類を除く）が、どれかの規則の行に現れる。`EvalI` は、構成子ごとに現れる
+# - `Spec/` のすべての定義（型と文字の分類を除く）が、どれかの規則の行に現れる。`Eval` は、構成子ごとに現れる
 META_IDS = %w[trim.impl-eq-spec meta.render-eq-spec meta.bnf-grammar].freeze # 仕様の文ではなく、実装と仕様の一致の定理
 AUX_DECLS = %w[Tok.isText RTok t r s a].freeze # 他の定義の補助（トークンの判定、走査の途中結果の型）
 
+# `spec.md` §2〜§6 の箇条書きと表（正例・誤例、注、設計意図、4.1 の例の表を除く）は、導入の行か、その群の
+# どれかの行に、規則の印を持つ。文の単位で書いた散文は、検査しない。
+def unmarked_groups
+  fence = false
+  skip = false
+  cur = nil
+  prev_marked = false
+  groups = []
+  File.readlines(File.join(ROOT, 'spec/spec.md')).each_with_index do |l, i|
+    if l.start_with?('```') then fence = !fence
+    elsif fence then next
+    elsif (m = l.match(/^(#+) (.*)/))
+      skip = m[1].size <= 1 || m[2].match?(/\A(0\.|1\.|4\.1)|設計意図|正例|\A例|\A注|手順|概要/)
+      cur = nil
+      prev_marked = false
+    elsif l.strip.empty? then cur = nil
+    elsif l.match?(/\A(- |\d+\. |\| )/) && !l.match?(/\A\|[-| ]+\|\s*$/)
+      next if skip
+
+      if cur.nil?
+        cur = { line: i + 1, marked: prev_marked, text: l.strip[0, 40] }
+        groups << cur
+      end
+      cur[:marked] ||= l.include?('<!-- rule:')
+    else prev_marked = l.include?('<!-- rule:')
+    end
+  end
+  groups.reject { |g| g[:marked] }
+end
+
 def check_rules
   errors = []
+  unmarked_groups.each { |g| errors << "spec.md:#{g[:line]} の箇条書きか表に、規則の印がない: #{g[:text]}" }
   rows = SECTIONS.flat_map { |_, r| r }
   ids = rows.map(&:first)
   errors << "規則 ID が重複している: #{ids.tally.select { |_, n| n > 1 }.keys}" if ids.uniq.size != ids.size
@@ -233,7 +265,7 @@ def check_rules
     covered = names.include?(d) || ctors.fetch(d, []).any? { |c| names.include?("#{d}.#{c}") }
     errors << "Spec/#{f} の #{d} が、どの規則の行にも現れない" unless covered
   end
-  ctors.fetch('EvalI').each { |c| errors << "EvalI.#{c} が、どの規則の行にも現れない" unless names.include?("EvalI.#{c}") }
+  ctors.fetch('Eval').each { |c| errors << "Eval.#{c} が、どの規則の行にも現れない" unless names.include?("Eval.#{c}") }
   return if errors.empty?
 
   warn errors

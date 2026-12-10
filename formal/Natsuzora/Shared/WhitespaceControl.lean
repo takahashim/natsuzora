@@ -80,4 +80,16 @@ example : render "x\n  {[% c -]}  \n{[- y ]}" (.obj [("y", .str "Y")]) [] = .ok 
 example : render "p\n  {[ x ]}  {[- y ]}{[- z ]}" (.obj [("x", .str "X"), ("y", .str "Y"), ("z", .str "Z")]) [] = .ok "p\n  XYZ" := by
   render_stage [Natsuzora.Node.text "p\n  ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "", Natsuzora.Node.var ["y"] (Natsuzora.Modifier.none), Natsuzora.Node.var ["z"] (Natsuzora.Modifier.none)]
 
+/-- right trim removes CRLF as one line break -/
+example : render "{[ name -]}\r\nnext" (.obj [("name", .str "A")]) [] = .ok "Anext" := by
+  render_stage [Natsuzora.Node.var ["name"] (Natsuzora.Modifier.none), Natsuzora.Node.text "next"]
+
+/-- right trim removes a lone CR -/
+example : render "{[ name -]}\rnext" (.obj [("name", .str "A")]) [] = .ok "Anext" := by
+  render_stage [Natsuzora.Node.var ["name"] (Natsuzora.Modifier.none), Natsuzora.Node.text "next"]
+
+/-- left trim treats a tab as indentation -/
+example : render "line1\n\t{[- name ]}" (.obj [("name", .str "A")]) [] = .ok "line1\nA" := by
+  render_stage [Natsuzora.Node.text "line1\n", Natsuzora.Node.var ["name"] (Natsuzora.Modifier.none)]
+
 end Natsuzora

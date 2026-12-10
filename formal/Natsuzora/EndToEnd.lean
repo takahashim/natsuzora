@@ -33,7 +33,7 @@ theorem tokenize_error_parse (src : String) (e : Error) (h : tokenize src = .err
 /-- 入力が、字句規則と文法に合う：トークン列に分かれ、trim のあとの項目の列が `Derives` に合う。 -/
 def Accepts (src : String) : Prop :=
   ∃ (toks : List Tok) (nodes : List Node),
-    WFToks toks ∧ unlex toks = src.toList ∧ Derives (applyTrim toks) nodes
+    WFToksF toks ∧ unlex toks = src.toList ∧ Derives (applyTrim toks) nodes
 
 theorem accepts_iff (src : String) :
     Accepts src ↔ ∃ (toks : List Tok) (nodes : List Node),
@@ -81,8 +81,8 @@ theorem encText_id : ∀ l : List Char, (∀ p q, l ≠ p ++ '{' :: '[' :: q) �
 theorem render_plain (s : String) (hne : s ≠ "") (hno : ∀ p q, s.toList ≠ p ++ '{' :: '[' :: q)
     (data : Value) (ps : List (String × String)) (hv : data.validRoot = true) :
     render s data ps = .ok s := by
-  have hwf : WFToks [Tok.text s] := by
-    simp only [WFToks, TokOk]
+  have hwf : WFToksF [Tok.text s] := by
+    simp only [WFToksF, TokOkF]
     intro h
     apply hne
     rw [← String.ofList_toList (s := s), h]

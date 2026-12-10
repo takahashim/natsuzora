@@ -3,7 +3,7 @@
 # PR ごとの検査（.github/workflows/formal.yml）は小さい N で、ここは大きい N で、時間を使う。
 #
 # 使い方:
-#   ./nightly.sh <ケース名>      ケース名: chars6 charscrtab5 tagchars5 frag4 include3 bnf generator all
+#   ./nightly.sh <ケース名>      ケース名: chars6 charscrtab5 tagchars5 frag4 include3 bnf mutation generator all
 #   SCALE=smoke ./nightly.sh all   縮小版（動作確認用。数十秒）
 #
 # 前提: ./check.sh で Lean のワーカーと生成器をビルド済みで、ruby/ で bundle install 済み。
@@ -60,6 +60,13 @@ case_bnf() {
   ruby check_bnf.rb --jsonl "$OUT/bnf-include.jsonl" 2>&1 | tee "$OUT/bnf-include.log"
 }
 
+# 変異検査：実装を 1 か所ずつ書き換えて、共有テストと spec.md の例で検出する（mutation.rb）
+case_mutation() {
+  echo "== mutation"
+  if [ "$SCALE" = smoke ]; then ruby mutation.rb --only lex 2>&1 | tee "$OUT/mutation.log"
+  else ruby mutation.rb --jobs 4 2>&1 | tee "$OUT/mutation.log"; fi
+}
+
 case "${1:-}" in
   chars6) case_chars6 ;;
   charscrtab5) case_charscrtab5 ;;
@@ -67,8 +74,9 @@ case "${1:-}" in
   frag4) case_frag4 ;;
   include3) case_include3 ;;
   bnf) case_bnf ;;
+  mutation) case_mutation ;;
   generator) run_generator ;;
-  all) case_chars6; case_charscrtab5; case_tagchars5; case_frag4; case_include3; case_bnf; run_generator ;;
-  *) echo "usage: $0 chars6|charscrtab5|tagchars5|frag4|include3|bnf|generator|all" >&2; exit 2 ;;
+  all) case_chars6; case_charscrtab5; case_tagchars5; case_frag4; case_include3; case_bnf; case_mutation; run_generator ;;
+  *) echo "usage: $0 chars6|charscrtab5|tagchars5|frag4|include3|bnf|mutation|generator|all" >&2; exit 2 ;;
 esac
 echo "nightly.sh: ${1} ok (out: $OUT)"

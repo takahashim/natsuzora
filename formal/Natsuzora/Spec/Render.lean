@@ -11,15 +11,15 @@ def toOutcome : Except Error String → Outcome
   | .error e => .error e
 
 /-- `render` の参照仕様（実装の関数を使わない形）。 -/
-inductive RenderSpecI (src : String) (data : Value) (ps : List (String × String)) :
+inductive RenderSpec (src : String) (data : Value) (ps : List (String × String)) :
     Outcome → Prop where
-  | reject (h : ¬ ∃ nodes, LoadsI src nodes) : RenderSpecI src data ps (.error .parse)
-  | bad_data (nodes : List Node) (hl : LoadsI src nodes) (hd : ¬ RootOk data) :
-      RenderSpecI src data ps (.error .type)
+  | reject (h : ¬ ∃ nodes, Loads src nodes) : RenderSpec src data ps (.error .parse)
+  | bad_data (nodes : List Node) (hl : Loads src nodes) (hd : ¬ RootOk data) :
+      RenderSpec src data ps (.error .type)
   | run (nodes : List Node) (kvs : List (String × Value)) (r : Except Error String)
-      (hl : LoadsI src nodes) (hd : data = .obj kvs) (hv : RootOk data)
-      (he : EvalI ps [] { root := kvs } (.nodes nodes) r) :
-      RenderSpecI src data ps (toOutcome r)
+      (hl : Loads src nodes) (hd : data = .obj kvs) (hv : RootOk data)
+      (he : Eval ps [] { root := kvs } (.nodes nodes) r) :
+      RenderSpec src data ps (toOutcome r)
 
 /-- パーシャルのバイト列から、読み込む本文を得る（§2.0、§4.6.2.1）。有効な UTF-8 なら、復号した文字列。
 無効なら、字句解析に必ず失敗する本文 `{[`（`include` を評価する時点で構文エラーになる）。 -/
@@ -36,12 +36,12 @@ inductive PartialsSource : List (String × List Nat) → List (String × String)
       PartialsSource ((k, b) :: rest) ((k, s) :: rest')
 
 /-- バイト列の入力の描画（§2.0、§6）。テンプレートが無効な UTF-8 なら、字句解析より先に、入力データやパーシャルが
-何であっても構文エラー。有効なら、復号した文字列を、`RenderSpecI` で描画する。 -/
+何であっても構文エラー。有効なら、復号した文字列を、`RenderSpec` で描画する。 -/
 inductive RenderBytesSpec (bs : List Nat) (data : Value) (pbs : List (String × List Nat)) :
     Outcome → Prop where
   | invalid (h : ¬ ValidUtf8 bs) : RenderBytesSpec bs data pbs (.error .parse)
   | valid (cs : List Char) (h : encodeChars cs = bs) (ps : List (String × String))
       (hps : PartialsSource pbs ps) (o : Outcome)
-      (hr : RenderSpecI (String.ofList cs) data ps o) : RenderBytesSpec bs data pbs o
+      (hr : RenderSpec (String.ofList cs) data ps o) : RenderBytesSpec bs data pbs o
 
 end Natsuzora

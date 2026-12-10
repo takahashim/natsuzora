@@ -1,3 +1,4 @@
+import Natsuzora.Run
 import Natsuzora.Literal
 import Natsuzora.Utf8
 
@@ -15,18 +16,6 @@ import Natsuzora.Utf8
 - 有効なら、文字の列に復号した文字列を、今までどおり描画する（`renderBytes_valid`）。 -/
 
 namespace Natsuzora
-
-/-- パーシャルのバイト列を、読み込む本文にする：無効なら、字句解析に必ず失敗する `{[`。 -/
-def partialSource (bs : List Nat) : String :=
-  match decodeUtf8 bs with
-  | some cs => String.ofList cs
-  | none => "{["
-
-/-- バイト列の入力の描画。 -/
-def renderBytes (bs : List Nat) (data : Value) (pbs : List (String × List Nat)) : Outcome :=
-  match decodeUtf8 bs with
-  | none => .error .parse
-  | some cs => render (String.ofList cs) data (pbs.map fun (k, b) => (k, partialSource b))
 
 /-- 無効な UTF-8 のテンプレートは、入力データやパーシャルが何であっても、構文エラーである。 -/
 theorem renderBytes_invalid (bs : List Nat) (hbs : ¬ ValidUtf8 bs) (data : Value)
@@ -50,7 +39,7 @@ theorem renderBytes_literal (s : String) (kvs : List (String × Value)) (hd : Ro
   exact literal_render s kvs hd _
 
 /-- `{[` だけの本文は、字句解析に失敗するので、読み込めない。 -/
-theorem unclosed_not_loads : ¬ ∃ nodes, LoadsI "{[" nodes := by
+theorem unclosed_not_loads : ¬ ∃ nodes, Loads "{[" nodes := by
   intro h
   obtain ⟨nodes, hl⟩ := h
   have := (frontEnd_none_iff "{[").mp (by decide)
@@ -73,9 +62,9 @@ theorem lookup_partialSource (pbs : List (String × List Nat)) (name : String) :
 theorem include_invalid_partial (pbs : List (String × List Nat)) (stack : List String)
     (env : Env) (name : String) (args : List (String × Path)) (bs : List Nat)
     (hc : name ∉ stack) (hl : pbs.lookup name = some bs) (hbs : ¬ ValidUtf8 bs) :
-    EvalI (pbs.map fun (k, b) => (k, partialSource b)) stack env (.node (.includeN name args))
+    Eval (pbs.map fun (k, b) => (k, partialSource b)) stack env (.node (.includeN name args))
       (.error .parse) := by
-  refine EvalI.include_syntax stack env name args "{[" hc ?_ unclosed_not_loads
+  refine Eval.include_syntax stack env name args "{[" hc ?_ unclosed_not_loads
   apply (lookup_iff _ _ _).mp
   rw [lookup_partialSource, hl]
   simp [partialSource_invalid bs hbs]

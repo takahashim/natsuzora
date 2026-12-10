@@ -10,7 +10,9 @@
     {
       "name": "undefined nested path",
       "template": "{[ user.name ]}",
-      "data": {"user": {}},
+      "data": {
+        "user": {}
+      },
       "error": "UndefinedVariable"
     },
     {
@@ -22,163 +24,234 @@
     {
       "name": "stringify null without modifier",
       "template": "{[ value ]}",
-      "data": {"value": null},
+      "data": {
+        "value": null
+      },
       "error": "NullValueError"
     },
     {
       "name": "required modifier with null",
       "template": "{[ value! ]}",
-      "data": {"value": null},
+      "data": {
+        "value": null
+      },
       "error": "NullValueError"
     },
     {
       "name": "required modifier with empty string",
       "template": "{[ value! ]}",
-      "data": {"value": ""},
+      "data": {
+        "value": ""
+      },
       "error": "EmptyStringError"
     },
     {
       "name": "stringify boolean true",
       "template": "{[ value ]}",
-      "data": {"value": true},
+      "data": {
+        "value": true
+      },
       "error": "TypeError"
     },
     {
       "name": "stringify boolean false",
       "template": "{[ value ]}",
-      "data": {"value": false},
+      "data": {
+        "value": false
+      },
       "error": "TypeError"
     },
     {
       "name": "stringify array",
       "template": "{[ value ]}",
-      "data": {"value": [1, 2, 3]},
+      "data": {
+        "value": [
+          1,
+          2,
+          3
+        ]
+      },
       "error": "TypeError"
     },
     {
       "name": "stringify object",
       "template": "{[ value ]}",
-      "data": {"value": {"key": "val"}},
+      "data": {
+        "value": {
+          "key": "val"
+        }
+      },
       "error": "TypeError"
     },
     {
       "name": "each on non-array string",
       "template": "{[#each items as item]}{[ item ]}{[/each]}",
-      "data": {"items": "not an array"},
+      "data": {
+        "items": "not an array"
+      },
       "error": "TypeError"
     },
     {
       "name": "each on non-array integer",
       "template": "{[#each items as item]}{[ item ]}{[/each]}",
-      "data": {"items": 42},
+      "data": {
+        "items": 42
+      },
       "error": "TypeError"
     },
     {
       "name": "each on non-array object",
       "template": "{[#each items as item]}{[ item ]}{[/each]}",
-      "data": {"items": {"a": 1}},
+      "data": {
+        "items": {
+          "a": 1
+        }
+      },
       "error": "TypeError"
     },
     {
       "name": "each on null",
       "template": "{[#each items as item]}{[ item ]}{[/each]}",
-      "data": {"items": null},
+      "data": {
+        "items": null
+      },
       "error": "TypeError"
     },
     {
       "name": "access property on non-object",
       "template": "{[ value.prop ]}",
-      "data": {"value": "string"},
+      "data": {
+        "value": "string"
+      },
       "error": "TypeError"
     },
     {
       "name": "access property on integer",
       "template": "{[ value.prop ]}",
-      "data": {"value": 42},
+      "data": {
+        "value": 42
+      },
       "error": "TypeError"
     },
     {
       "name": "access property on array",
       "template": "{[ value.prop ]}",
-      "data": {"value": [1, 2, 3]},
+      "data": {
+        "value": [
+          1,
+          2,
+          3
+        ]
+      },
       "error": "TypeError"
     },
     {
       "name": "reserved word if as variable",
       "template": "{[ if ]}",
-      "data": {"if": "test"},
+      "data": {
+        "if": "test"
+      },
       "error": "ReservedWordError"
     },
     {
       "name": "reserved word each as variable",
       "template": "{[ each ]}",
-      "data": {"each": "test"},
+      "data": {
+        "each": "test"
+      },
       "error": "ReservedWordError"
     },
     {
       "name": "reserved word as as variable",
       "template": "{[ as ]}",
-      "data": {"as": "test"},
+      "data": {
+        "as": "test"
+      },
       "error": "ReservedWordError"
     },
     {
       "name": "reserved word true as variable",
       "template": "{[ true ]}",
-      "data": {"true": "test"},
+      "data": {
+        "true": "test"
+      },
       "error": "ReservedWordError"
     },
     {
       "name": "reserved word false as variable",
       "template": "{[ false ]}",
-      "data": {"false": "test"},
+      "data": {
+        "false": "test"
+      },
       "error": "ReservedWordError"
     },
     {
       "name": "reserved word null as variable",
       "template": "{[ null ]}",
-      "data": {"null": "test"},
+      "data": {
+        "null": "test"
+      },
       "error": "ReservedWordError"
     },
     {
       "name": "reserved word in as variable",
       "template": "{[ in ]}",
-      "data": {"in": "test"},
+      "data": {
+        "in": "test"
+      },
       "error": "ReservedWordError"
     },
     {
       "name": "reserved word of as variable",
       "template": "{[ of ]}",
-      "data": {"of": "test"},
+      "data": {
+        "of": "test"
+      },
       "error": "ReservedWordError"
     },
     {
       "name": "identifier starting with underscore",
       "template": "{[ _private ]}",
-      "data": {"_private": "test"},
+      "data": {
+        "_private": "test"
+      },
       "error": "SyntaxError"
     },
     {
       "name": "each item name starting with underscore",
       "template": "{[#each items as _item]}{[ _item ]}{[/each]}",
-      "data": {"items": [1]},
+      "data": {
+        "items": [
+          1
+        ]
+      },
       "error": "SyntaxError"
     },
     {
       "name": "shadowing error in each",
       "template": "{[#each items as name]}{[ name ]}{[/each]}",
-      "data": {"items": [1], "name": "existing"},
+      "data": {
+        "items": [
+          1
+        ],
+        "name": "existing"
+      },
       "error": "ShadowingError"
     },
     {
       "name": "whitespace after {[ before #",
       "template": "{[ #if x]}y{[/if]}",
-      "data": {"x": true},
+      "data": {
+        "x": true
+      },
       "error": "SyntaxError"
     },
     {
       "name": "whitespace after {[ before /",
       "template": "{[#if x]}y{[ /if]}",
-      "data": {"x": true},
+      "data": {
+        "x": true
+      },
       "error": "SyntaxError"
     },
     {
@@ -202,25 +275,37 @@
     {
       "name": "fractional float not supported",
       "template": "{[ value ]}",
-      "data": {"value": 3.14},
+      "data": {
+        "value": 3.14
+      },
       "error": "TypeError"
     },
     {
       "name": "fractional float in array not supported",
       "template": "{[#each items as item]}{[ item ]}{[/each]}",
-      "data": {"items": [1, 2.5, 3]},
+      "data": {
+        "items": [
+          1,
+          2.5,
+          3
+        ]
+      },
       "error": "TypeError"
     },
     {
       "name": "out of range positive integer in if condition",
       "template": "{[#if value]}ok{[/if]}",
-      "data": {"value": 9007199254740992},
+      "data": {
+        "value": 9007199254740992
+      },
       "error": "TypeError"
     },
     {
       "name": "out of range negative integer in if condition",
       "template": "{[#if value]}ok{[/if]}",
-      "data": {"value": -9007199254740992},
+      "data": {
+        "value": -9007199254740992
+      },
       "error": "TypeError"
     },
     {
@@ -240,6 +325,22 @@
       "template": "{[{]}{[",
       "data": {},
       "error": "SyntaxError"
+    },
+    {
+      "name": "unreferenced float in the data is rejected",
+      "template": "ok",
+      "data": {
+        "unused": 1.5
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "syntax error is reported before invalid data",
+      "template": "{[ x",
+      "data": {
+        "a": 1.5
+      },
+      "error": "ParseError"
     }
   ]
 }

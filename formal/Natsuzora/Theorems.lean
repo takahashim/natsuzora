@@ -8,9 +8,9 @@ import Natsuzora.Literal
 
 namespace Natsuzora
 
-/-- 実装の `render` は、参照仕様 `RenderSpecI` とちょうど一致する。 -/
+/-- 実装の `render` は、参照仕様 `RenderSpec` とちょうど一致する。 -/
 theorem render_correct (src : String) (data : Value) (ps : List (String × String)) (o : Outcome) :
-    render src data ps = o ↔ RenderSpecI src data ps o :=
+    render src data ps = o ↔ RenderSpec src data ps o :=
   render_iff_I src data ps o
 
 /-- 実装の `renderBytes`（バイト列の入口）は、参照仕様 `RenderBytesSpec` とちょうど一致する。 -/
@@ -20,7 +20,7 @@ theorem render_bytes_correct (bs : List Nat) (data : Value) (pbs : List (String 
 
 /-- 字句解析：成功する入力は、字句規則に合うトークン列を文字列に戻したものに限り、トークン列は一意。 -/
 theorem tokenize_correct (src : String) (toks : List Tok) :
-    tokenize src = .ok toks ↔ WFToksI toks ∧ unlex toks = src.toList := by
+    tokenize src = .ok toks ↔ WFToks toks ∧ unlex toks = src.toList := by
   rw [tokenize_iff, wfToksI_iff]
 
 /-- trim：実装の `applyTrim` は、参照仕様 `TrimRel`（2 つの走査）とちょうど一致する。 -/
@@ -36,19 +36,19 @@ theorem parse_correct (items : List Item) (ns : List Node) :
 
 /-- 参照仕様は、同じ入力に結果を 1 つしか持たない。 -/
 theorem render_deterministic {src : String} {data : Value} {ps : List (String × String)}
-    {o1 o2 : Outcome} (h1 : RenderSpecI src data ps o1) (h2 : RenderSpecI src data ps o2) :
+    {o1 o2 : Outcome} (h1 : RenderSpec src data ps o1) (h2 : RenderSpec src data ps o2) :
     o1 = o2 :=
   renderSpecI_deterministic h1 h2
 
 /-- どの入力にも、参照仕様の結果がある。 -/
 theorem render_total (src : String) (data : Value) (ps : List (String × String)) :
-    ∃ o, RenderSpecI src data ps o :=
+    ∃ o, RenderSpec src data ps o :=
   ⟨render src data ps, (render_iff_I src data ps _).mp rfl⟩
 
 /-- `unsecure` を使わなければ、出力の `<`、`>`、`"`、`'` は、テンプレートかパーシャルのテキストに書かれたもの。 -/
 theorem render_xss_safe (ps : List (String × String)) (hps : PartialsSafe ps)
     {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : EvalI ps stack env j r) :
+    (h : Eval ps stack env j r) :
     JSafe j → ∀ out, r = .ok out → ∀ c ∈ out.toList, isSpecial c = true →
       c ∈ JChars j ∨ PartialChars ps c :=
   xssI_safe ps hps h
@@ -56,7 +56,7 @@ theorem render_xss_safe (ps : List (String × String)) (hps : PartialsSafe ps)
 /-- 出力は、テキスト、エスケープしたデータ、`unsecure` が出力するデータの連結。 -/
 theorem render_provenance (ps : List (String × String))
     {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : EvalI ps stack env j r) :
+    (h : Eval ps stack env j r) :
     ∀ out, r = .ok out → ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, SegOk ps j seg :=
   provenanceI ps h
@@ -64,7 +64,7 @@ theorem render_provenance (ps : List (String × String))
 /-- `unsecure` を使わなければ、データがそのまま入る部品は存在しない。 -/
 theorem render_provenance_safe (ps : List (String × String)) (hps : PartialsSafe ps)
     {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : EvalI ps stack env j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
+    (h : Eval ps stack env j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
     ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, (∃ s, seg = .text s ∧ (s ∈ JTexts j ∨ PartialText ps s)) ∨ ∃ s, seg = .esc s :=
   provenanceI_safe ps hps h hj out hr

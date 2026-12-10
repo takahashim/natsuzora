@@ -5,9 +5,9 @@ import Natsuzora.RenderInclude
 
 namespace Natsuzora
 
-/-! ### 読み込み：`Loads` と `frontEnd` -/
+/-! ### 読み込み：`LoadsF` と `frontEnd` -/
 
-theorem loads_frontEnd {src : String} {body : List Node} (h : Loads src body) :
+theorem loads_frontEnd {src : String} {body : List Node} (h : LoadsF src body) :
     frontEnd src = some body := by
   obtain ⟨toks, hw, hu, hd⟩ := h
   have ht := (tokenize_iff src toks).mpr ⟨hw, hu⟩
@@ -15,7 +15,7 @@ theorem loads_frontEnd {src : String} {body : List Node} (h : Loads src body) :
   simp [frontEnd, ht, hp]
 
 theorem frontEnd_loads {src : String} {body : List Node} (h : frontEnd src = some body) :
-    Loads src body := by
+    LoadsF src body := by
   unfold frontEnd at h
   cases ht : tokenize src with
   | error e => rw [ht] at h; simp at h
@@ -24,7 +24,7 @@ theorem frontEnd_loads {src : String} {body : List Node} (h : frontEnd src = som
     obtain ⟨hw, hu⟩ := (tokenize_iff src toks).mp ht
     exact ⟨toks, hw, hu, derives_of_parse h⟩
 
-theorem frontEnd_none_iff (src : String) : frontEnd src = none ↔ ¬ ∃ body, Loads src body := by
+theorem frontEnd_none_iff (src : String) : frontEnd src = none ↔ ¬ ∃ body, LoadsF src body := by
   constructor
   · intro h ⟨body, hb⟩
     rw [loads_frontEnd hb] at h
@@ -158,7 +158,7 @@ def Impl (ps : List (String × String)) (m : Nat) (stack : List String) (env : E
     eachRun (includeStep ps (fun st e ns => renderLevel ps m st e ns) stack) env name body items = r
 
 theorem eval_impl (ps : List (String × String)) {stack : List String} {env : Env} {j : Judge}
-    {r : Except Error String} (h : Eval ps stack env j r) :
+    {r : Except Error String} (h : EvalF ps stack env j r) :
     ∀ m, remaining ps stack < m + 1 → Impl ps m stack env j r := by
   induction h with
   | text => intro m hf; rfl
@@ -282,16 +282,16 @@ theorem eval_impl (ps : List (String × String)) {stack : List String} {env : En
 theorem each_spec (ps : List (String × String)) (inc : IncludeFn) (stack : List String)
     (name : String) (body : List Node)
     (hbody : ∀ (env' : Env) (r : Except Error String),
-      renderNodes inc env' body = r → Eval ps stack env' (.nodes body) r) :
+      renderNodes inc env' body = r → EvalF ps stack env' (.nodes body) r) :
     ∀ (items : List Value) (env : Env) (r : Except Error String),
-      eachRun inc env name body items = r → Eval ps stack env (.each name body items) r := by
+      eachRun inc env name body items = r → EvalF ps stack env (.each name body items) r := by
   intro items
   induction items with
   | nil =>
     intro env r h
     rw [eachRun_nil] at h
     subst h
-    exact Eval.each_nil _ _ _ _
+    exact EvalF.each_nil _ _ _ _
   | cons it its ih =>
     intro env r h
     rw [eachRun_cons] at h
@@ -301,7 +301,7 @@ theorem each_spec (ps : List (String × String)) (inc : IncludeFn) (stack : List
       rw [this] at h
       simp only [bind, Except.bind] at h
       subst h
-      exact Eval.each_shadow _ _ _ _ _ _ hb
+      exact EvalF.each_shadow _ _ _ _ _ _ hb
     · have hb' : env.binds name = false := by simpa using hb
       have hstep : eachStep inc env name body it =
           renderNodes inc { env with scopes := [(name, it)] :: env.scopes } body := by
@@ -312,7 +312,7 @@ theorem each_spec (ps : List (String × String)) (inc : IncludeFn) (stack : List
         rw [h1] at h
         simp only [bind, Except.bind] at h
         subst h
-        exact Eval.each_cons_head_error _ _ _ _ _ _ _ hb' (hbody _ _ h1)
+        exact EvalF.each_cons_head_error _ _ _ _ _ _ _ hb' (hbody _ _ h1)
       | ok a =>
         rw [h1] at h
         simp only [bind, Except.bind] at h
@@ -321,163 +321,163 @@ theorem each_spec (ps : List (String × String)) (inc : IncludeFn) (stack : List
           rw [h2] at h
           simp only [] at h
           subst h
-          exact Eval.each_cons_tail_error _ _ _ _ _ _ _ _ hb' (hbody _ _ h1) (ih env _ h2)
+          exact EvalF.each_cons_tail_error _ _ _ _ _ _ _ _ hb' (hbody _ _ h1) (ih env _ h2)
         | ok b =>
           rw [h2] at h
           simp only [pure, Except.pure] at h
           subst h
-          exact Eval.each_cons_ok _ _ _ _ _ _ _ _ hb' (hbody _ _ h1) (ih env _ h2)
+          exact EvalF.each_cons_ok _ _ _ _ _ _ _ _ hb' (hbody _ _ h1) (ih env _ h2)
 
 /-- `remaining ps stack = N` のとき、`m` を燃料とする実装の結果は、参照仕様の関係になる。 -/
 def SpecAll (ps : List (String × String)) (N : Nat) : Prop :=
   ∀ (m : Nat) (stack : List String) (env : Env), remaining ps stack = N → remaining ps stack < m + 1 →
     (∀ (node : Node) (r : Except Error String),
-      Impl ps m stack env (.node node) r → Eval ps stack env (.node node) r) ∧
+      Impl ps m stack env (.node node) r → EvalF ps stack env (.node node) r) ∧
     (∀ (ns : List Node) (r : Except Error String),
-      Impl ps m stack env (.nodes ns) r → Eval ps stack env (.nodes ns) r)
+      Impl ps m stack env (.nodes ns) r → EvalF ps stack env (.nodes ns) r)
 
 mutual
   theorem node_spec_aux (ps : List (String × String)) (m : Nat) (stack : List String) (N : Nat)
       (hN : remaining ps stack = N) (hf : remaining ps stack < m + 1)
       (hS : ∀ N', N' < N → SpecAll ps N') :
       ∀ (node : Node) (env : Env) (r : Except Error String),
-        Impl ps m stack env (.node node) r → Eval ps stack env (.node node) r
+        Impl ps m stack env (.node node) r → EvalF ps stack env (.node node) r
     | .text s, env, r, h => by
       simp only [Impl] at h
       subst h
-      exact Eval.text _ _ _
+      exact EvalF.text _ _ _
     | .var p mo, env, r, h => by
       simp only [Impl] at h
       cases hr : env.resolve p with
       | error e =>
         rw [var_resolve_error _ _ _ _ _ hr] at h
         subst h
-        exact Eval.var_unresolved _ _ _ _ _ hr
+        exact EvalF.var_unresolved _ _ _ _ _ hr
       | ok v =>
         cases hs : stringifyWith mo v with
         | error e =>
           rw [var_stringify_error _ _ _ _ v e hr hs] at h
           subst h
-          exact Eval.var_stringify_error _ _ _ _ _ _ hr hs
+          exact EvalF.var_stringify_error _ _ _ _ _ _ hr hs
         | ok s =>
           rw [var_escapes _ _ _ _ v s hr hs] at h
           subst h
-          exact Eval.var_ok _ _ _ _ _ _ hr hs
+          exact EvalF.var_ok _ _ _ _ _ _ hr hs
     | .unsecure p, env, r, h => by
       simp only [Impl] at h
       cases hr : env.resolve p with
       | error e =>
         rw [renderNode_unsecure_error _ _ _ _ hr] at h
         subst h
-        exact Eval.unsecure_unresolved _ _ _ _ hr
+        exact EvalF.unsecure_unresolved _ _ _ _ hr
       | ok v =>
         rw [unsecure_not_escaped _ _ _ v hr] at h
         cases hs : v.stringify with
         | error e =>
           rw [hs] at h
           subst h
-          exact Eval.unsecure_stringify_error _ _ _ _ _ hr hs
+          exact EvalF.unsecure_stringify_error _ _ _ _ _ hr hs
         | ok s =>
           rw [hs] at h
           subst h
-          exact Eval.unsecure_ok _ _ _ _ _ hr hs
+          exact EvalF.unsecure_ok _ _ _ _ _ hr hs
     | .ifN p t b, env, r, h => by
       simp only [Impl] at h
       cases hr : env.resolve p with
       | error e =>
         rw [renderNode_if_error _ _ _ _ _ _ hr] at h
         subst h
-        exact Eval.if_unresolved _ _ _ _ _ _ hr
+        exact EvalF.if_unresolved _ _ _ _ _ _ hr
       | ok v =>
         by_cases ht : v.truthy = true
         · rw [if_true_branch _ _ _ v t b hr ht] at h
-          exact Eval.if_then _ _ _ _ _ _ _ hr ht (nodes_spec_aux ps m stack N hN hf hS t env r h)
+          exact EvalF.if_then _ _ _ _ _ _ _ hr ht (nodes_spec_aux ps m stack N hN hf hS t env r h)
         · have ht' : v.truthy = false := by simpa using ht
           cases b with
           | none =>
             rw [if_false_without_else _ _ _ v t hr ht'] at h
             subst h
-            exact Eval.if_empty _ _ _ _ _ hr ht'
+            exact EvalF.if_empty _ _ _ _ _ hr ht'
           | some b' =>
             rw [if_false_with_else _ _ _ v t b' hr ht'] at h
-            exact Eval.if_else _ _ _ _ _ _ _ hr ht' (nodes_spec_aux ps m stack N hN hf hS b' env r h)
+            exact EvalF.if_else _ _ _ _ _ _ _ hr ht' (nodes_spec_aux ps m stack N hN hf hS b' env r h)
     | .unlessN p body, env, r, h => by
       simp only [Impl] at h
       cases hr : env.resolve p with
       | error e =>
         rw [renderNode_unless_error _ _ _ _ _ hr] at h
         subst h
-        exact Eval.unless_unresolved _ _ _ _ _ hr
+        exact EvalF.unless_unresolved _ _ _ _ _ hr
       | ok v =>
         by_cases ht : v.truthy = true
         · rw [unless_true_branch _ _ _ v body hr ht] at h
           subst h
-          exact Eval.unless_skip _ _ _ _ _ hr ht
+          exact EvalF.unless_skip _ _ _ _ _ hr ht
         · have ht' : v.truthy = false := by simpa using ht
           rw [unless_false_branch _ _ _ v body hr ht'] at h
-          exact Eval.unless_body _ _ _ _ _ _ hr ht' (nodes_spec_aux ps m stack N hN hf hS body env r h)
+          exact EvalF.unless_body _ _ _ _ _ _ hr ht' (nodes_spec_aux ps m stack N hN hf hS body env r h)
     | .eachN p name body, env, r, h => by
       simp only [Impl] at h
       cases hr : env.resolve p with
       | error e =>
         rw [renderNode_each_error _ _ _ _ _ _ hr] at h
         subst h
-        exact Eval.each_unresolved _ _ _ _ _ _ hr
+        exact EvalF.each_unresolved _ _ _ _ _ _ hr
       | ok v =>
         cases v with
         | arr items =>
           rw [renderNode_each _ _ _ _ _ _ hr] at h
-          exact Eval.each_items _ _ _ _ _ _ _ hr
+          exact EvalF.each_items _ _ _ _ _ _ _ hr
             (each_spec ps _ stack name body
               (fun env' r' h' => nodes_spec_aux ps m stack N hN hf hS body env' r' h') items env r h)
         | null =>
           rw [renderNode_each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)] at h
           subst h
-          exact Eval.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
+          exact EvalF.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
         | bool b =>
           rw [renderNode_each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)] at h
           subst h
-          exact Eval.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
+          exact EvalF.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
         | int i =>
           rw [renderNode_each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)] at h
           subst h
-          exact Eval.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
+          exact EvalF.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
         | float =>
           rw [renderNode_each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)] at h
           subst h
-          exact Eval.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
+          exact EvalF.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
         | str s =>
           rw [renderNode_each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)] at h
           subst h
-          exact Eval.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
+          exact EvalF.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
         | obj kvs =>
           rw [renderNode_each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)] at h
           subst h
-          exact Eval.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
+          exact EvalF.each_not_array _ _ _ _ _ _ hr (by intro xs h; cases h)
     | .includeN name args, env, r, h => by
       simp only [Impl] at h
       rw [renderNode_includeN] at h
       by_cases hc : name ∈ stack
       · rw [includeStep_cycle _ _ _ _ _ _ hc] at h
         subst h
-        exact Eval.include_cycle _ _ _ _ hc
+        exact EvalF.include_cycle _ _ _ _ hc
       · cases hl : ps.lookup name with
         | none =>
           rw [includeStep_missing _ _ _ _ _ _ hc hl] at h
           subst h
-          exact Eval.include_missing _ _ _ _ hc hl
+          exact EvalF.include_missing _ _ _ _ hc hl
         | some src =>
           cases hfe : frontEnd src with
           | none =>
             rw [includeStep_syntax _ _ _ _ _ _ src hc hl hfe] at h
             subst h
-            exact Eval.include_syntax _ _ _ _ src hc hl ((frontEnd_none_iff src).mp hfe)
+            exact EvalF.include_syntax _ _ _ _ src hc hl ((frontEnd_none_iff src).mp hfe)
           | some body =>
             cases ha : (args.mapM fun (k, p) => do pure (k, ← env.resolve p)) with
             | error e =>
               rw [includeStep_args_error _ _ _ _ _ _ src body e hc hl hfe ha] at h
               subst h
-              exact Eval.include_args_error _ _ _ _ src body e hc hl (frontEnd_loads hfe) ha
+              exact EvalF.include_args_error _ _ _ _ src body e hc hl (frontEnd_loads hfe) ha
             | ok bound =>
               have hstack : stack.contains name = false := by simpa using hc
               have hlt := remaining_lt ps stack name (lookup_mem_names ps name src hl) hstack
@@ -487,24 +487,24 @@ mutual
               have hfuel : remaining ps (name :: stack) < k + 1 := by omega
               have key := (hS _ (by omega) k (name :: stack)
                 { env with scopes := bound :: env.scopes } rfl hfuel).2 body r h
-              exact Eval.include_ok _ _ _ _ src body bound r hc hl (frontEnd_loads hfe) ha key
+              exact EvalF.include_ok _ _ _ _ src body bound r hc hl (frontEnd_loads hfe) ha key
 
   theorem nodes_spec_aux (ps : List (String × String)) (m : Nat) (stack : List String) (N : Nat)
       (hN : remaining ps stack = N) (hf : remaining ps stack < m + 1)
       (hS : ∀ N', N' < N → SpecAll ps N') :
       ∀ (ns : List Node) (env : Env) (r : Except Error String),
-        Impl ps m stack env (.nodes ns) r → Eval ps stack env (.nodes ns) r
+        Impl ps m stack env (.nodes ns) r → EvalF ps stack env (.nodes ns) r
     | [], env, r, h => by
       simp only [Impl] at h
       subst h
-      exact Eval.nodes_nil _ _
+      exact EvalF.nodes_nil _ _
     | n :: ns, env, r, h => by
       simp only [Impl] at h
       cases h1 : renderNode (includeStep ps (fun st e ns => renderLevel ps m st e ns) stack) env n with
       | error e =>
         simp only [renderNodes, h1, bind, Except.bind] at h
         subst h
-        exact Eval.nodes_cons_head_error _ _ _ _ _
+        exact EvalF.nodes_cons_head_error _ _ _ _ _
           (node_spec_aux ps m stack N hN hf hS n env _ h1)
       | ok a =>
         cases h2 : renderNodes (includeStep ps (fun st e ns => renderLevel ps m st e ns) stack)
@@ -512,13 +512,13 @@ mutual
         | error e =>
           simp only [renderNodes, h1, h2, bind, Except.bind] at h
           subst h
-          exact Eval.nodes_cons_tail_error _ _ _ _ _ _
+          exact EvalF.nodes_cons_tail_error _ _ _ _ _ _
             (node_spec_aux ps m stack N hN hf hS n env _ h1)
             (nodes_spec_aux ps m stack N hN hf hS ns env _ h2)
         | ok b =>
           simp only [renderNodes, h1, h2, bind, Except.bind, pure, Except.pure] at h
           subst h
-          exact Eval.nodes_cons_ok _ _ _ _ _ _
+          exact EvalF.nodes_cons_ok _ _ _ _ _ _
             (node_spec_aux ps m stack N hN hf hS n env _ h1)
             (nodes_spec_aux ps m stack N hN hf hS ns env _ h2)
 end
@@ -535,7 +535,7 @@ theorem spec_all (ps : List (String × String)) : ∀ N, SpecAll ps N := by
 /-- E2：燃料が足りるとき、実装の評価と参照仕様は、ちょうど一致する。 -/
 theorem renderLevel_iff_eval (ps : List (String × String)) (n : Nat) (stack : List String)
     (env : Env) (nodes : List Node) (r : Except Error String) (hf : remaining ps stack < n) :
-    renderLevel ps n stack env nodes = r ↔ EvalNodes ps stack env nodes r := by
+    renderLevel ps n stack env nodes = r ↔ EvalNodesF ps stack env nodes r := by
   obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
   constructor
   · intro h
@@ -560,9 +560,9 @@ theorem remaining_nil_lt (ps : List (String × String)) : remaining ps [] < ps.l
   simp at this ⊢
   omega
 
-/-- E3：`render` の結果は、参照仕様（`RenderSpec`）が定める結果と、ちょうど一致する。 -/
+/-- E3：`render` の結果は、参照仕様（`RenderSpecF`）が定める結果と、ちょうど一致する。 -/
 theorem render_iff (src : String) (data : Value) (ps : List (String × String)) (o : Outcome) :
-    render src data ps = o ↔ RenderSpec src data ps o := by
+    render src data ps = o ↔ RenderSpecF src data ps o := by
   constructor
   · intro h
     cases hf : frontEnd src with
@@ -571,7 +571,7 @@ theorem render_iff (src : String) (data : Value) (ps : List (String × String)) 
       have := render_parse_error_of_front src data ps hf
       rw [this] at h
       subst h
-      exact RenderSpec.reject hn
+      exact RenderSpecF.reject hn
     | some nodes =>
       have hl := frontEnd_loads hf
       by_cases hv : data.validRoot = true
@@ -579,13 +579,13 @@ theorem render_iff (src : String) (data : Value) (ps : List (String × String)) 
         | obj kvs =>
           rw [render_eq_of_front src kvs ps nodes hf hv] at h
           subst h
-          exact RenderSpec.run nodes kvs _ hl rfl hv
+          exact RenderSpecF.run nodes kvs _ hl rfl hv
             ((renderLevel_iff_eval ps _ [] _ nodes _ (remaining_nil_lt ps)).mp rfl)
         | _ => simp [Value.validRoot] at hv
       · have hv' : data.validRoot = false := by simpa using hv
         rw [render_type_error_of_front src data ps nodes hf hv'] at h
         subst h
-        exact RenderSpec.bad_data nodes hl hv'
+        exact RenderSpecF.bad_data nodes hl hv'
   · intro h
     cases h with
     | reject hn =>

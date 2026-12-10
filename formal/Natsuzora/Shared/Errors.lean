@@ -168,4 +168,12 @@ example : render "a{[-" (.obj []) [] = .error .parse := by
 example : render "{[{]}{[" (.obj []) [] = .error .parse := by
   render_stage_fail
 
+/-- unreferenced float in the data is rejected -/
+example : render "ok" (.obj [("unused", .float)]) [] = .error .type := by
+  render_stage [Natsuzora.Node.text "ok"]
+
+/-- syntax error is reported before invalid data -/
+example : render "{[ x" (.obj [("a", .float)]) [] = .error .parse := by
+  render_stage_fail
+
 end Natsuzora

@@ -240,4 +240,16 @@ example : render "{[!include /_a ]}" (.obj []) [("/_a", "x")] = .error .parse :=
 example : render "{[!include /include_card ]}" (.obj []) [("/include_card", "x")] = .ok "x" := by
   render_stageP [Natsuzora.Node.includeN "/include_card" []] [("/include_card", Except.ok [Natsuzora.Node.text "x"])]
 
+/-- include argument wins over the caller's each variable -/
+example : render "{[#each xs as item]}{[!include /p item=other ]}{[/each]}" (.obj [("xs", .arr [.str "a"]), ("other", .str "B")]) [("/p", "{[ item ]}")] = .ok "B" := by
+  render_stageP [Natsuzora.Node.eachN ["xs"] "item" [Natsuzora.Node.includeN "/p" [("item", ["other"])]]] [("/p", Except.ok [Natsuzora.Node.var ["item"] (Natsuzora.Modifier.none)])]
+
+/-- include name without a leading slash is a syntax error -/
+example : render "{[!include a/b ]}" (.obj []) [("/a/b", "x")] = .error .parse := by
+  render_stage_fail
+
+/-- include arguments are evaluated from the left -/
+example : render "{[!include /p a=nope b=s.t ]}" (.obj [("s", .str "str")]) [("/p", "x")] = .error .undefinedVariable := by
+  render_stageP [Natsuzora.Node.includeN "/p" [("a", ["nope"]), ("b", ["s", "t"])]] [("/p", Except.ok [Natsuzora.Node.text "x"])]
+
 end Natsuzora

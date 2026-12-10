@@ -104,4 +104,8 @@ example : render "{[ % c ]}" (.obj []) [] = .error .parse := by
 example : render "{[ a % b ]}" (.obj [("a", .str "1"), ("b", .str "2")]) [] = .error .parse := by
   render_stage_fail
 
+/-- comment ends at the first close delimiter even when a brace follows -/
+example : render "{[% x ]}}" (.obj []) [] = .ok "}" := by
+  render_stage [Natsuzora.Node.text "}"]
+
 end Natsuzora

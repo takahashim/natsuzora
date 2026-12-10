@@ -2,7 +2,7 @@ import Natsuzora.Spec.Types
 
 /-! 字句規則（`bnf.md` の (8)、(9)、2.8、2.9、`spec.md` §2.3、§4.5.4）。
 
-入力は、トークンの列を文字列に戻した（`unlex`）ものに限る。`WFToksI` は、字句規則に合うトークンの列である。 -/
+入力は、トークンの列を文字列に戻した（`unlex`）ものに限る。`WFToks` は、字句規則に合うトークンの列である。 -/
 
 namespace Natsuzora
 
@@ -45,15 +45,15 @@ def SplitSpec (body : List Char) (l r : Bool) (inner : List Char) : Prop :=
   ∃ b1, DashLeft body l b1 ∧ DashRight b1 r inner
 
 /-- 1 つのトークンが、字句規則に合う（タグ本体の `-` の切り分けは `SplitSpec`）。 -/
-def TokOkI : Tok → Prop
+def TokOk : Tok → Prop
   | .text s => s.toList ≠ []
   | .tag l r inner =>
     NoClose (tagBody l r inner) ∧ SplitSpec (tagBody l r inner) l r inner ∧
     tagBody l r inner ≠ ['{']
 
-def WFToksI : List Tok → Prop
+def WFToks : List Tok → Prop
   | [] => True
-  | [t] => TokOkI t
-  | t1 :: t2 :: r => TokOkI t1 ∧ ¬(t1.isText = true ∧ t2.isText = true) ∧ WFToksI (t2 :: r)
+  | [t] => TokOk t
+  | t1 :: t2 :: r => TokOk t1 ∧ ¬(t1.isText = true ∧ t2.isText = true) ∧ WFToks (t2 :: r)
 
 end Natsuzora

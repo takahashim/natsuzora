@@ -562,6 +562,40 @@
       },
       "data": {},
       "expected": "x"
+    },
+    {
+      "name": "include argument wins over the caller's each variable",
+      "template": "{[#each xs as item]}{[!include /p item=other ]}{[/each]}",
+      "partials": {
+        "/p": "{[ item ]}"
+      },
+      "data": {
+        "xs": [
+          "a"
+        ],
+        "other": "B"
+      },
+      "expected": "B"
+    },
+    {
+      "name": "include name without a leading slash is a syntax error",
+      "template": "{[!include a/b ]}",
+      "partials": {
+        "/a/b": "x"
+      },
+      "data": {},
+      "error": "ParseError"
+    },
+    {
+      "name": "include arguments are evaluated from the left",
+      "template": "{[!include /p a=nope b=s.t ]}",
+      "partials": {
+        "/p": "x"
+      },
+      "data": {
+        "s": "str"
+      },
+      "error": "UndefinedVariable"
     }
   ]
 }

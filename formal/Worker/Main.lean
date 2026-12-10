@@ -1,5 +1,5 @@
 import Lean.Data.Json
-import Natsuzora
+import Natsuzora.Run
 
 /-! Lean ワーカー（`spec/formal.md`）。difftest のワーカープロトコル（JSONL）に答える。
 

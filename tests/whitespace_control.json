@@ -150,6 +150,30 @@
         "z": "Z"
       },
       "expected": "p\n  XYZ"
+    },
+    {
+      "name": "right trim removes CRLF as one line break",
+      "template": "{[ name -]}\r\nnext",
+      "data": {
+        "name": "A"
+      },
+      "expected": "Anext"
+    },
+    {
+      "name": "right trim removes a lone CR",
+      "template": "{[ name -]}\rnext",
+      "data": {
+        "name": "A"
+      },
+      "expected": "Anext"
+    },
+    {
+      "name": "left trim treats a tab as indentation",
+      "template": "line1\n\t{[- name ]}",
+      "data": {
+        "name": "A"
+      },
+      "expected": "line1\nA"
     }
   ]
 }

@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [chars6, charscrtab5, tagchars5, frag4, include3, bnf, generator]
+        case: [chars6, charscrtab5, tagchars5, frag4, include3, bnf, mutation, generator]
     env:
       SCALE: ${{ inputs.scale || 'full' }}
       NIGHTLY_DIR: ${{ github.workspace }}/nightly-out

@@ -100,4 +100,12 @@ example : render "{[ a..b ]}" (.obj [("a", .obj [("b", .str "x")])]) [] = .error
 example : render "{[ .name ]}" (.obj [("name", .str "test")]) [] = .error .parse := by
   render_stage_fail
 
+/-- two else tags in one if block -/
+example : render "{[#if x]}a{[#else]}b{[#else]}c{[/if]}" (.obj [("x", .bool true)]) [] = .error .parse := by
+  render_stage_fail
+
+/-- each with a word other than as -/
+example : render "{[#each items using item]}{[/each]}" (.obj [("items", .arr [])]) [] = .error .parse := by
+  render_stage_fail
+
 end Natsuzora

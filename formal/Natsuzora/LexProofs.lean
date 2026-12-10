@@ -112,21 +112,21 @@ theorem splitTrim_tagBody (body : List Char) (l r : Bool) (inner : List Char)
     · simp [tagBody]
     · simp [tagBody]
 
-theorem WFToks_snoc : ∀ (ts : List Tok) (t : Tok), WFToks ts → TokOk t →
-    (∀ x ∈ ts.getLast?, ¬(x.isText = true ∧ t.isText = true)) → WFToks (ts ++ [t])
-  | [], t, _, ht, _ => by simpa [WFToks] using ht
+theorem WFToks_snoc : ∀ (ts : List Tok) (t : Tok), WFToksF ts → TokOkF t →
+    (∀ x ∈ ts.getLast?, ¬(x.isText = true ∧ t.isText = true)) → WFToksF (ts ++ [t])
+  | [], t, _, ht, _ => by simpa [WFToksF] using ht
   | [a], t, ha, ht, hl => by
     refine ⟨?_, hl a (by simp), ?_⟩
-    · simpa [WFToks] using ha
-    · simpa [WFToks] using ht
+    · simpa [WFToksF] using ha
+    · simpa [WFToksF] using ht
   | a :: b :: r, t, h, ht, hl => by
     obtain ⟨h1, h2, h3⟩ := h
     have := WFToks_snoc (b :: r) t h3 ht (by simpa [List.getLast?_cons_cons] using hl)
     exact ⟨h1, h2, by simpa using this⟩
 
-theorem flush_ok (acc : List Char) (out : List Tok) (hwf : WFToks out.reverse)
+theorem flush_ok (acc : List Char) (out : List Tok) (hwf : WFToksF out.reverse)
     (hhead : ∀ h ∈ out.head?, h.isText = false) :
-    WFToks (flush acc out).reverse ∧
+    WFToksF (flush acc out).reverse ∧
     unlex (flush acc out).reverse = unlex out.reverse ++ encText acc.reverse := by
   by_cases he : acc.isEmpty = true
   · have : acc = [] := List.isEmpty_iff.mp he
@@ -137,7 +137,7 @@ theorem flush_ok (acc : List Char) (out : List Tok) (hwf : WFToks out.reverse)
     simp only [flush, he, ite_false, Bool.false_eq_true, List.reverse_cons]
     refine ⟨?_, ?_⟩
     · apply WFToks_snoc _ _ hwf
-      · simpa [TokOk] using hne
+      · simpa [TokOkF] using hne
       · intro x hx
         have : x ∈ out.head? := by simpa [List.getLast?_reverse] using hx
         have := hhead x this
@@ -146,9 +146,9 @@ theorem flush_ok (acc : List Char) (out : List Tok) (hwf : WFToks out.reverse)
       simp [unlex, unlexTok]
 
 theorem lex_sound : ∀ (n : Nat) (cs acc : List Char) (out : List Tok) (toks : List Tok),
-    cs.length < n → (acc.head? = some '{' → cs.head? ≠ some '[') → WFToks out.reverse →
+    cs.length < n → (acc.head? = some '{' → cs.head? ≠ some '[') → WFToksF out.reverse →
     (∀ h ∈ out.head?, h.isText = false) → lex n cs acc out = .ok toks →
-    WFToks toks ∧ unlex toks = unlex out.reverse ++ encText acc.reverse ++ cs := by
+    WFToksF toks ∧ unlex toks = unlex out.reverse ++ encText acc.reverse ++ cs := by
   intro n
   induction n with
   | zero => intro cs acc out toks h; omega
@@ -168,7 +168,7 @@ theorem lex_sound : ∀ (n : Nat) (cs acc : List Char) (out : List Tok) (toks : 
         simp only [flush, he, ite_false, Bool.false_eq_true, List.reverse_cons]
         refine ⟨?_, ?_⟩
         · apply WFToks_snoc _ _ hwf
-          · simpa [TokOk] using hne
+          · simpa [TokOkF] using hne
           · intro x hx
             have : x ∈ out.head? := by simpa [List.getLast?_reverse] using hx
             have := hhead x this
@@ -220,11 +220,11 @@ theorem lex_sound : ∀ (n : Nat) (cs acc : List Char) (out : List Tok) (toks : 
             apply hne rest'
             rw [hrest, e]
             rfl
-          have htok : TokOk (.tag l r2 inner) := ⟨hnc, by rw [hbody]; exact hst, hnb⟩
+          have htok : TokOkF (.tag l r2 inner) := ⟨hnc, by rw [hbody]; exact hst, hnb⟩
           have hlen' : rest'.length < n := by
             have := scanTag_rest_shorter rest [] body rest' hs
             simp at hlen; omega
-          have hwf' : WFToks (Tok.tag l r2 inner :: flush acc out).reverse := by
+          have hwf' : WFToksF (Tok.tag l r2 inner :: flush acc out).reverse := by
             rw [List.reverse_cons]
             exact WFToks_snoc _ _ hF htok (by intro x _ hx; simp [Tok.isText] at hx)
           obtain ⟨hw, hu⟩ := ih rest' [] (Tok.tag l r2 inner :: flush acc out) toks hlen' (by simp)
@@ -263,10 +263,10 @@ theorem lex_sound : ∀ (n : Nat) (cs acc : List Char) (out : List Tok) (toks : 
       simp
 
 theorem tokenize_sound (src : String) (toks : List Tok) (h : tokenize src = .ok toks) :
-    WFToks toks ∧ unlex toks = src.toList := by
+    WFToksF toks ∧ unlex toks = src.toList := by
   unfold tokenize at h
   have := lex_sound (src.toList.length + 1) src.toList [] [] toks (by omega) (by simp)
-    (by simp [WFToks]) (by simp) h
+    (by simp [WFToksF]) (by simp) h
   simpa [unlex, encText.eq_3] using this
 
 /-! ### 完全性：字句の文法に合うトークン列は、字句解析で元に戻る -/
@@ -396,7 +396,7 @@ theorem not_escape_of_tag (body rest r : List Char) (hnc : NoClose body) (hnb : 
         exact hnc ['{'] b'' (by simp)
 
 theorem lex_tag_step (l r : Bool) (inner rest acc : List Char) (out : List Tok) (n : Nat)
-    (h : TokOk (.tag l r inner)) :
+    (h : TokOkF (.tag l r inner)) :
     lex (n + 1) ('{' :: '[' :: (tagBody l r inner ++ ']' :: '}' :: rest)) acc out =
       lex n rest [] (.tag l r inner :: flush acc out) := by
   obtain ⟨hnc, hst, hnb⟩ := h
@@ -417,10 +417,10 @@ theorem lex_tag_step (l r : Bool) (inner rest acc : List Char) (out : List Tok) 
     obtain ⟨rfl, hc⟩ := List.cons.inj heq
     exact (hx2 (tagBody l r inner ++ ']' :: '}' :: rest) rfl hc.symm).elim
 
-theorem WFToks_cons {t : Tok} {ts : List Tok} (h : WFToks (t :: ts)) :
-    TokOk t ∧ WFToks ts ∧ ∀ t2 ∈ ts.head?, ¬(t.isText = true ∧ t2.isText = true) := by
+theorem WFToks_cons {t : Tok} {ts : List Tok} (h : WFToksF (t :: ts)) :
+    TokOkF t ∧ WFToksF ts ∧ ∀ t2 ∈ ts.head?, ¬(t.isText = true ∧ t2.isText = true) := by
   cases ts with
-  | nil => exact ⟨h, by simp [WFToks], by simp⟩
+  | nil => exact ⟨h, by simp [WFToksF], by simp⟩
   | cons t2 ts' =>
     obtain ⟨h1, h2, h3⟩ := h
     exact ⟨h1, h3, by intro x hx; simp at hx; subst hx; exact h2⟩
@@ -428,7 +428,7 @@ theorem WFToks_cons {t : Tok} {ts : List Tok} (h : WFToks (t :: ts)) :
 theorem unlex_cons (t : Tok) (ts : List Tok) : unlex (t :: ts) = unlexTok t ++ unlex ts := by
   simp [unlex]
 
-theorem lex_complete : ∀ (toks : List Tok), WFToks toks → ∀ (acc : List Char) (out : List Tok)
+theorem lex_complete : ∀ (toks : List Tok), WFToksF toks → ∀ (acc : List Char) (out : List Tok)
     (n : Nat), (unlex toks).length < n →
     (acc ≠ [] → ∀ t ∈ toks.head?, t.isText = false) →
     (acc.head? = some '{' → (unlex toks).head? ≠ some '[') →
@@ -492,7 +492,7 @@ theorem lex_complete : ∀ (toks : List Tok), WFToks toks → ∀ (acc : List Ch
           simp [unlex_cons, unlexTok] at hn; omega) (by simp) (by simp)]
         simp [flush]
 
-theorem tokenize_complete (toks : List Tok) (h : WFToks toks) :
+theorem tokenize_complete (toks : List Tok) (h : WFToksF toks) :
     tokenize (String.ofList (unlex toks)) = .ok toks := by
   unfold tokenize
   rw [String.toList_ofList]
@@ -502,7 +502,7 @@ theorem tokenize_complete (toks : List Tok) (h : WFToks toks) :
 /-- 字句解析が成功する入力は、字句規則に合うトークン列を元の文字列に戻したものに限り、
 トークン列は、文字列から一意に決まる。 -/
 theorem tokenize_iff (src : String) (toks : List Tok) :
-    tokenize src = .ok toks ↔ WFToks toks ∧ unlex toks = src.toList := by
+    tokenize src = .ok toks ↔ WFToksF toks ∧ unlex toks = src.toList := by
   constructor
   · exact tokenize_sound src toks
   · rintro ⟨hw, hu⟩

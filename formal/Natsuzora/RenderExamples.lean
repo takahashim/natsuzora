@@ -5,7 +5,7 @@ import Natsuzora.EndToEnd
 `render` を `rfl` で評価すると、字句解析、構文解析、評価のすべてを Lean に計算させるので重い。
 ここでは、次の 3 つを与えるだけにする。
 
-1. トークン列（`WFToks` と `unlex`）：`tokenize_iff` で `tokenize` が成功する。
+1. トークン列（`WFToksF` と `unlex`）：`tokenize_iff` で `tokenize` が成功する。
 2. 項目の列の導出（`Derives`）：`parse_iff` で `parse` が成功する。
 3. 節点の評価：`var_escapes` などの規則を順に当てる。 -/
 
@@ -19,7 +19,7 @@ theorem noClose_of_no_rbracket (b : List Char) (h : ∀ c ∈ b, c ≠ ']') : No
 /-- トークン列と導出が与えられれば、`render` の結果は、節点の評価の結果になる。 -/
 theorem render_ok_of (src : String) (kvs : List (String × Value)) (ps : List (String × String))
     (toks : List Tok) (nodes : List Node) (out : String)
-    (hw : WFToks toks) (hu : unlex toks = src.toList) (hd : Derives (applyTrim toks) nodes)
+    (hw : WFToksF toks) (hu : unlex toks = src.toList) (hd : Derives (applyTrim toks) nodes)
     (hv : (Value.obj kvs).validRoot = true)
     (he : renderLevel ps (ps.length + 1) [] { root := kvs } nodes = .ok out) :
     render src (.obj kvs) ps = .ok out := by
@@ -29,7 +29,7 @@ theorem render_ok_of (src : String) (kvs : List (String × Value)) (ps : List (S
 
 theorem render_error_of (src : String) (kvs : List (String × Value)) (ps : List (String × String))
     (toks : List Tok) (nodes : List Node) (err : Error)
-    (hw : WFToks toks) (hu : unlex toks = src.toList) (hd : Derives (applyTrim toks) nodes)
+    (hw : WFToksF toks) (hu : unlex toks = src.toList) (hd : Derives (applyTrim toks) nodes)
     (hv : (Value.obj kvs).validRoot = true)
     (he : renderLevel ps (ps.length + 1) [] { root := kvs } nodes = .error err) :
     render src (.obj kvs) ps = .error err := by
@@ -56,7 +56,7 @@ example : render "{[ x ]}" (.obj [("x", .str "a<b")]) [] = .ok "a&lt;b" := by
       (PathGram.one ['x'] hid) ModGram.none (by simp [IsWsOpt, isWs])
   apply render_ok_of "{[ x ]}" _ _ [Tok.tag false false [' ', 'x', ' ']]
     [Node.var ["x"] .none]
-  · simp only [WFToks, TokOk, tagBody]
+  · simp only [WFToksF, TokOkF, tagBody]
     refine ⟨noClose_of_no_rbracket _ (by simp), rfl, by simp⟩
   · rfl
   · exact Derives.var _ ["x"] .none [] [] htag Derives.nil
@@ -79,7 +79,7 @@ example : render "{[#if x]}T{[#else]}F{[/if]}" (.obj [("x", .str "0")]) [] = .ok
      Tok.tag false false ['#', 'e', 'l', 's', 'e'], Tok.text "F",
      Tok.tag false false ['/', 'i', 'f']]
     [Node.ifN ["x"] [Node.text "T"] (some [Node.text "F"])]
-  · simp only [WFToks, TokOk, tagBody]
+  · simp only [WFToksF, TokOkF, tagBody]
     refine ⟨⟨noClose_of_no_rbracket _ (by simp), rfl, by simp⟩, by simp [Tok.isText], ?_⟩
     refine ⟨by simp, by simp [Tok.isText], ?_⟩
     refine ⟨⟨noClose_of_no_rbracket _ (by simp), rfl, by simp⟩, by simp [Tok.isText], ?_⟩
@@ -114,7 +114,7 @@ example : render "{[#each xs as x]}{[/each]}" (.obj [("x", .str "X"), ("xs", .ar
     [Tok.tag false false ('#' :: [] ++ "each".toList ++ [' '] ++ ['x', 's'] ++ [' '] ++ "as".toList ++
       [' '] ++ ['x'] ++ []), Tok.tag false false ('/' :: [] ++ "each".toList ++ [])]
     [Node.eachN ["xs"] "x" []]
-  · simp only [WFToks, TokOk, tagBody]
+  · simp only [WFToksF, TokOkF, tagBody]
     refine ⟨⟨noClose_of_no_rbracket _ (by simp), rfl, by simp⟩, by simp [Tok.isText],
       noClose_of_no_rbracket _ (by simp), rfl, by simp⟩
   · rfl
@@ -132,7 +132,7 @@ example : render "{[ x ]}" (.obj [("x", .null)]) [] = .error .type := by
       (PathGram.one ['x'] hid) ModGram.none (by simp [IsWsOpt, isWs])
   apply render_error_of "{[ x ]}" _ _ [Tok.tag false false [' ', 'x', ' ']]
     [Node.var ["x"] .none]
-  · simp only [WFToks, TokOk, tagBody]
+  · simp only [WFToksF, TokOkF, tagBody]
     exact ⟨noClose_of_no_rbracket _ (by simp), rfl, by simp⟩
   · rfl
   · exact Derives.var _ ["x"] .none [] [] htag Derives.nil

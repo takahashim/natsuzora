@@ -33,6 +33,8 @@ import Natsuzora.TrimSpec
 import Natsuzora.PrimSpec
 import Natsuzora.Independent
 import Natsuzora.Literal
+import Natsuzora.Decode
+import Natsuzora.Run
 import Natsuzora.Utf8
 import Natsuzora.RenderBytes
 import Natsuzora.SpecLemmas

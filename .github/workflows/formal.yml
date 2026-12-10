@@ -50,6 +50,10 @@ jobs:
           ruby check_bnf.rb --frag 2
         working-directory: formal
 
+      - name: Mutant list is consistent with the rules
+        run: ruby mutation.rb --check
+        working-directory: formal
+
       - name: E5 correspondence table is up to date
         run: ruby gen_e5.rb --check
         working-directory: formal
