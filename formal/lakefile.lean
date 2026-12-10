@@ -8,7 +8,14 @@ open Lake DSL
 
 package natsuzora_formal
 
+/-! 証明の書き方についての警告（使っていない `simp` の引数、非推奨の名前、`simpa` の書き方）は、
+証明の正しさと関係がなく、1 回のビルドで数千件になるので、出さない。ツールチェーンは
+`lean-toolchain` で固定してある。 -/
+def proofStyle : Array LeanOption := #[
+  ⟨`linter.unusedSimpArgs, false⟩, ⟨`linter.deprecated, false⟩, ⟨`linter.unnecessarySimpa, false⟩]
+
 lean_lib Natsuzora where
+  leanOptions := proofStyle
   moreLeanArgs := #["-M", "3072", "-j", "1"]
 
 @[default_target]
