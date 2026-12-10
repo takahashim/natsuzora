@@ -40,6 +40,12 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   compared with the Lean worker (`lean_agrees`).
 
 ### Changed
+- Spec 2.0: templates and partials must be valid UTF-8 (RFC 3629); anything
+  else is a parse error, checked once before lexing (for a partial, when its
+  `include` is evaluated). Rust (`render_bytes`, `parse_bytes`; partial files
+  read as bytes) and Ruby (`Lexer`) implement it; `tests/invalid_utf8.json`
+  (bytes as hex: `template_hex`, `partials_hex`) is shared by Rust, Ruby and
+  the Lean worker, and proved in Lean (`Utf8.lean`, `RenderBytes.lean`).
 - Spec: a text emptied by a right trim is not output and does not count as
   the last text for a later left trim; a text emptied by a left trim does (4.3.3).
 - Spec: out-of-range integers and data that is not an object are type

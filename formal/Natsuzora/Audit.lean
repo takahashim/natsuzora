@@ -23,3 +23,9 @@ open Natsuzora
 #print axioms decInt_toString
 #print axioms splitTrim_iff
 #print axioms literal_render
+#print axioms decodeUtf8_iff
+#print axioms decodeUtf8_none_iff
+#print axioms renderBytes_invalid
+#print axioms renderBytes_valid
+#print axioms renderBytes_literal
+#print axioms include_invalid_partial

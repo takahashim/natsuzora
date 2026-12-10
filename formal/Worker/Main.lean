@@ -26,15 +26,46 @@ def respond (id : Json) : Outcome → Json
   | .error e => Json.mkObj [("id", id), ("ok", false), ("error", e.name)]
   | .unsupported => Json.mkObj [("id", id), ("unsupported", true)]
 
+def hexVal (c : Char) : Option Nat :=
+  if '0' ≤ c ∧ c ≤ '9' then some (c.toNat - '0'.toNat)
+  else if 'a' ≤ c ∧ c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
+  else if 'A' ≤ c ∧ c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
+  else none
+
+/-- 16 進の文字列（2 桁ずつ）をバイトの列にする。 -/
+def fromHex (s : String) : Option (List Nat) :=
+  let rec go : List Char → Option (List Nat)
+    | [] => some []
+    | a :: b :: r => do pure (((← hexVal a) * 16 + (← hexVal b)) :: (← go r))
+    | _ => none
+  go s.toList
+
 def handle (line : String) : IO Json := do
   let req ← IO.ofExcept (Json.parse line)
   let id := req.getObjValD "id"
-  let template ← IO.ofExcept (req.getObjValAs? String "template")
   let data := decode (req.getObjValD "data")
-  let partials := match req.getObjValD "partials" with
+  let strs (name : String) : List (String × String) := match req.getObjValD name with
     | .obj kvs => kvs.toList.filterMap fun (k, v) => (v.getStr?.toOption.map fun s => (k, s))
     | _ => []
-  return respond id (render template data partials)
+  let hexTemplate := (req.getObjValAs? String "template_hex").toOption
+  let hexPartials := strs "partials_hex"
+  if hexTemplate.isNone && hexPartials.isEmpty then
+    let template ← IO.ofExcept (req.getObjValAs? String "template")
+    return respond id (render template data (strs "partials"))
+  -- バイト列の入力（`spec/spec.md` 2.0）：テンプレートとパーシャルを、バイト列にそろえる
+  let template ← IO.ofExcept (req.getObjValAs? String "template")
+  let tbytes ← match hexTemplate with
+    | some h => match fromHex h with
+      | some bs => pure bs
+      | none => throw (IO.userError "invalid template_hex")
+    | none => pure (encodeChars template.toList)
+  let mut pbs : List (String × List Nat) :=
+    (strs "partials").map fun (k, v) => (k, encodeChars v.toList)
+  for (k, h) in hexPartials do
+    match fromHex h with
+    | some bs => pbs := (k, bs) :: pbs.filter (·.1 != k)
+    | none => throw (IO.userError "invalid partials_hex")
+  return respond id (renderBytes tbytes data pbs)
 
 partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
   let line ← stdin.getLine

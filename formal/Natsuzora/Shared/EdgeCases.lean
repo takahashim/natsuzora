@@ -1,4 +1,5 @@
 import Natsuzora.RenderParsed
+import Natsuzora.RenderBytes
 
 /-! 自動生成：`gen_golden.rb` が `tests/edge_cases.json` から書き出す。手で直さない。
 

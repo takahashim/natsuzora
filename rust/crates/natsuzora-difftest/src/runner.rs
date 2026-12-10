@@ -10,12 +10,14 @@ use crate::case::{Outcome, TestCase};
 
 /// Renders a case with the Rust implementation, normalizing the result.
 pub fn run_rust(case: &TestCase) -> Outcome {
-    let result = if case.partials.is_empty() {
-        natsuzora::render(&case.template, case.data.clone())
+    let template = case.template_bytes();
+    let partials = case.partial_bytes();
+    let result = if partials.is_empty() {
+        natsuzora::render_bytes(&template, case.data.clone())
     } else {
         let dir = tempfile::tempdir().expect("failed to create tempdir for partials");
-        materialize_partials(dir.path(), &case.partials);
-        natsuzora::render_with_includes(&case.template, case.data.clone(), dir.path())
+        materialize_partials(dir.path(), &partials);
+        natsuzora::render_bytes_with_includes(&template, case.data.clone(), dir.path())
     };
 
     match result {
@@ -26,7 +28,7 @@ pub fn run_rust(case: &TestCase) -> Outcome {
 
 /// Same materialization rule as the shared spec tests and the Ruby
 /// worker: "/a/b" -> <root>/a/_b.ntzr
-fn materialize_partials(root: &Path, partials: &BTreeMap<String, String>) {
+fn materialize_partials(root: &Path, partials: &BTreeMap<String, Vec<u8>>) {
     for (name, content) in partials {
         let segments: Vec<&str> = name.split('/').filter(|s| !s.is_empty()).collect();
         let (last, dirs) = segments.split_last().expect("empty partial name");

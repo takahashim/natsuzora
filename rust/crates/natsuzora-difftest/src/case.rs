@@ -12,9 +12,48 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TestCase {
     pub template: String,
+    /// The template as bytes (hex), for input that is not valid UTF-8
+    /// (`tests/README.md`). When present it replaces `template`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_hex: Option<String>,
     pub data: serde_json::Value,
     #[serde(default)]
     pub partials: BTreeMap<String, String>,
+    /// Partials as bytes (hex). A name here replaces the same name in `partials`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub partials_hex: BTreeMap<String, String>,
+}
+
+/// Decodes a hex string (two digits per byte).
+pub fn from_hex(hex: &str) -> Vec<u8> {
+    assert!(hex.len() % 2 == 0, "odd-length hex");
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("invalid hex"))
+        .collect()
+}
+
+impl TestCase {
+    /// The template as bytes.
+    pub fn template_bytes(&self) -> Vec<u8> {
+        match &self.template_hex {
+            Some(h) => from_hex(h),
+            None => self.template.clone().into_bytes(),
+        }
+    }
+
+    /// The partials as bytes.
+    pub fn partial_bytes(&self) -> BTreeMap<String, Vec<u8>> {
+        let mut out: BTreeMap<String, Vec<u8>> = self
+            .partials
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone().into_bytes()))
+            .collect();
+        for (k, v) in &self.partials_hex {
+            out.insert(k.clone(), from_hex(v));
+        }
+        out
+    }
 }
 
 /// Result of rendering a case with one implementation, normalized for

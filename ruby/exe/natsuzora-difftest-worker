@@ -5,6 +5,7 @@
 #
 # Reads one request per line from stdin:
 #   {"id": 1, "template": "...", "data": {...}, "partials": {"/name": "..."}}
+#   (optional "template_hex" / "partials_hex": bytes in hex, for invalid UTF-8)
 # Writes one response per line to stdout:
 #   {"id": 1, "ok": true, "output": "..."}
 #   {"id": 1, "ok": false, "error": "<canonical error type>"}
@@ -42,16 +43,30 @@ module DifftestWorker
       segments[-1] = "_#{segments[-1]}"
       path = "#{File.join(dir, *segments)}.ntzr"
       FileUtils.mkdir_p(File.dirname(path))
-      File.write(path, content)
+      File.binwrite(path, content)
     end
   end
 
-  def render(request)
-    template = request.fetch('template')
-    data = request.fetch('data')
-    partials = request['partials']
+  # Hex fields carry bytes that JSON strings cannot (invalid UTF-8): a
+  # `*_hex` entry replaces the plain one.
+  def template_of(request)
+    return request.fetch('template') unless request['template_hex']
 
-    return Natsuzora.render(template, data) if partials.nil? || partials.empty?
+    [request['template_hex']].pack('H*').force_encoding(Encoding::UTF_8)
+  end
+
+  def partials_of(request)
+    partials = (request['partials'] || {}).dup
+    (request['partials_hex'] || {}).each { |name, hex| partials[name] = [hex].pack('H*') }
+    partials
+  end
+
+  def render(request)
+    template = template_of(request)
+    data = request.fetch('data')
+    partials = partials_of(request)
+
+    return Natsuzora.render(template, data) if partials.empty?
 
     Dir.mktmpdir('natsuzora_difftest') do |dir|
       materialize_partials(partials, dir)

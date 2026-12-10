@@ -76,8 +76,10 @@ impl TestCase {
         collect_partials(nodes, &mut partials);
         TestCase {
             template: to_source(nodes),
+            template_hex: None,
             data,
             partials,
+            partials_hex: BTreeMap::new(),
         }
     }
 }

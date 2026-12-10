@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")"
 for m in Error Value Lexer Parser Eval Proofs Grammar ParseTag ParseBlocks \
          LexGrammar LexProofs TrimProofs EndToEnd TrimSpec RenderExamples RenderInclude RenderParsed RenderGolden \
-         Semantics SemanticsProofs SemanticsProperties PrimSpec Independent Literal; do
+         Semantics SemanticsProofs SemanticsProperties PrimSpec Independent Literal Utf8 RenderBytes; do
   ./guard.sh lake build "Natsuzora.$m"
 done
 # 主要な定理の公理：標準の 3 つ以外（sorryAx、Lean.ofReduceBool など）に頼らない

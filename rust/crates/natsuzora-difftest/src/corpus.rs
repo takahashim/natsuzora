@@ -25,11 +25,16 @@ pub fn read_jsonl(path: &Path) -> Vec<TestCase> {
 #[derive(Debug, Deserialize)]
 pub struct SharedCase {
     pub name: String,
+    #[serde(default)]
     pub template: String,
+    #[serde(default)]
+    pub template_hex: Option<String>,
     #[serde(default = "empty_object")]
     pub data: serde_json::Value,
     #[serde(default)]
     pub partials: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub partials_hex: std::collections::BTreeMap<String, String>,
     pub expected: Option<String>,
     pub error: Option<String>,
 }
@@ -42,8 +47,10 @@ impl SharedCase {
     pub fn to_case(&self) -> TestCase {
         TestCase {
             template: self.template.clone(),
+            template_hex: self.template_hex.clone(),
             data: self.data.clone(),
             partials: self.partials.clone(),
+            partials_hex: self.partials_hex.clone(),
         }
     }
 }

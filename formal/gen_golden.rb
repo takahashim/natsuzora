@@ -61,6 +61,37 @@ def lean_value(value)
   end
 end
 
+# `template_hex`、`partials_hex` のバイト列（tests/README.md）
+def hex_bytes(hex)
+  [hex].pack('H*').force_encoding(Encoding::UTF_8)
+end
+
+def hex_case?(testcase)
+  testcase.key?('template_hex') || testcase.key?('partials_hex')
+end
+
+# 読み込むテンプレートの本文：有効な UTF-8 なら、復号した文字列。無効なら nil
+def effective_template(testcase)
+  return testcase['template'] unless testcase.key?('template_hex')
+
+  text = hex_bytes(testcase['template_hex'])
+  text.valid_encoding? ? text : nil
+end
+
+# 読み込むパーシャルの本文：無効な UTF-8 は、字句解析に必ず失敗する `{[`（`RenderBytes.lean` の `partialSource`）
+def effective_partials(testcase)
+  plain = (testcase['partials'] || {}).dup
+  (testcase['partials_hex'] || {}).each do |k, hex|
+    text = hex_bytes(hex)
+    plain[k] = text.valid_encoding? ? text : '{['
+  end
+  plain
+end
+
+def lean_bytes(hex)
+  "[#{[hex].pack('H*').bytes.map { |b| format('0x%02X', b) }.join(', ')}]"
+end
+
 def lean_partials(partials)
   "[#{(partials || {}).map { |k, v| "(#{lean_string(k)}, #{lean_string(v)})" }.join(', ')}]"
 end
@@ -88,26 +119,44 @@ end
 
 def example_text(testcase, nodes, parsed_partials)
   data = lean_value(testcase['data'] || {})
-  claim = "render #{lean_string(testcase['template'])} (#{data}) " \
-          "#{lean_partials(testcase['partials'])} = #{lean_outcome(testcase)}"
+  partials = effective_partials(testcase)
   list = nodes.sub(/\Asome /, '')
   tactic =
     if nodes == 'none' then 'render_stage_fail'
     elsif parsed_partials.empty? then "render_stage #{list}"
     else "render_stageP #{list} [#{parsed_partials.join(', ')}]"
     end
-  "/-- #{testcase['name']} -/\nexample : #{claim} := by\n  #{tactic}\n"
+  return "/-- #{testcase['name']} -/\nexample : render #{lean_string(testcase['template'])} (#{data}) " \
+         "#{lean_partials(partials)} = #{lean_outcome(testcase)} := by\n  #{tactic}\n" unless hex_case?(testcase)
+
+  # バイト列の入力：`renderBytes` の例。無効なテンプレートは、検査だけで構文エラー。有効なら、復号した
+  # 文字列の `render` に直して、同じ 3 段で示す
+  bytes = lean_bytes(testcase['template_hex'] || testcase['template'].unpack1('H*'))
+  pbytes = (testcase['partials_hex'] || {}).map { |k, h| "(#{lean_string(k)}, #{lean_bytes(h)})" }
+  pbytes += (testcase['partials'] || {}).map { |k, v| "(#{lean_string(k)}, #{lean_bytes(v.unpack1('H*'))})" }
+  claim = "renderBytes #{bytes} (#{data}) [#{pbytes.join(', ')}] = #{lean_outcome(testcase)}"
+  text = effective_template(testcase)
+  body =
+    if text.nil?
+      "  have h : decodeUtf8 #{bytes} = none := by decide\n  exact renderBytes_none h _ _"
+    else
+      "  have h1 : decodeUtf8 #{bytes} = some (#{lean_string(text)}).toList := by decide\n" \
+        "  have h2 : ([#{pbytes.join(', ')}] : List (String × List Nat)).map " \
+        "(fun (k, b) => (k, partialSource b)) = #{lean_partials(partials)} := by decide\n" \
+        "  rw [renderBytes_eval h1 h2]\n  #{tactic}"
+    end
+  "/-- #{testcase['name']} -/\nexample : #{claim} := by\n#{body}\n"
 end
 
 def generate_examples(cases_path)
   raw = JSON.parse(File.read(cases_path))
   cases = raw.is_a?(Hash) ? raw.fetch('tests') : raw
-  nodes = front_run(cases.map { |c| c['template'] })
+  nodes = front_run(cases.map { |c| effective_template(c) || '' })
   # パーシャルの解析結果は、全事例の分をまとめて 1 回で求める
-  partial_sources = cases.flat_map { |c| (c['partials'] || {}).values }
+  partial_sources = cases.flat_map { |c| effective_partials(c).values }
   partial_results = front_run(partial_sources, err: true).each
   cases.zip(nodes).map do |c, n|
-    parsed = (c['partials'] || {}).keys.map { |k| "(#{lean_string(k)}, #{partial_results.next})" }
+    parsed = effective_partials(c).keys.map { |k| "(#{lean_string(k)}, #{partial_results.next})" }
     [c['name'], example_text(c, n, parsed)]
   end
 end
@@ -115,6 +164,7 @@ end
 def file_text(examples, source)
   <<~LEAN + examples.map(&:last).join("\n") + "\nend Natsuzora\n"
     import Natsuzora.RenderParsed
+    import Natsuzora.RenderBytes
 
     /-! 自動生成：`gen_golden.rb` が `#{source}` から書き出す。手で直さない。
 

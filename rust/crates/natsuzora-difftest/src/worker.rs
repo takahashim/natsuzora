@@ -103,12 +103,18 @@ impl ExternalWorker {
     pub fn run(&mut self, case: &TestCase) -> Outcome {
         let label = self.label;
         self.next_id += 1;
-        let request = serde_json::json!({
+        let mut request = serde_json::json!({
             "id": self.next_id,
             "template": case.template,
             "data": case.data,
             "partials": case.partials,
         });
+        if let Some(hex) = &case.template_hex {
+            request["template_hex"] = serde_json::json!(hex);
+        }
+        if !case.partials_hex.is_empty() {
+            request["partials_hex"] = serde_json::json!(case.partials_hex);
+        }
         writeln!(self.stdin, "{request}")
             .unwrap_or_else(|e| panic!("failed to write to {label} worker: {e}"));
 

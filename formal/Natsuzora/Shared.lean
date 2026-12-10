@@ -6,6 +6,7 @@ import Natsuzora.Shared.EachBlock
 import Natsuzora.Shared.EdgeCases
 import Natsuzora.Shared.Errors
 import Natsuzora.Shared.IfBlock
+import Natsuzora.Shared.InvalidUtf8
 import Natsuzora.Shared.Include
 import Natsuzora.Shared.Stringify
 import Natsuzora.Shared.Truthiness
