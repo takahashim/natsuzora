@@ -123,7 +123,9 @@ Lexer → Token[] → Parser → AST::Template → Renderer → String
 
 ## 実装変更時の注意
 
-1. 仕様変更は `spec/spec.md` を先に更新
+規範は、規則の範囲で分ける。`spec.md`、`bnf.md` に `<!-- rule: ID -->` の印がある規則は、`formal/Natsuzora/Spec/` の Lean の定義が規範で、`spec.md` は、同じ規則を人が読む正本である。対象外（§4.6.1、§4.6.4、リソースの上限）と、設計意図、例、注は `spec.md` が規範である。詳細は `spec/formal.md` の「位置づけ」。
+
+1. `spec/spec.md`（か `bnf.md`）の文と、`formal/Natsuzora/Spec/` の規則を、同じ PR で変える。規則を足すなら ID を足し、`spec.md` に `<!-- rule: ID -->` を付ける
 2. `tests/` に対応するテストケースを追加
-3. 全実装（Rust, Ruby）を更新し、テストがパスすることを確認
-4. BNF（`spec/bnf.md`）も必要に応じて更新
+3. 生成物を更新（`formal/` で `gen_golden.rb`、`gen_spec_examples.rb`、`gen_bnf.rb`、`gen_e5.rb`）し、`check.sh` を通す。規則を足したときは `formal/mutants.rb` に変異を足す
+4. 全実装（Rust, Ruby）を更新し、テストがパスすることを確認。実装と Lean がずれたときは、実装を直す
