@@ -20,7 +20,6 @@ PERCENT ::= "%"
 DASH ::= "-"
 DOT ::= "."
 QUESTION ::= "?"
-BANG ::= "!"
 LBRACE ::= "{"
 ```
 
@@ -75,7 +74,7 @@ PATH ::= IDENT ( DOT IDENT )*
 ### (6.1) 変数修飾子
 
 ```bnf
-MODIFIER ::= QUESTION | BANG
+MODIFIER ::= QUESTION | EXCLAIM
 ```
 
 注: 変数展開の PATH 末尾に付与可能（例: `name?`, `user.email!`）
@@ -279,6 +278,7 @@ EXPR ::= PATH
 
 ## 実装メモ（非規範）
 
+- 実装の字句解析は、`!unsecure` と `!include` を `EXCLAIM` とキーワードに分けず、1 つのトークン（Rust の `BangUnsecure`、`BangInclude`、Ruby の `:BANG_UNSECURE`、`:BANG_INCLUDE`）として切り出す。修飾子の `!` は単独のトークン（`Exclamation`、`:EXCLAMATION`）である
 - 字句解析では TEXT と `{[ ... ]}` のセクションを交互に切り出すと実装しやすい
 - `{[ ... ]}` の先頭記号で分岐すると判定が容易:
   - '#' ならブロック開始
