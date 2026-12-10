@@ -1,4 +1,8 @@
-import Natsuzora
+import Natsuzora.RenderBytes
+import Natsuzora.LexProofs
+import Natsuzora.ParseTag
+import Natsuzora.ParseBlocks
+import Natsuzora.TrimSpec
 
 /-! 主要な定理が、Lean 標準の公理（`propext`、`Classical.choice`、`Quot.sound`）以外に
 依存しないことの検査。`check.sh` が出力を調べ、`sorryAx`（未証明）や `Lean.ofReduceBool`

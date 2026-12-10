@@ -11,7 +11,7 @@ for m in Error Value Lexer Parser Eval Proofs Grammar ParseTag ParseBlocks \
   ./guard.sh lake build "Natsuzora.$m"
 done
 # 主要な定理の公理：標準の 3 つ以外（sorryAx、Lean.ofReduceBool など）に頼らない
-out=$(./guard.sh lake env lean Natsuzora/Audit.lean 2>&1)
+out=$(./guard.sh lake env lean Natsuzora/Audit.lean 2>&1) || { echo "$out"; echo "公理の検査を実行できない"; exit 1; }
 echo "$out" | grep -c "depends on axioms" | xargs echo "公理の検査: 定理の数"
 if echo "$out" | grep -E "sorryAx|ofReduceBool" >/dev/null || echo "$out" | grep -E "error" >/dev/null; then
   echo "$out"; echo "公理の検査に失敗"; exit 1
