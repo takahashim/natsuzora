@@ -9,6 +9,9 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 - Formal specification in Lean 4 (`formal/`, `spec/formal.md`): the Lean
   worker answers the difftest protocol and is the oracle for the
   differential driver (`NATSUZORA_DIFFTEST_LEAN_CMD`).
+- Lean proofs of the truthiness and stringification tables, the HTML
+  escape, what a trim removes, and the include cycle error
+  (`formal/Natsuzora/Proofs.lean`).
 - Differential driver: JSONL case files and the shared tests can be
   checked against external workers; the generated cases are also
   compared with the Lean worker (`lean_agrees`).

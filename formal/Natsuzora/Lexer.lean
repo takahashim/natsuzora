@@ -60,20 +60,25 @@ def isHSpace (c : Char) : Bool := c == ' ' || c == '\t'
 
 /-- 左 trim：テキストの末尾の、最後の改行（`\n` または `\r`）より後ろが
 スペースとタブだけなら、その部分を削除する。改行がなければ全体が対象。 -/
-def trimTrailing (s : String) : String :=
-  let rev := s.toList.reverse
-  let tail := rev.takeWhile (fun c => c != '\n' && c != '\r')
-  if tail.all isHSpace then String.ofList (rev.drop tail.length).reverse else s
+def trimTrailingL (l : List Char) : List Char :=
+  let rev := l.reverse
+  let isBreak := fun c : Char => c == '\n' || c == '\r'
+  let tail := rev.takeWhile (fun c => !isBreak c)
+  if tail.all isHSpace then (rev.dropWhile (fun c => !isBreak c)).reverse else l
 
 /-- 右 trim：テキストの先頭のスペースとタブを読み飛ばし、次が改行
 （`\n`、`\r\n`、`\r`）ならその改行までを削除する。読み飛ばして終われば空文字。 -/
-def trimLeading (s : String) : String :=
-  match s.toList.dropWhile isHSpace with
-  | [] => ""
-  | '\n' :: r => String.ofList r
-  | '\r' :: '\n' :: r => String.ofList r
-  | '\r' :: r => String.ofList r
-  | _ => s
+def trimLeadingL (l : List Char) : List Char :=
+  match l.dropWhile isHSpace with
+  | [] => []
+  | '\n' :: r => r
+  | '\r' :: '\n' :: r => r
+  | '\r' :: r => r
+  | _ => l
+
+def trimTrailing (s : String) : String := String.ofList (trimTrailingL s.toList)
+
+def trimLeading (s : String) : String := String.ofList (trimLeadingL s.toList)
 
 /-- trim を適用したあとの要素。コメントは捨てられている。 -/
 inductive Item where

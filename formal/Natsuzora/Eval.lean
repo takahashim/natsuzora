@@ -38,15 +38,18 @@ def Env.resolve (env : Env) : Path → Except Error Value
     | some v => walk v rest
     | none => throw .undefinedVariable
 
+/-- §4.4 HTML エスケープの、1 文字の分。 -/
+def escapeChar : Char → String
+  | '&' => "&amp;"
+  | '<' => "&lt;"
+  | '>' => "&gt;"
+  | '"' => "&quot;"
+  | '\'' => "&#39;"
+  | c => String.singleton c
+
 /-- §4.4 HTML エスケープ。 -/
 def escape (s : String) : String :=
-  String.join (s.toList.map fun
-    | '&' => "&amp;"
-    | '<' => "&lt;"
-    | '>' => "&gt;"
-    | '"' => "&quot;"
-    | '\'' => "&#39;"
-    | c => String.singleton c)
+  String.join (s.toList.map escapeChar)
 
 /-- §4.4 の修飾子つき文字列化。 -/
 def stringifyWith : Modifier → Value → Except Error String
