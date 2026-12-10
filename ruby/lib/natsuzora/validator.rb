@@ -46,6 +46,15 @@ module Natsuzora
         raise IncludeError, "Invalid include name: #{name}"
       end
 
+      # Strings in the data must be valid UTF-8 (spec 2.0, 3.2). The bytes are
+      # read as UTF-8 whatever encoding the string carries, as for templates.
+      def validate_utf8!(string)
+        return unless string.is_a?(String)
+        return if string.b.force_encoding(Encoding::UTF_8).valid_encoding?
+
+        raise Natsuzora::TypeError, 'String is not valid UTF-8'
+      end
+
       # Validate that runtime data conforms to Natsuzora's value type system.
       #
       # Error message:
@@ -55,9 +64,14 @@ module Natsuzora
       def validate_data!(data)
         case data
         when Hash
-          data.each_value { |v| validate_data!(v) }
+          data.each do |k, v|
+            validate_utf8!(k)
+            validate_data!(v)
+          end
         when Array
           data.each { |v| validate_data!(v) }
+        when String
+          validate_utf8!(data)
         when Integer
           return if data.between?(Value::INTEGER_MIN, Value::INTEGER_MAX)
 
