@@ -23,4 +23,7 @@ pub struct TestCase {
 pub enum Outcome {
     Output(String),
     Error(String),
+    /// The worker does not define this input yet (Lean worker only,
+    /// `spec/formal.md`).
+    Unsupported,
 }

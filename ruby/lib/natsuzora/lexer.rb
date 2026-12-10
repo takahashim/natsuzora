@@ -22,6 +22,11 @@ module Natsuzora
     end
 
     def tokenize
+      # `{[` with nothing after it leaves no token behind: the tag is
+      # unclosed (spec section 6). Every `{[` that ends the source opens
+      # a tag, since a closed tag ends with `]}`.
+      raise LexerError.new('Unclosed tag', line: 1, column: 1) if @source.end_with?('{[')
+
       stream = CompiledLexer.instance.stream(@source)
       mapped_tokens = map_tokens_from_stream(stream)
       processed_tokens = TokenProcessor.new(mapped_tokens).process

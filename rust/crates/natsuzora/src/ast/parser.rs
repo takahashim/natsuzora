@@ -302,6 +302,8 @@ impl Parser {
         }
 
         let ident_token = self.consume(TokenType::Ident)?;
+        // Segments are IDENTs, so reserved words are not allowed (bnf.md).
+        validate_identifier(&ident_token.value, loc)?;
         Ok(format!("/{}", ident_token.value))
     }
 

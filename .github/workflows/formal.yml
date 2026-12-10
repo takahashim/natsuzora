@@ -1,0 +1,66 @@
+name: Formal spec (Lean)
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: formal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  formal:
+    name: Lean worker vs Rust and Ruby
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Lean build
+        uses: actions/cache@v4
+        with:
+          path: formal/.lake
+          key: lake-${{ hashFiles('formal/lean-toolchain', 'formal/**/*.lean') }}
+
+      - name: Build the Lean worker
+        run: ./check.sh
+        working-directory: formal
+
+      - name: Generated Lean examples are up to date
+        run: |
+          ruby gen_golden.rb
+          ruby gen_golden.rb --shared
+          git diff --exit-code Natsuzora
+        working-directory: formal
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      - name: Install Ruby dependencies
+        run: bundle install --jobs 4 --retry 3
+        working-directory: ruby
+
+      - name: Shared tests and a small enumeration against Lean
+        run: |
+          ../formal/.lake/build/bin/enum 4 $'{[]}-% \na' > /tmp/chars4.jsonl
+          ../formal/.lake/build/bin/enum frag 2 > /tmp/frag2.jsonl
+          ../formal/.lake/build/bin/enum include 1 > /tmp/include1.jsonl
+          for f in chars4 frag2 include1; do
+            NATSUZORA_DIFFTEST_CASES=/tmp/$f.jsonl cargo test --release -p natsuzora-difftest --test lean_check
+          done
+          cargo test --release -p natsuzora-difftest --test differential lean_agrees
+        env:
+          NATSUZORA_DIFFTEST_LEAN_CMD: formal/.lake/build/bin/worker
+        working-directory: rust

@@ -4,7 +4,7 @@ source 'https://rubygems.org'
 
 gemspec
 
-gem 'lexer_kit', '~> 0.6'
+gem 'lexer_kit', '~> 0.8.0' # data/lexers/*.lkt1（プリコンパイル済み）は 0.8 で作ったもの。形式が合わない版は読めない
 
 group :development, :test do
   gem 'rake'

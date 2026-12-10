@@ -7,6 +7,8 @@
 
 pub mod ast;
 pub mod case;
+pub mod compare;
+pub mod corpus;
 pub mod env;
 pub mod generator;
 pub mod runner;

@@ -222,6 +222,24 @@
       "template": "{[#if value]}ok{[/if]}",
       "data": {"value": -9007199254740992},
       "error": "TypeError"
+    },
+    {
+      "name": "unclosed tag open at end of input",
+      "template": "a{[",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "unclosed tag open with trim at end of input",
+      "template": "a{[-",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "unclosed tag open after delimiter escape",
+      "template": "{[{]}{[",
+      "data": {},
+      "error": "SyntaxError"
     }
   ]
 }

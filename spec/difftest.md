@@ -131,7 +131,7 @@ Ruby 実装と Rust 実装が、同一のテンプレート＋データから完
 | トリガ | 内容 |
 |--------|------|
 | PR / push | 固定シード・512 ケースの PBT（数秒〜数十秒で完了すること） |
-| 夜間（cron） | ランダムシード・時間制（15 分）の PBT ＋ cargo-fuzz。乖離時は最小ケースを artifact 保存し issue 化 |
+| 夜間（cron） | `.github/workflows/nightly.yml`：Lean ワーカーを基準に、大きな N の全列挙（5 ケース）と、ランダムシードの生成器 10 万件を比べる（`formal/nightly.sh`）。乖離時はログと proptest の回帰ファイルを artifact 保存し、issue 化する。cargo-fuzz は、まだ含まない |
 
 固定シード実行は再現性のため、シード値をログに必ず出力する。
 
@@ -189,6 +189,16 @@ echo '{"id":1,"template":"Hi {[ n ]}","data":{"n":"x"}}' | bundle exec ruby -Ili
 ```
 
 - ドライバからの起動コマンドは環境変数 `NATSUZORA_DIFFTEST_RUBY_CMD` で上書きできる（空白区切り、リポジトリルートで実行される）。例: `NATSUZORA_DIFFTEST_RUBY_CMD="ruby -Iruby/lib ruby/exe/natsuzora-difftest-worker"`
+
+## Lean ワーカーとの比較
+
+環境変数 `NATSUZORA_DIFFTEST_LEAN_CMD` に Lean ワーカー（`spec/formal.md`）の起動コマンドを渡すと、`natsuzora-difftest` の `lean_check` テストが次を行う。
+
+- 共有テスト `tests/*.json` を Lean ワーカーに送り、`expected` と `error` で確かめる。
+- JSONL のケース（`NATSUZORA_DIFFTEST_CASES`、または `tests/difftest-corpus/*.jsonl`）を、Rust、Ruby、Lean の3者で比べる。
+
+Lean ワーカーは、まだ定義していない入力に `{"id", "unsupported": true}` を返す。ドライバはそのケースを飛ばし、件数を報告する。
+Lean と比べるときだけ、実装の `ReservedWordError` を `ParseError` と読み替える。
 
 ## 非目標
 

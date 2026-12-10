@@ -1,0 +1,170 @@
+[
+  {
+    "name": "variable is HTML-escaped",
+    "template": "{[ x ]}",
+    "data": {
+      "x": "a<b&\"'"
+    },
+    "expected": "a&lt;b&amp;&quot;&#39;"
+  },
+  {
+    "name": "unsecure is not escaped",
+    "template": "{[!unsecure x ]}",
+    "data": {
+      "x": "<b>"
+    },
+    "expected": "<b>"
+  },
+  {
+    "name": "nullable modifier prints null as empty",
+    "template": "{[ x? ]}",
+    "data": {
+      "x": null
+    },
+    "expected": ""
+  },
+  {
+    "name": "null without a modifier is a type error",
+    "template": "{[ x ]}",
+    "data": {
+      "x": null
+    },
+    "error": "TypeError"
+  },
+  {
+    "name": "required modifier rejects an empty string",
+    "template": "{[ x! ]}",
+    "data": {
+      "x": ""
+    },
+    "error": "EmptyStringError"
+  },
+  {
+    "name": "required modifier accepts zero",
+    "template": "{[ x! ]}",
+    "data": {
+      "x": 0
+    },
+    "expected": "0"
+  },
+  {
+    "name": "the string 0 is truthy",
+    "template": "{[#if x]}T{[#else]}F{[/if]}",
+    "data": {
+      "x": "0"
+    },
+    "expected": "T"
+  },
+  {
+    "name": "the integer 0 is falsy",
+    "template": "{[#if x]}T{[#else]}F{[/if]}",
+    "data": {
+      "x": 0
+    },
+    "expected": "F"
+  },
+  {
+    "name": "unless runs for an empty array",
+    "template": "{[#unless x]}U{[/unless]}",
+    "data": {
+      "x": []
+    },
+    "expected": "U"
+  },
+  {
+    "name": "each repeats the body",
+    "template": "{[#each xs as v]}<{[ v ]}>{[/each]}",
+    "data": {
+      "xs": [
+        "a",
+        "b"
+      ]
+    },
+    "expected": "<a><b>"
+  },
+  {
+    "name": "delimiter escape",
+    "template": "{[{]}",
+    "data": {},
+    "expected": "{["
+  },
+  {
+    "name": "comment is dropped",
+    "template": "a{[% c ]}b",
+    "data": {},
+    "expected": "ab"
+  },
+  {
+    "name": "trim removes a blank line",
+    "template": "a\n  {[- x -]}  \nb",
+    "data": {
+      "x": "X"
+    },
+    "expected": "a\nXb"
+  },
+  {
+    "name": "include argument may repeat a caller variable",
+    "template": "{[!include /p x=y ]}",
+    "data": {
+      "x": "X",
+      "y": "Y"
+    },
+    "expected": "Y",
+    "partials": {
+      "/p": "{[ x ]}"
+    }
+  },
+  {
+    "name": "each variable cannot shadow a root key",
+    "template": "{[#each xs as x]}{[/each]}",
+    "data": {
+      "x": "X",
+      "xs": [
+        1
+      ]
+    },
+    "error": "ShadowingError"
+  },
+  {
+    "name": "undefined variable",
+    "template": "{[ y ]}",
+    "data": {},
+    "error": "UndefinedVariable"
+  },
+  {
+    "name": "unclosed tag",
+    "template": "a{[",
+    "data": {},
+    "error": "SyntaxError"
+  },
+  {
+    "name": "reserved word as a variable",
+    "template": "{[ if ]}",
+    "data": {},
+    "error": "ReservedWordError"
+  },
+  {
+    "name": "unbalanced block",
+    "template": "{[#if x]}",
+    "data": {
+      "x": true
+    },
+    "error": "SyntaxError"
+  },
+  {
+    "name": "a number that is not an integer is a type error",
+    "template": "",
+    "data": {
+      "x": 1.5
+    },
+    "error": "TypeError"
+  },
+  {
+    "name": "a syntax error is reported before the data check",
+    "template": "{[#if x]}",
+    "data": {
+      "x": 1.5
+    },
+    "error": "SyntaxError"
+  }
+]

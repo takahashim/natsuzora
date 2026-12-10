@@ -7,10 +7,11 @@ Natsuzoraは「表示専用」のミニテンプレート言語で、Rust・Ruby
 
 ```
 natsuzora/
-├── spec/           # 言語仕様（spec.md v4.0, bnf.md）
+├── spec/           # 言語仕様（spec.md v4.1, bnf.md）
 ├── tests/          # 共有テストケース（*.json）
 ├── rust/           # Rust実装
 ├── ruby/           # Ruby実装
+├── formal/         # 形式仕様（Lean 4。spec/formal.md）
 └── tree-sitter/    # Tree-sitter文法（シンタックスハイライト用）
 ```
 
@@ -32,6 +33,19 @@ cd ruby
 bundle install       # 依存関係インストール
 bundle exec rspec    # テスト実行
 bundle exec rubocop  # Lint
+```
+
+### 形式仕様（Lean）
+
+```bash
+cd formal
+./check.sh                  # 証明の検査（Lean を 1 つずつ作り、メモリを見張る。全体で約 15 秒、約 900 MB）
+ruby gen_golden.rb          # golden.json から Natsuzora/RenderGolden.lean を書き出す（check.sh のあとに実行する）
+ruby gen_golden.rb --shared # tests/*.json の全件を Natsuzora/Shared/*.lean に書き出す
+SCALE=smoke ./nightly.sh all # 夜間の照合の縮小版（動作確認用）。本番は .github/workflows/nightly.yml
+lake build worker enum      # Lean ワーカーと全列挙の生成器（check.sh の最後にも含まれる）
+cd ../rust
+NATSUZORA_DIFFTEST_LEAN_CMD=formal/.lake/build/bin/worker cargo test -p natsuzora-difftest
 ```
 
 ### Tree-sitter
@@ -81,7 +95,7 @@ Lexer → Token[] → Parser → AST::Template → Renderer → String
 
 ### 予約語
 
-`if`, `unless`, `else`, `each`, `as`, `unsecure`, `true`, `false`, `null`, `include`
+`if`, `unless`, `else`, `each`, `as`, `in`, `of`, `unsecure`, `true`, `false`, `null`, `include`
 
 ### 禁止プレフィックス
 

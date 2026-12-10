@@ -1,5 +1,9 @@
 /**
- * Tree-sitter grammar for Natsuzora template language v4.0
+ * Tree-sitter grammar for Natsuzora template language v4.1
+ *
+ * This grammar is for syntax highlighting, so it is more lenient than
+ * spec/bnf.md: reserved words are accepted as identifiers and include name
+ * segments, and block matching and duplicate include arguments are not checked.
  *
  * Changes from v2.0:
  * - Variable modifiers: {[ name? ]} (nullable), {[ name! ]} (required)
@@ -130,7 +134,7 @@ module.exports = grammar({
       $.tag_close,
     ),
 
-    // Each block: {[#each expr as item, index]} ... {[/each]}
+    // Each block: {[#each expr as item]} ... {[/each]}
     each_block: $ => seq(
       $.each_open,
       repeat($._node),
@@ -165,7 +169,6 @@ module.exports = grammar({
     unsecure_output: $ => seq(
       $.tag_open,
       '!',
-      optional($._ws),
       'unsecure',
       $._ws,
       $.path,
@@ -177,7 +180,6 @@ module.exports = grammar({
     include: $ => seq(
       $.tag_open,
       '!',
-      optional($._ws),
       'include',
       $._ws,
       $.include_name,

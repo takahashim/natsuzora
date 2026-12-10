@@ -48,6 +48,16 @@ impl<'a> Lexer<'a> {
             }
         }
 
+        // `{[` with nothing after it leaves no token behind: the tag is
+        // unclosed (spec section 6).
+        if self.in_tag && self.source.ends_with(Self::TAG_OPEN) {
+            return Err(ParseError::SyntaxError {
+                line: self.line,
+                column: self.col,
+                byte_range: self.pos..self.pos,
+            });
+        }
+
         // Add EOF token
         let eof_loc = Location::new(self.line, self.col, self.pos);
         tokens.push(Token::new(TokenType::Eof, "", eof_loc));
