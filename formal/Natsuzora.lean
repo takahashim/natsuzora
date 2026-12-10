@@ -11,3 +11,4 @@ import Natsuzora.LexGrammar
 import Natsuzora.LexProofs
 import Natsuzora.TrimProofs
 import Natsuzora.EndToEnd
+import Natsuzora.RenderExamples

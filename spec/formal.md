@@ -258,12 +258,25 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 ### 証明していない性質
 
 - `applyTrim` が、テキストごとに、どの trim をどの順で適用するかを、トークン列から直接決める形（`bnf.md` の trim の規則に対応する別の定義）で書くこと。個別の規則、タグとテキストへの影響（`applyTrim_tags`、`applyTrim_texts`）、`spec.md` の例は固定したが、テキストごとの結果を、定義の再実装なしに一意に決める定理は書いていない。
-- `render` の例を Lean の `rfl` で評価すること。定義を計算させる評価が重く、マシンの負荷が大きいので、仕様の例は共有テストと Lean ワーカーの照合に任せる。
+- `render` の例の網羅。`RenderExamples.lean` には 4 件（変数のエスケープ、`if` と `else`、シャドーイング、修飾子の表のエラー）がある。`include` と trim を含む例は、パーシャルの字句解析と構文解析の結果を与える必要があり、まだ書いていない。仕様の例の網羅は、共有テストと Lean ワーカーの照合が受け持つ。
 - `lex` の出力が、入力のテキストとタグの連結に戻ること（字句解析の保存性）。
+
+## `render` の例
+
+`render` を `rfl` で評価させると、字句解析、構文解析、評価のすべてを Lean に計算させるので、重くなる。
+`RenderExamples.lean` では、計算させる代わりに、次の 3 つを与える。
+
+1. トークン列：`WFToks` と `unlex`（`tokenize_iff` で `tokenize` が成功する）。
+2. 項目の列の導出：`Derives`（`parse_iff` で `parse` が成功する）。
+3. 節点の評価：`var_escapes`、`if_true_branch`、`each_shadowing`、`var_stringify_error` など、証明した規則。
+
+この組み合わせは `render_ok_of` と `render_error_of` にまとめてある。
+1 件の例の証明は 20 行ほどで、`check.sh` の中で 1 秒ほどで検査される（メモリは Lean の基準の約 700 MB のまま）。
+この形は、計算の量が例の大きさによらず、与えた導出の大きさだけで決まる。
 
 ## CI
 
-- Lean は elan で入れ、`formal/.lake` をキャッシュする（`.github/workflows/formal.yml`）。ビルドは `formal/check.sh` で行う。証明の検査は軽く（全体で約 20 秒、プロセス 1 つが約 800 MB）、`lakefile.lean` で Lean のメモリを 3 GB に絞ってある。重くなるのは、`render` の例を `rfl` で評価させたときと、全列挙の照合（数十万〜数百万件）である。前者は Lean に入れず、共有テストと Lean ワーカーの照合に任せる。
+- Lean は elan で入れ、`formal/.lake` をキャッシュする（`.github/workflows/formal.yml`）。ビルドは `formal/check.sh` で行う。証明の検査は軽く（全体で約 20 秒、プロセス 1 つが約 800 MB）、`lakefile.lean` で Lean のメモリを 3 GB に絞ってある。重くなるのは、`render` の例を `rfl` で評価させたときと、全列挙の照合（数十万〜数百万件）である。前者は、`render` を計算させず、証明した定理を組み合わせて示す（`RenderExamples.lean`、下の「`render` の例」）。
 - PR と push では、共有テストを Lean で確かめ、小さな N の全列挙で Rust、Ruby と照合する。証明は `lake build` が検査する。
 - PR と push の照合には、生成器による 512 ケースも含める。大きな N の全列挙と、生成器による大量のケースは夜間に回す（未実装）。
 

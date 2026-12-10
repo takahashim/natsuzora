@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")"
 for m in Error Value Lexer Parser Eval Proofs Grammar ParseTag ParseBlocks \
-         LexGrammar LexProofs TrimProofs EndToEnd; do
+         LexGrammar LexProofs TrimProofs EndToEnd RenderExamples; do
   nice -n 19 lake build "Natsuzora.$m"
 done
 # 上の一覧にないモジュールと、ワーカーと生成器
