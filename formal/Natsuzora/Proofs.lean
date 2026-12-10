@@ -238,4 +238,118 @@ theorem each_empty (inc : IncludeFn) (env : Env) (p : Path) (name : String)
     renderNode inc env (.eachN p name body) = .ok "" := by
   simp [renderNode, hr, bind, Except.bind, pure, Except.pure]
 
+/-! ### §4.4 修飾子の表 -/
+
+theorem modifier_none_null : stringifyWith .none .null = .error .type := rfl
+theorem modifier_none_empty : stringifyWith .none (.str "") = .ok "" := rfl
+theorem modifier_none_value (i : Int) : stringifyWith .none (.int i) = .ok (toString i) := rfl
+theorem modifier_nullable_null : stringifyWith .nullable .null = .ok "" := rfl
+theorem modifier_nullable_empty : stringifyWith .nullable (.str "") = .ok "" := rfl
+theorem modifier_nullable_value (s : String) : stringifyWith .nullable (.str s) = .ok s := rfl
+theorem modifier_required_null : stringifyWith .required .null = .error .type := rfl
+theorem modifier_required_empty : stringifyWith .required (.str "") = .error .type := rfl
+/-- `!` は空文字列を拒むが、数値 0 は許す。 -/
+theorem modifier_required_zero : stringifyWith .required (.int 0) = .ok "0" := rfl
+theorem modifier_required_value (s : String) (h : s ≠ "") :
+    stringifyWith .required (.str s) = .ok s := by
+  unfold stringifyWith
+  split <;> simp_all [Value.stringify, pure, Except.pure]
+
+/-! ### §4.5.1 if と unless -/
+
+theorem if_true_branch (inc : IncludeFn) (env : Env) (p : Path) (v : Value) (t : List Node)
+    (e : Option (List Node)) (hr : env.resolve p = .ok v) (ht : v.truthy = true) :
+    renderNode inc env (.ifN p t e) = renderNodes inc env t := by
+  unfold renderNode
+  simp only [hr, bind, Except.bind, ht]
+  rfl
+
+theorem if_false_without_else (inc : IncludeFn) (env : Env) (p : Path) (v : Value) (t : List Node)
+    (hr : env.resolve p = .ok v) (ht : v.truthy = false) :
+    renderNode inc env (.ifN p t none) = .ok "" := by
+  simp [renderNode, hr, ht, bind, Except.bind, pure, Except.pure]
+
+theorem if_false_with_else (inc : IncludeFn) (env : Env) (p : Path) (v : Value) (t b : List Node)
+    (hr : env.resolve p = .ok v) (ht : v.truthy = false) :
+    renderNode inc env (.ifN p t (some b)) = renderNodes inc env b := by
+  simp [renderNode, hr, ht, bind, Except.bind]
+
+theorem unless_false_branch (inc : IncludeFn) (env : Env) (p : Path) (v : Value) (body : List Node)
+    (hr : env.resolve p = .ok v) (ht : v.truthy = false) :
+    renderNode inc env (.unlessN p body) = renderNodes inc env body := by
+  simp [renderNode, hr, ht, bind, Except.bind]
+
+theorem unless_true_branch (inc : IncludeFn) (env : Env) (p : Path) (v : Value) (body : List Node)
+    (hr : env.resolve p = .ok v) (ht : v.truthy = true) :
+    renderNode inc env (.unlessN p body) = .ok "" := by
+  simp [renderNode, hr, ht, bind, Except.bind, pure, Except.pure]
+
+/-! ### §4.5.3 unsecure -/
+
+/-- `unsecure` は文字列化の結果をそのまま出し、エスケープしない。 -/
+theorem unsecure_not_escaped (inc : IncludeFn) (env : Env) (p : Path) (v : Value)
+    (hr : env.resolve p = .ok v) :
+    renderNode inc env (.unsecure p) = v.stringify := by
+  simp [renderNode, hr, bind, Except.bind]
+
+/-! ### §5.1 名前解決の優先順位 -/
+
+/-- 内側のスコープの束縛は、同じ名前のルートのキーより優先される（`include` の引数も同じ）。 -/
+theorem lookup_scope_before_root (env : Env) (sc : List (String × Value)) (k : String) (v : Value)
+    (h : assoc k sc = some v) :
+    ({ env with scopes := sc :: env.scopes } : Env).lookup k = some v := by
+  simp [Env.lookup, h]
+
+/-- どのスコープにもなければ、ルートを引く。 -/
+theorem lookup_root_fallback (root : List (String × Value)) (k : String) :
+    ({ root := root } : Env).lookup k = assoc k root := by
+  simp [Env.lookup]
+
+/-! ### §2.2 予約語と識別子 -/
+
+/-- 予約語は識別子にならない。 -/
+theorem ident_rejects_reserved : ∀ w ∈ reserved, ident w.toList = none := by decide
+
+/-- `_` で始まる名前は識別子にならない（§5.2）。 -/
+theorem ident_rejects_underscore (cs : List Char) : ident ('_' :: cs) = none := by
+  simp [ident, isAlpha]
+
+/-- 識別子は英字で始まる。 -/
+theorem ident_starts_with_alpha (w : List Char) (s : String) (h : ident w = some s) :
+    ∃ c cs, w = c :: cs ∧ isAlpha c = true := by
+  cases w with
+  | nil => simp [ident] at h
+  | cons c cs =>
+    by_cases hc : isAlpha c = true
+    · exact ⟨c, cs, rfl, hc⟩
+    · simp [ident, hc] at h
+
+/-! ### 評価の合成 -/
+
+/-- 節点の列の評価は、前半と後半の評価の連結である。前半が失敗すれば、後半は評価されない。 -/
+theorem renderNodes_append (inc : IncludeFn) (env : Env) (a b : List Node) :
+    renderNodes inc env (a ++ b) = (do
+      let x ← renderNodes inc env a
+      let y ← renderNodes inc env b
+      pure (x ++ y)) := by
+  induction a with
+  | nil =>
+    cases h : renderNodes inc env b <;>
+      simp [renderNodes, h, bind, Except.bind, pure, Except.pure]
+  | cons n ns ih =>
+    simp only [List.cons_append, renderNodes, ih]
+    cases h1 : renderNode inc env n <;> simp [h1, bind, Except.bind]
+    cases h2 : renderNodes inc env ns <;> simp [h2, bind, Except.bind]
+    cases h3 : renderNodes inc env b <;>
+      simp [h3, bind, Except.bind, pure, Except.pure, String.append_assoc]
+
+/-- テキストだけの列は、そのテキストの連結になる。 -/
+theorem renderNodes_texts (inc : IncludeFn) (env : Env) (ss : List String) :
+    renderNodes inc env (ss.map Node.text) = .ok (String.join ss) := by
+  induction ss with
+  | nil => rfl
+  | cons s ss ih =>
+    simp only [List.map_cons, renderNodes, renderNode, ih, bind, Except.bind, pure, Except.pure]
+    rw [String.join_cons]
+
 end Natsuzora
