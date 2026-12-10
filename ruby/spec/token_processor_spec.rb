@@ -32,7 +32,7 @@ RSpec.describe Natsuzora::Lexer::TokenProcessor do
   end
 
   describe 'process_tag when CLOSE is missing' do
-    it 'consumes all remaining tokens' do
+    it 'raises an unclosed tag error (spec section 6)' do
       tokens = [
         tok(:TEXT, 'hello'),
         tok(:HASH, '#'),
@@ -41,9 +41,7 @@ RSpec.describe Natsuzora::Lexer::TokenProcessor do
         tok(:IDENT, 'x')
       ]
 
-      result = process(tokens)
-      # TEXT is appended, then all remaining tokens (no CLOSE) are emitted
-      expect(result.map(&:type)).to eq(%i[TEXT HASH KW_IF WHITESPACE IDENT])
+      expect { process(tokens) }.to raise_error(Natsuzora::LexerError, /Unclosed tag/)
     end
   end
 

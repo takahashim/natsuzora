@@ -46,8 +46,10 @@ module Natsuzora
           return close_idx + 1
         end
 
+        raise_unclosed_tag!(tag_tokens) unless close_idx
+
         emit_tag_tokens(tag_tokens)
-        close_idx ? close_idx + 1 : @tokens.length
+        close_idx + 1
       end
 
       def append_text(token)
@@ -145,6 +147,12 @@ module Natsuzora
         return nil unless bytes[idx] == 0x0D # \r
 
         bytes[idx + 1] == 0x0A ? 2 : 1
+      end
+
+      # A tag that never closes (spec section 6), e.g. `{[-` at EOF.
+      def raise_unclosed_tag!(tag_tokens)
+        first = tag_tokens.first
+        raise LexerError.new('Unclosed tag', line: first.line, column: first.column)
       end
 
       def raise_unclosed_comment!(tag_tokens)
