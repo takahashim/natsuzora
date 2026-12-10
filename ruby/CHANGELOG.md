@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+### Changed
+- Spec v4.2. Templates and partials must be valid UTF-8 (RFC 3629);
+  otherwise `ParseError` (`LexerError`), checked in `Lexer` before lexing. The
+  bytes are read as UTF-8 whatever encoding the string declares.
+- Strings and object keys in the input data must be valid UTF-8; otherwise
+  `TypeError` (`Payload`).
+- `lexer_kit` is now `~> 0.8.0` (the precompiled lexers in `data/lexers/*.lkt1`
+  are built with 0.8 and older formats cannot be read).
+
+### Fixed
+- An include name segment that is a reserved word (`/true`, `/include`, ...)
+  is now a `ParseError` (reserved word), as `bnf.md` requires.
+- A tag that never closes at the end of the input (`{[`, `{[-`) is a
+  `LexerError`.
+
 ## 0.4.1
 
 ### Added

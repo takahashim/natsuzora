@@ -3,7 +3,7 @@
 Monorepo-wide changelog (spec, Rust, Ruby, tree-sitter).
 Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
-## Unreleased
+## 0.5.0
 
 ### Added
 - Formal specification in Lean 4 (`formal/`, `spec/formal.md`): the Lean
@@ -40,6 +40,10 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   compared with the Lean worker (`lean_agrees`).
 
 ### Changed
+- **Stricter input (can reject templates that were accepted before):** invalid
+  UTF-8 in a template or partial is a parse error (Ruby: a string in the input
+  data is a type error); an include name segment that is a reserved word is
+  an error; a tag that never closes at the end of the input is a syntax error.
 - Spec v4.2 (`spec/spec.md`, `spec/bnf.md`): adds 2.0 (invalid UTF-8 is a
   parse error), clarifies 4.3.3 (trim of emptied texts), states that
   duplicate include argument names are a syntax error, and unifies
