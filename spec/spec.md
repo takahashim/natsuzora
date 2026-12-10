@@ -283,7 +283,7 @@ UNLESS_BLOCK ::= UNLESS_OPEN NODE* UNLESS_CLOSE
 
 ```bnf
 EACH_BLOCK ::= EACH_OPEN NODE* EACH_CLOSE
-EACH_OPEN  ::= TAG_OPEN HASH "each" PATH "as" IDENT TAG_CLOSE
+EACH_OPEN  ::= TAG_OPEN HASH WS? "each" WS+ PATH WS+ "as" WS+ IDENT WS? TAG_CLOSE
 ```
 - パスの評価結果はArrayでなければならない。
 - ループごとに新しいローカルスコープを作成し、要素を `as` で指定された変数名に束縛する。
@@ -301,7 +301,7 @@ Mapにはパスによるアクセスが可能だが、Arrayのインデックス
 #### 4.5.3 unsecure (エスケープなし出力)
 
 ```bnf
-UNSECURE_OUTPUT ::= TAG_OPEN "!" "unsecure" PATH TAG_CLOSE
+UNSECURE_OUTPUT ::= TAG_OPEN "!" "unsecure" WS+ PATH WS? TAG_CLOSE
 ```
 - `path`の値をHTMLエスケープせずに出力する。`path`で示すテキストファイルの内容が適切ではない場合、生成結果はHTMLとして正しい文書にならない危険性がある。使用には注意が必要である。
 - `unsecure` は通常の安全境界を外す構文であるため、テンプレート作成者は信頼済みHTMLにだけ使用し、ユーザー入力由来の値を渡す場合は呼び出し側でサニタイズ済みでなければならない。
@@ -338,11 +338,12 @@ COMMENT ::= TAG_OPEN "%"COMMENT_CONTENT TAG_CLOSE
 #### 4.5.5 include (構文)
 
 ```bnf
-INCLUDE_NODE ::= TAG_OPEN "!" "include" NAME (INCLUDE_ARG)* TAG_CLOSE
-INCLUDE_ARG  ::= IDENT "=" PATH
+INCLUDE_NODE ::= TAG_OPEN "!" "include" WS+ NAME (WS+ INCLUDE_ARG)* WS? TAG_CLOSE
+INCLUDE_ARG  ::= IDENT WS? "=" WS? PATH
 ```
 - `NAME`: `/`で始まるパーシャルの論理名。`IDENT` をセグメントとして `/` で連結したもの（`bnf.md`）。セグメントは `[A-Za-z][A-Za-z0-9_]*` で、予約語（2.2）は使えない（予約語の使用は構文エラー）。`.` `..` `\` `//` などは禁止。
 - `INCLUDE_ARG`: `key=value` 形式でパーシャルに渡す引数。`key`は識別子、`value`はパス参照のみ。
+- ここに書いた文法は要約で、規範は `bnf.md` である。
 
 ##### 設計意図
 

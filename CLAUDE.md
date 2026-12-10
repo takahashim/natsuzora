@@ -7,7 +7,7 @@ Natsuzoraは「表示専用」のミニテンプレート言語で、Rust・Ruby
 
 ```
 natsuzora/
-├── spec/           # 言語仕様（spec.md v4.0, bnf.md）
+├── spec/           # 言語仕様（spec.md v4.1, bnf.md）
 ├── tests/          # 共有テストケース（*.json）
 ├── rust/           # Rust実装
 ├── ruby/           # Ruby実装
@@ -91,7 +91,7 @@ Lexer → Token[] → Parser → AST::Template → Renderer → String
 
 ### 予約語
 
-`if`, `unless`, `else`, `each`, `as`, `unsecure`, `true`, `false`, `null`, `include`
+`if`, `unless`, `else`, `each`, `as`, `in`, `of`, `unsecure`, `true`, `false`, `null`, `include`
 
 ### 禁止プレフィックス
 

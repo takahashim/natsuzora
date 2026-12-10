@@ -7,7 +7,7 @@ module Natsuzora
       # Validate an identifier (variable name, each binding, include argument key)
       #
       # Rules:
-      # - Cannot be a reserved word (if, unless, each, as, unsecure, true, false, null, include)
+      # - Cannot be a reserved word (if, unless, else, each, as, in, of, unsecure, true, false, null, include)
       # - Cannot start with '_' (reserved for internal use)
       # - Cannot contain '@' (reserved for future use)
       def validate_identifier!(name, line: nil, column: nil)
