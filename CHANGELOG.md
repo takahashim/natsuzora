@@ -15,11 +15,16 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 ### Changed
 - Spec: out-of-range integers and data that is not an object are type
   errors, checked over the whole input data (3.2); the order of checks
-  (6); which text a trim applies to (4.3.3).
+  (6); which text a trim applies to (4.3.3); the order in which an
+  `include` is evaluated (4.6.2.1); include name segments cannot be
+  reserved words (4.5.5).
 
 ### Fixed
 - Rust, Ruby: a tag that never closes at the end of the input (`{[`,
   `{[-`) was silently accepted; it is now a syntax error (spec 6).
+- Rust, Ruby: an include name segment that is a reserved word other than
+  `if`, `unless`, `else`, `each`, `as` (`/true`, `/include`, ...) was
+  accepted; it is now a reserved word error (spec 4.5.5).
 
 ## 0.4.1
 

@@ -57,49 +57,79 @@ def stringifyWith : Modifier → Value → Except Error String
   | .required, .str "" => throw .type
   | .required, v => v.stringify
 
+/-- 評価の中で `include` を処理する関数。呼び出し側の環境、名前、引数を受け取り、出力を返す。 -/
+abbrev IncludeFn := Env → String → List (String × Path) → Except Error String
+
 mutual
-  def renderNodes (env : Env) : List Node → Except Error String
+  def renderNodes (inc : IncludeFn) (env : Env) : List Node → Except Error String
     | [] => pure ""
     | n :: ns => do
-      let a ← renderNode env n
-      let b ← renderNodes env ns
+      let a ← renderNode inc env n
+      let b ← renderNodes inc env ns
       pure (a ++ b)
 
-  def renderNode (env : Env) : Node → Except Error String
+  def renderNode (inc : IncludeFn) (env : Env) : Node → Except Error String
     | .text s => pure s
     | .var p m => do escape <$> (stringifyWith m (← env.resolve p))
     | .unsecure p => do (← env.resolve p).stringify
     | .ifN p t e => do
-      if (← env.resolve p).truthy then renderNodes env t
+      if (← env.resolve p).truthy then renderNodes inc env t
       else match e with
-        | some b => renderNodes env b
+        | some b => renderNodes inc env b
         | none => pure ""
     | .unlessN p body => do
-      if (← env.resolve p).truthy then pure "" else renderNodes env body
+      if (← env.resolve p).truthy then pure "" else renderNodes inc env body
     | .eachN p name body => do
       match ← env.resolve p with
       | .arr items =>
         let outs ← items.mapM fun it => do
           if env.binds name then throw .shadowing
-          renderNodes { env with scopes := [(name, it)] :: env.scopes } body
+          renderNodes inc { env with scopes := [(name, it)] :: env.scopes } body
         pure (String.join outs)
       | _ => throw .type
+    | .includeN name args => inc env name args
 end
 
-def render (source : String) (data : Value) : Outcome :=
+/-- §4.6：パーシャルを名前から中身への写像で受け取り、`include` を評価する。
+
+`include` の評価は、次の順に進む（Rust と Ruby の実装と同じ順序）。
+1. 呼び出し中の `include` に同じ名前があれば `IncludeError`（§4.6.3）。
+2. パーシャルがなければ `IncludeError`（§4.6.1）。
+3. パーシャルの字句と構文を解析する。失敗すれば、構文エラー（§6）。
+4. 引数を、呼び出し元の環境で評価する（§4.6.2）。
+5. 引数だけを束縛した新しいスコープを、呼び出し元のスコープの上に積んで本体を評価する。
+   この束縛では、シャドーイングを検査しない（§5.2）。
+
+`fuel` は入れ子の深さの上限で、呼び出し中の名前が重ならないことから、パーシャルの数に
+1 を足せば足りる。 -/
+def renderLevel (partials : List (String × String)) :
+    Nat → List String → Env → List Node → Except Error String
+  | 0, _, _, _ => throw .include
+  | n + 1, stack, env, nodes =>
+    renderNodes (fun env name args => do
+      if stack.contains name then throw .include
+      let some src := partials.lookup name | throw .include
+      let items ← match tokenize src with
+        | .error e => throw e
+        | .ok toks => pure (applyTrim toks)
+      let some body := parse items | throw .parse
+      let bound ← args.mapM fun (k, p) => do pure (k, ← env.resolve p)
+      renderLevel partials n (name :: stack) { env with scopes := bound :: env.scopes } body)
+      env nodes
+
+def render (source : String) (data : Value) (partials : List (String × String) := []) : Outcome :=
   match tokenize source with
   | .error e => .error e
   | .ok toks =>
     match parse (applyTrim toks) with
     | none => .error .parse
-    | some (nodes, sawInclude) =>
-      if sawInclude then .unsupported
-      else match data with
-        | .obj kvs =>
-          if !data.validRoot then .error .type
-          else match renderNodes { root := kvs } nodes with
-            | .ok out => .ok out
-            | .error e => .error e
-        | _ => .error .type
+    | some nodes =>
+      match data with
+      | .obj kvs =>
+        if !data.validRoot then .error .type
+        else match renderLevel partials (partials.length + 1) [] { root := kvs } nodes with
+          | .ok out => .ok out
+          | .error e => .error e
+      | _ => .error .type
 
 end Natsuzora

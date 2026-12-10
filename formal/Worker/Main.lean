@@ -31,7 +31,10 @@ def handle (line : String) : IO Json := do
   let id := req.getObjValD "id"
   let template ← IO.ofExcept (req.getObjValAs? String "template")
   let data := decode (req.getObjValD "data")
-  return respond id (render template data)
+  let partials := match req.getObjValD "partials" with
+    | .obj kvs => kvs.toList.filterMap fun (k, v) => (v.getStr?.toOption.map fun s => (k, s))
+    | _ => []
+  return respond id (render template data partials)
 
 partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
   let line ← stdin.getLine

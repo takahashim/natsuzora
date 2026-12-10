@@ -3,7 +3,7 @@ import Natsuzora.Lexer
 /-! 構文解析（`spec/bnf.md`、spec.md §4.2、§4.4〜§4.5、§2.2）。
 
 タグの内側を bnf.md の規則に従って読み、ブロックの対応を取って木にする。
-`include` は段階4で定義するまで、木を作らずに印だけ付ける。 -/
+`include`（§4.5.5）の名前は `NAME ::= "/" IDENT ("/" IDENT)*`、引数は `IDENT WS? "=" WS? PATH`。 -/
 
 namespace Natsuzora
 
@@ -23,7 +23,7 @@ inductive Tag where
   | unlessClose
   | eachOpen (p : Path) (name : String)
   | eachClose
-  | include
+  | include (name : String) (args : List (String × Path))
 
 inductive Node where
   | text (s : String)
@@ -32,6 +32,7 @@ inductive Node where
   | ifN (p : Path) (thenB : List Node) (elseB : Option (List Node))
   | unlessN (p : Path) (body : List Node)
   | eachN (p : Path) (name : String) (body : List Node)
+  | includeN (name : String) (args : List (String × Path))
 
 /-- §2.2 の予約語。 -/
 def reserved : List String :=
@@ -65,6 +66,36 @@ def path (cs : List Char) : Option (Path × List Char) :=
   let (run, rest) := cs.span (fun c => isIdChar c || c == '.')
   if run.isEmpty then none else
   ((String.ofList run).splitOn "." |>.mapM (fun s => ident s.toList)).map (fun p => (p, rest))
+
+/-- `NAME`：`/` で始まり、`IDENT` を `/` でつないだもの。 -/
+def includeName (cs : List Char) : Option (String × List Char) :=
+  let (run, rest) := cs.span (fun c => isIdChar c || c == '/')
+  match (String.ofList run).splitOn "/" with
+  | "" :: segs =>
+    if segs.isEmpty || !segs.all (fun s => (ident s.toList).isSome) then none
+    else some (String.ofList run, rest)
+  | _ => none
+
+/-- `INCLUDE_ARG ::= IDENT WS? "=" WS? PATH` を、空白で区切って読めるだけ読む。
+各引数は 1 文字以上を読むので、燃料は残りの長さで足りる。 -/
+def includeArgs : Nat → List Char → Option (List (String × Path) × List Char)
+  | 0, r => some ([], r)
+  | n + 1, r =>
+    match r with
+    | c :: _ =>
+      if !isWs c then some ([], r) else
+      let r := wsOpt r
+      if r.isEmpty then some ([], r) else do
+        let (k, r) := word r
+        let key ← ident k
+        let r := wsOpt r
+        match r with
+        | '=' :: r =>
+          let (p, r) ← path (wsOpt r)
+          let (rest, r) ← includeArgs n r
+          some ((key, p) :: rest, r)
+        | _ => none
+    | [] => some ([], [])
 
 def parseTag (inner : List Char) : Option Tag :=
   match inner with
@@ -106,7 +137,15 @@ def parseTag (inner : List Char) : Option Tag :=
       let r ← wsPlus r
       let (p, r) ← path r
       if (wsOpt r).isEmpty then some (.unsecure p) else none
-    | "include" => some .include
+    | "include" => do
+      let r ← wsPlus r
+      let (name, r) ← includeName r
+      let (args, r) ← includeArgs (r.length + 1) r
+      if !(wsOpt r).isEmpty then none else
+      -- 同じ IDENT の引数は二つ書けない（bnf.md の禁止事項）
+      let keys := args.map Prod.fst
+      if keys.eraseDups.length != keys.length then none else
+      some (.include name args)
     | _ => none
   | _ => do
     let (p, r) ← path (wsOpt inner)
@@ -133,7 +172,6 @@ structure Frame where
 structure PState where
   top : List Node := []
   stack : List Frame := []
-  sawInclude : Bool := false
 
 def PState.add (st : PState) (n : Node) : PState :=
   match st.stack with
@@ -152,7 +190,7 @@ def PState.step (st : PState) : Item → Option PState
     match ← parseTag inner with
     | .var p m => some (st.add (.var p m))
     | .unsecure p => some (st.add (.unsecure p))
-    | .include => some { st with sawInclude := true }
+    | .include name args => some (st.add (.includeN name args))
     | .ifOpen p => some { st with stack := { kind := .ifK p } :: st.stack }
     | .unlessOpen p => some { st with stack := { kind := .unlessK p } :: st.stack }
     | .eachOpen p name => some { st with stack := { kind := .eachK p name } :: st.stack }
@@ -176,9 +214,8 @@ def PState.step (st : PState) : Item → Option PState
       | { kind := .eachK p name, cur, .. } :: fs => some (PState.add { st with stack := fs } (.eachN p name cur.reverse))
       | _ => none
 
-/-- 木と、`include` を含んでいたか。 -/
-def parse (items : List Item) : Option (List Node × Bool) := do
+def parse (items : List Item) : Option (List Node) := do
   let st ← items.foldlM PState.step {}
-  if st.stack.isEmpty then some (st.top.reverse, st.sawInclude) else none
+  if st.stack.isEmpty then some st.top.reverse else none
 
 end Natsuzora

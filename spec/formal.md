@@ -145,19 +145,19 @@ Ruby と Rust の例外を正規名に写す対応表は、difftest.md のもの
 | `ShadowingError` | `ShadowingError` |
 | `IncludeError` | `IncludeError` |
 
-`IncludeError` を期待するケースは、いまの共有テストに1件もない。
-段階 4 の前に、循環するケースと、パーシャルが見つからないケースを `tests/include.json` に足す。
+`IncludeError` を期待するケースは、段階 4 の前に、循環するケースとパーシャルが見つからないケースを `tests/include.json` に足した。
 
 ### 全列挙
 
 `Enum/Main.lean` が、ケースを JSONL で書き出す。
 ドライバはこの JSONL を読み、各ケースを Lean ワーカー、Rust 実装、Ruby ワーカーに与えて比べる。
-生成器は2通りある。
+生成器は3通りある。
 
 ```bash
 cd formal && lake build worker enum
 .lake/build/bin/enum 5 $'{[]}-% \na' > chars.jsonl     # 文字の列。字句と trim を突く
 .lake/build/bin/enum frag 3 > frag.jsonl              # タグの断片の列。構文と評価を突く
+.lake/build/bin/enum include 3 > include.jsonl       # include とパーシャルの組。循環と欠落を突く
 cd ../rust
 NATSUZORA_DIFFTEST_LEAN_CMD=formal/.lake/build/bin/worker \
   NATSUZORA_DIFFTEST_CASES=../chars.jsonl cargo test --release -p natsuzora-difftest --test lean_check
@@ -166,6 +166,7 @@ NATSUZORA_DIFFTEST_LEAN_CMD=formal/.lake/build/bin/worker \
 文字の列では、`{`、`[`、`]`、`}`、`-`、`%`、空白、改行、`a` を使った。
 ほかに、`\r` とタブを加えた集合と、タグの形を作る `#`、`/`、`x`、`.`、`?`、`!` を加えた集合でも走らせた。
 断片の列では、断片（タグ、trim つきのタグ、テキスト、コメント、エスケープ、構文の誤り）23 個と、型や null や空や未定義や反復変数との衝突を含む 6 つのデータを組み合わせる。
+include の列では、include と each と if の断片 12 個を並べ、`/a` と `/b` の中身（なし、または本体 8 種）の 81 通りの組と、2 つのデータに対して書き出す。
 ケースの数は文字や断片の種類の N 乗で増えるので、検査の種類ごとに使うものを分けて N を伸ばす。
 
 文字の抽象化には限界がある。
@@ -190,7 +191,7 @@ NATSUZORA_DIFFTEST_LEAN_CMD=formal/.lake/build/bin/worker \
 ## 段階
 
 1つの段階を1つの PR にする。
-段階 1〜3 は実装した。実行した範囲と見つかったことは「段階 1〜3 の結果」に書く。
+段階 1〜4 は実装した。実行した範囲と見つかったことは「段階 1〜4 の結果」に書く。
 
 1. **ドライバの一般化**：JSONL からケースを読む入口と、外部のワーカーとの比較を足す。Lean ワーカーはまだないので、Ruby ワーカーを外部のワーカーとして使い、動作を確かめる。
 2. **字句と trim**：テキスト、コメント、デリミタのエスケープ、trim を Lean で定義する。それ以外のタグを含む入力は対象外とする。共有テストは `comment.json` と `delimiter_escape.json` のうち、対象外にならないケースで確かめる。全列挙で Rust、Ruby と照合する。
@@ -199,11 +200,13 @@ NATSUZORA_DIFFTEST_LEAN_CMD=formal/.lake/build/bin/worker \
 5. **生成器による照合**：difftest の生成器が作ったケースを、Lean ワーカーとも比べる。この段階から、対象外の応答をハーネスエラーとして扱う。
 6. **証明**：上の性質を証明する。段階 2〜4 の途中で、定義ができた部分から進めてもよい。
 
-## 段階 1〜3 の結果
+## 段階 1〜4 の結果
 
-- **照合の範囲。** 共有テスト 274 件のうち 257 件が Lean と一致し、17 件（include）が対象外である。全列挙は、文字の列の長さ 6 まで（約 60 万件）、`\r` とタブを加えた長さ 5（約 18 万件）、タグの形を作る文字の長さ 5（約 27 万件）、断片の列の長さ 4（約 175 万件）で、Rust、Ruby、Lean が全件一致した。
+- **照合の範囲。** 共有テスト 313 件（段階 4 で include のケースを 36 件足した）が、対象外なしで Lean と一致した。全列挙は、文字の列の長さ 6 まで（約 60 万件）、`\r` とタブを加えた長さ 5（約 18 万件）、タグの形を作る文字の長さ 5（約 27 万件）、断片の列の長さ 4（約 175 万件）で、Rust、Ruby、Lean が全件一致した。
 - **見つかった実装の誤り。** Rust と Ruby は、入力が `{[` や `{[-` で終わると、閉じていないタグを黙って受理していた。spec.md §6 は閉じ忘れを構文エラーとしているので、両実装を直し、`tests/errors.json` にケースを足した。タグの内側にトークンがある閉じ忘れは、もともと後段の構文解析で失敗していた。
 - **trim の定義。** spec.md の手順は「直前のテキストノード」としか書いていなかった。両実装はテキストをタグで区切ったトークンの単位で動き、左 trim はコメントやほかのタグをまたいで最後のテキストに効き、右 trim はテキストが現れるまで持ち越される。Lean の定義はこの挙動を写し、spec.md §4.3.3 に書き足した。
+- **include の定義。** パーシャルは、名前から中身への写像として受け取る。評価の順序は、循環の検査、パーシャルの読み込みと解析、引数の評価、本体の評価で、Rust と Ruby の実装がこの順に動いていたので、spec.md §4.6.2.1 に書いた。評価されない分岐の `include` は、パーシャルがなくても、構文エラーがあっても失敗しない。include の列の長さ 3（約 31 万件、結果は成功が約 3%、`IncludeError` が約 11%、そのほか 4 種のエラー）で、Rust、Ruby、Lean が全件一致した。
+- **include 名の予約語。** `/true` や `/include` のように予約語を名前の区間に使う入力を、Rust と Ruby はどちらも受理していた（`/if` など 5 語は拒否）。bnf.md は名前を `IDENT`（予約語を除く）としているので、7 語（`in`、`of`、`unsecure`、`true`、`false`、`null`、`include`）を構文エラーにし、spec.md §4.5.5 に書いた。
 - **全列挙が拾いにくいもの。** 断片の列は、成功するケースが約 6% にとどまる。ブロックの対応が取れた入力は、生成器による照合（段階 5）で増やす。
 
 ## CI
@@ -230,7 +233,7 @@ NATSUZORA_DIFFTEST_LEAN_CMD=formal/.lake/build/bin/worker \
 
 ## 実行時の注意
 
-Lean ワーカーが対象外と答えるのは、いまは `include` を含む入力だけである。
+Lean ワーカーが対象外と答える入力は、いまはない。
 
 ## 非目標
 
