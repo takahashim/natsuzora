@@ -1,9 +1,9 @@
-import Natsuzora.RenderExamples
+import Natsuzora.RenderParsed
 
 /-! 自動生成：`gen_golden.rb` が `golden.json` から書き出す。手で直さない。
 
-`render` の例を、3 段に分けて示す（`RenderExamples.lean` の `render_stage`）。
-各例の節点の列は、`front` が計算した値を書き込んである。 -/
+`render` の例を、3 段に分けて示す（`RenderExamples.lean` の `render_stage`、`RenderParsed.lean` の
+`render_stageP`）。各例の節点の列と、パーシャルの解析結果は、`front` が計算した値を書き込んである。 -/
 
 namespace Natsuzora
 
@@ -61,7 +61,7 @@ example : render "a\n  {[- x -]}  \nb" (.obj [("x", .str "X")]) [] = .ok "a\nXb"
 
 /-- include argument may repeat a caller variable -/
 example : render "{[!include /p x=y ]}" (.obj [("x", .str "X"), ("y", .str "Y")]) [("/p", "{[ x ]}")] = .ok "Y" := by
-  render_stage [Natsuzora.Node.includeN "/p" [("x", ["y"])]]
+  render_stageP [Natsuzora.Node.includeN "/p" [("x", ["y"])]] [("/p", Except.ok [Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none)])]
 
 /-- each variable cannot shadow a root key -/
 example : render "{[#each xs as x]}{[/each]}" (.obj [("x", .str "X"), ("xs", .arr [.int (1)])]) [] = .error .shadowing := by

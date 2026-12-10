@@ -258,26 +258,37 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 ### 証明していない性質
 
 - `applyTrim` が、テキストごとに、どの trim をどの順で適用するかを、トークン列から直接決める形（`bnf.md` の trim の規則に対応する別の定義）で書くこと。個別の規則、タグとテキストへの影響（`applyTrim_tags`、`applyTrim_texts`）、`spec.md` の例は固定したが、テキストごとの結果を、定義の再実装なしに一意に決める定理は書いていない。
-- `render` の例の網羅。`RenderExamples.lean` には 4 件（変数のエスケープ、`if` と `else`、シャドーイング、修飾子の表のエラー）がある。`include` と trim を含む例は、パーシャルの字句解析と構文解析の結果を与える必要があり、まだ書いていない。仕様の例の網羅は、共有テストと Lean ワーカーの照合が受け持つ。
+- 共有テストにない入力についての、評価の全体にわたる性質（たとえば、`each` の反復の順序、`include` の引数の評価順など）。共有テストの全件は、`render` の定理として示した。それ以外は、字句、構文、評価の各段の定理（上）と、全列挙・生成器による照合が受け持つ。
 - `lex` の出力が、入力のテキストとタグの連結に戻ること（字句解析の保存性）。
 
 ## `render` の例
 
+共有テスト（`tests/*.json`）の全 313 件を、`render` についての定理として、Lean で示した
+（`Natsuzora/Shared/*.lean`）。`render src data partials = 期待する出力かエラー` が、そのまま定理の
+主張で、`gen_golden.rb --shared` が `tests/*.json` から書き出す。期待値を間違えれば、`rfl` か `decide` が失敗する。
+13 ファイルの合計は約 40 秒で、1 ファイルあたり最大約 600 MB である。
+
 `render ... = r` を、Lean に `rfl` で一度に計算させると、字句解析、構文解析、評価の計算が 1 つの等式の
 中で絡み、ブロック、`each`、`include`、trim、コメントを含む例で重くなる。実測では、21 件のうち
-9 件が、メモリを 1.5 GB 以上使って見張りに止められた。次の 3 つで、重さを避ける。
+9 件が、メモリを 1.5 GB 以上使って見張りに止められた。次の 4 つで、重さを避ける。
 
 1. **3 段に分ける**：字句と構文（`frontEnd src = some nodes`）、入力データの検査（`decide`）、節点の評価
    （`renderLevel ... nodes = r`）を、それぞれ `rfl` と `decide` で示す（`RenderExamples.lean` の
-   `render_stage`）。この形なら、21 件とも 0.6 秒、400〜450 MB で通る。
+   `render_stage`）。
 2. **節点の列を値として書く**：`nodes` を Lean に計算させて埋めると、未評価の式のまま次の段に渡って、
    かえって重くなる。そこで、節点の列は、コンパイル済みの実行ファイル `front` が `frontEnd` を計算した値を
-   書き込む。例は、`golden.json` の事例から、`gen_golden.rb` が `Natsuzora/RenderGolden.lean` に書き出す。
-   例を足すときは、`golden.json` に事例を足して、`ruby gen_golden.rb` を実行する。
-3. **循環する `include` は定理で示す**：再帰の展開が絡んで、3 段に分けても重い。`include` の 1 回分の規則
-   `includeStep_run` と、循環の定理 `include_cycle` を `rw` で当てる（`RenderInclude.lean`）。`show` や `exact`
-   で `renderNode` の定義を展開しながら照合させると、同じように重くなるので、`renderNode_includeN` を `rw`
-   で使う。
+   書き込む。
+3. **パーシャルも解析済みの値で与える**：`include` の評価の途中でパーシャルの字句解析を計算させると、
+   パーシャルが長いほど計算が急に増える（18 文字で 1.4 GB 超。循環する `include` の例もこれが原因だった）。
+   そこで、パーシャルを解析した結果（`frontErr`）を値として与える評価器 `renderLevelP` を用意し、元の評価器
+   と等しいこと（`renderLevel_eq_P`）を一般の定理として一度だけ示した（`RenderParsed.lean` の
+   `render_stageP`）。
+4. **生成する**：例は、`gen_golden.rb` が `golden.json`（手で選んだ 21 件）と `tests/*.json`（共有テストの全件）
+   から書き出す。例を足すときは、事例を足して、`check.sh` で `front` をビルドしてから、`ruby gen_golden.rb` と
+   `ruby gen_golden.rb --shared` を実行する。生成ファイルは手で直さない。
+
+`RenderExamples.lean` と `RenderInclude.lean` には、手で書いた例（3 段に分ける前の形、`include` の 1 回分の
+規則 `includeStep_run` を使った循環の例）が残っている。
 
 ## 重い処理の見張り
 

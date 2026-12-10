@@ -14,3 +14,5 @@ import Natsuzora.EndToEnd
 import Natsuzora.RenderExamples
 import Natsuzora.RenderInclude
 import Natsuzora.RenderGolden
+import Natsuzora.RenderParsed
+import Natsuzora.Shared

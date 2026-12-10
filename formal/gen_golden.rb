@@ -10,14 +10,22 @@
 # 使い方:
 #   cd formal && ./check.sh                 # front をビルドしておく
 #   ruby gen_golden.rb                      # RenderGolden.lean を書き出す
+#   ruby gen_golden.rb --shared             # 共有テスト ../tests/*.json の全件を Natsuzora/Shared/ に書き出す
 #   ruby gen_golden.rb --each /tmp/dir      # 例を 1 件ずつのファイルに書き出す（重さの切り分け用）
+#   ruby gen_golden.rb --cases ../tests/basic.json --out /tmp/Basic.lean --module Natsuzora.Basic
+#                                           # 共有テストなど、別の事例の一覧から書き出す
 
 require 'json'
 require 'open3'
 
 FRONT = File.expand_path('.lake/build/bin/front', __dir__)
-CASES = File.expand_path('golden.json', __dir__)
-OUT = File.expand_path('Natsuzora/RenderGolden.lean', __dir__)
+def option(name)
+  i = ARGV.index(name)
+  i && ARGV.delete_at(i) && ARGV.delete_at(i)
+end
+
+CASES = File.expand_path(option('--cases') || 'golden.json', __dir__)
+OUT = File.expand_path(option('--out') || 'Natsuzora/RenderGolden.lean', __dir__)
 
 ERRORS = {
   'SyntaxError' => 'parse', 'ParseError' => 'parse', 'ReservedWordError' => 'parse',
@@ -66,43 +74,83 @@ def lean_outcome(testcase)
   end
 end
 
-def front_nodes(templates)
-  input = templates.map { |t| JSON.generate(t) }.join("\n") << "\n"
-  out, status = Open3.capture2(FRONT, stdin_data: input)
+# front の出力。err が真なら、パーシャルの解析結果（`Except.ok [...]` など）を返す。
+def front_run(sources, err: false)
+  return [] if sources.empty?
+
+  input = sources.map { |t| JSON.generate(t) }.join("\n") << "\n"
+  args = err ? [FRONT, '--err'] : [FRONT]
+  out, status = Open3.capture2(*args, stdin_data: input)
   raise 'front failed' unless status.success?
 
   out.lines.map(&:chomp)
 end
 
-def example_text(testcase, nodes)
+def example_text(testcase, nodes, parsed_partials)
   data = lean_value(testcase['data'] || {})
-  claim = "render #{lean_string(testcase['template'])} (#{data.start_with?('.obj') ? data : ".obj []"}) " \
+  claim = "render #{lean_string(testcase['template'])} (#{data}) " \
           "#{lean_partials(testcase['partials'])} = #{lean_outcome(testcase)}"
-  tactic = nodes == 'none' ? 'render_stage_fail' : "render_stage #{nodes.sub(/\Asome /, '')}"
+  list = nodes.sub(/\Asome /, '')
+  tactic =
+    if nodes == 'none' then 'render_stage_fail'
+    elsif parsed_partials.empty? then "render_stage #{list}"
+    else "render_stageP #{list} [#{parsed_partials.join(', ')}]"
+    end
   "/-- #{testcase['name']} -/\nexample : #{claim} := by\n  #{tactic}\n"
 end
 
-cases = JSON.parse(File.read(CASES))
-nodes = front_nodes(cases.map { |c| c['template'] })
-examples = cases.zip(nodes).map { |c, n| [c['name'], example_text(c, n)] }
-
-if ARGV[0] == '--each'
-  dir = ARGV.fetch(1)
-  Dir.mkdir(dir) unless Dir.exist?(dir)
-  examples.each_with_index do |(_, text), i|
-    File.write(File.join(dir, format('g%02d.lean', i)), "import Natsuzora\nopen Natsuzora\n\n#{text}")
+def generate_examples(cases_path)
+  raw = JSON.parse(File.read(cases_path))
+  cases = raw.is_a?(Hash) ? raw.fetch('tests') : raw
+  nodes = front_run(cases.map { |c| c['template'] })
+  # パーシャルの解析結果は、全事例の分をまとめて 1 回で求める
+  partial_sources = cases.flat_map { |c| (c['partials'] || {}).values }
+  partial_results = front_run(partial_sources, err: true).each
+  cases.zip(nodes).map do |c, n|
+    parsed = (c['partials'] || {}).keys.map { |k| "(#{lean_string(k)}, #{partial_results.next})" }
+    [c['name'], example_text(c, n, parsed)]
   end
-else
-  File.write(OUT, <<~LEAN + examples.map(&:last).join("\n") + "\nend Natsuzora\n")
-    import Natsuzora.RenderExamples
+end
 
-    /-! 自動生成：`gen_golden.rb` が `golden.json` から書き出す。手で直さない。
+def file_text(examples, source)
+  <<~LEAN + examples.map(&:last).join("\n") + "\nend Natsuzora\n"
+    import Natsuzora.RenderParsed
 
-    `render` の例を、3 段に分けて示す（`RenderExamples.lean` の `render_stage`）。
-    各例の節点の列は、`front` が計算した値を書き込んである。 -/
+    /-! 自動生成：`gen_golden.rb` が `#{source}` から書き出す。手で直さない。
+
+    `render` の例を、3 段に分けて示す（`RenderExamples.lean` の `render_stage`、`RenderParsed.lean` の
+    `render_stageP`）。各例の節点の列と、パーシャルの解析結果は、`front` が計算した値を書き込んである。 -/
 
     namespace Natsuzora
 
   LEAN
+end
+
+def camel(name)
+  name.split('_').map(&:capitalize).join
+end
+
+case ARGV[0]
+when '--each'
+  dir = ARGV.fetch(1)
+  Dir.mkdir(dir) unless Dir.exist?(dir)
+  generate_examples(CASES).each_with_index do |(_, text), i|
+    File.write(File.join(dir, format('g%02d.lean', i)), "import Natsuzora.RenderParsed\nopen Natsuzora\n\n#{text}")
+  end
+when '--shared'
+  # 共有テスト（../tests/*.json）の全件を、Natsuzora/Shared/<名前>.lean に書き出す
+  out_dir = File.expand_path('Natsuzora/Shared', __dir__)
+  Dir.mkdir(out_dir) unless Dir.exist?(out_dir)
+  total = 0
+  Dir[File.expand_path('../tests/*.json', __dir__)].sort.each do |path|
+    examples = generate_examples(path)
+    name = camel(File.basename(path, '.json'))
+    File.write(File.join(out_dir, "#{name}.lean"), file_text(examples, "tests/#{File.basename(path)}"))
+    total += examples.size
+  end
+  puts "wrote #{total} examples to #{out_dir}"
+else
+  examples = generate_examples(CASES)
+  File.write(OUT, file_text(examples, File.basename(CASES)))
   puts "wrote #{OUT} (#{examples.size} examples)"
 end

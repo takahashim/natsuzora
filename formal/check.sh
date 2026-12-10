@@ -9,5 +9,9 @@ for m in Error Value Lexer Parser Eval Proofs Grammar ParseTag ParseBlocks \
          LexGrammar LexProofs TrimProofs EndToEnd RenderExamples RenderInclude RenderGolden; do
   ./guard.sh lake build "Natsuzora.$m"
 done
+# 共有テストの全件（gen_golden.rb --shared が書き出す）。1 ファイルずつ作るので、メモリは増え続けない
+for f in Natsuzora/Shared/*.lean; do
+  ./guard.sh lake build "Natsuzora.Shared.$(basename "$f" .lean)"
+done
 # 上の一覧にないモジュールと、ワーカーと生成器
 ./guard.sh lake build Natsuzora worker enum front

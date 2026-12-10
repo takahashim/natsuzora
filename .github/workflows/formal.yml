@@ -31,6 +31,13 @@ jobs:
         run: ./check.sh
         working-directory: formal
 
+      - name: Generated Lean examples are up to date
+        run: |
+          ruby gen_golden.rb
+          ruby gen_golden.rb --shared
+          git diff --exit-code Natsuzora
+        working-directory: formal
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
