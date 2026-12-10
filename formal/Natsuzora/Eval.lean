@@ -93,32 +93,35 @@ mutual
     | .includeN name args => inc env name args
 end
 
-/-- §4.6：パーシャルを名前から中身への写像で受け取り、`include` を評価する。
+/-- §4.6：`include` を 1 つ評価する。`recur` は、パーシャルの本体を、呼び出し中の名前の
+一覧と環境とともに評価する関数。
 
-`include` の評価は、次の順に進む（Rust と Ruby の実装と同じ順序）。
+評価は、次の順に進む（Rust と Ruby の実装と同じ順序）。
 1. 呼び出し中の `include` に同じ名前があれば `IncludeError`（§4.6.3）。
 2. パーシャルがなければ `IncludeError`（§4.6.1）。
 3. パーシャルの字句と構文を解析する。失敗すれば、構文エラー（§6）。
 4. 引数を、呼び出し元の環境で評価する（§4.6.2）。
 5. 引数だけを束縛した新しいスコープを、呼び出し元のスコープの上に積んで本体を評価する。
-   この束縛では、シャドーイングを検査しない（§5.2）。
+   この束縛では、シャドーイングを検査しない（§5.2）。 -/
+def includeStep (partials : List (String × String))
+    (recur : List String → Env → List Node → Except Error String) (stack : List String) :
+    IncludeFn := fun env name args => do
+  if stack.contains name then throw .include
+  let some src := partials.lookup name | throw .include
+  let items ← match tokenize src with
+    | .error e => throw e
+    | .ok toks => pure (applyTrim toks)
+  let some body := parse items | throw .parse
+  let bound ← args.mapM fun (k, p) => do pure (k, ← env.resolve p)
+  recur (name :: stack) { env with scopes := bound :: env.scopes } body
 
-`fuel` は入れ子の深さの上限で、呼び出し中の名前が重ならないことから、パーシャルの数に
-1 を足せば足りる。 -/
+/-- `fuel` は入れ子の深さの上限で、呼び出し中の名前が重ならないことから、パーシャルの数に
+1 を足せば足りる（`renderLevel_fuel_stable`）。 -/
 def renderLevel (partials : List (String × String)) :
     Nat → List String → Env → List Node → Except Error String
   | 0, _, _, _ => throw .include
   | n + 1, stack, env, nodes =>
-    renderNodes (fun env name args => do
-      if stack.contains name then throw .include
-      let some src := partials.lookup name | throw .include
-      let items ← match tokenize src with
-        | .error e => throw e
-        | .ok toks => pure (applyTrim toks)
-      let some body := parse items | throw .parse
-      let bound ← args.mapM fun (k, p) => do pure (k, ← env.resolve p)
-      renderLevel partials n (name :: stack) { env with scopes := bound :: env.scopes } body)
-      env nodes
+    renderNodes (includeStep partials (fun st e ns => renderLevel partials n st e ns) stack) env nodes
 
 def render (source : String) (data : Value) (partials : List (String × String) := []) : Outcome :=
   match tokenize source with

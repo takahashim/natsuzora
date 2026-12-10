@@ -131,7 +131,7 @@ theorem trimLeading_removes_only_hspace_and_a_break (l : List Char) :
 theorem include_cycle (partials : List (String × String)) (n : Nat) (stack : List String)
     (env : Env) (name : String) (args : List (String × Path)) (h : name ∈ stack) :
     renderLevel partials (n + 1) stack env [.includeN name args] = .error .include := by
-  simp [renderLevel, renderNodes, renderNode, h, throw, throwThe, MonadExceptOf.throw, bind,
+  simp [renderLevel, includeStep, renderNodes, renderNode, h, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind]
 
 /-! ### §4.5.4 コメントと §2.3 デリミタエスケープ -/
@@ -351,5 +351,369 @@ theorem renderNodes_texts (inc : IncludeFn) (env : Env) (ss : List String) :
   | cons s ss ih =>
     simp only [List.map_cons, renderNodes, renderNode, ih, bind, Except.bind, pure, Except.pure]
     rw [String.join_cons]
+
+/-! ### §4.3 trim が必要な部分をすべて削ること
+
+上の 2 つの定理は「削ってよい文字」の保証で、何も削らない関数でも満たされる。
+ここでは、仕様の手順どおりに削るべき入力で、削る範囲が過不足ないことを示す。 -/
+
+theorem takeWhile_dropWhile_append {p : Char → Bool} :
+    ∀ (xs ys : List Char), (∀ c ∈ xs, p c = true) → (∀ y ∈ ys.head?, p y = false) →
+      (xs ++ ys).takeWhile p = xs ∧ (xs ++ ys).dropWhile p = ys
+  | [], ys, _, hy => by
+    cases ys with
+    | nil => simp
+    | cons y ys => simp [List.takeWhile, List.dropWhile, hy y (by simp)]
+  | x :: xs, ys, hx, hy => by
+    have hx' := hx x (by simp)
+    have := takeWhile_dropWhile_append xs ys (fun c hc => hx c (by simp [hc])) hy
+    simp [List.takeWhile, List.dropWhile, hx', this]
+
+/-- 左 trim：最後の改行の後ろ（改行がなければ全体）がスペースとタブだけなら、その部分をすべて削る。 -/
+theorem trimTrailing_trims_blank_last_line (pre tl : List Char)
+    (hpre : pre = [] ∨ ∃ pre' b, pre = pre' ++ [b] ∧ (b = '\n' ∨ b = '\r'))
+    (hbreak : ∀ c ∈ tl, c ≠ '\n' ∧ c ≠ '\r')
+    (hblank : ∀ c ∈ tl, isHSpace c = true) :
+    trimTrailingL (pre ++ tl) = pre := by
+  have key := takeWhile_dropWhile_append
+    (p := fun c => !(c == '\n' || c == '\r')) tl.reverse pre.reverse
+    (by
+      intro c hc
+      have := hbreak c (List.mem_reverse.mp hc)
+      simp [this.1, this.2])
+    (by
+      rcases hpre with rfl | ⟨pre', b, rfl, hb⟩
+      · simp
+      · intro y hy
+        simp at hy
+        subst hy
+        rcases hb with rfl | rfl <;> simp)
+  unfold trimTrailingL
+  simp only [List.reverse_append]
+  rw [key.1, key.2]
+  have : tl.reverse.all isHSpace = true := by
+    simp only [List.all_eq_true, List.mem_reverse]
+    exact hblank
+  simp [this]
+
+/-- 左 trim：最後の行に空白以外の文字があれば、何も削らない。 -/
+theorem trimTrailing_keeps_nonblank_last_line (pre tl : List Char)
+    (hpre : pre = [] ∨ ∃ pre' b, pre = pre' ++ [b] ∧ (b = '\n' ∨ b = '\r'))
+    (hbreak : ∀ c ∈ tl, c ≠ '\n' ∧ c ≠ '\r')
+    (hnb : ∃ c ∈ tl, isHSpace c = false) :
+    trimTrailingL (pre ++ tl) = pre ++ tl := by
+  have key := takeWhile_dropWhile_append
+    (p := fun c => !(c == '\n' || c == '\r')) tl.reverse pre.reverse
+    (by
+      intro c hc
+      have := hbreak c (List.mem_reverse.mp hc)
+      simp [this.1, this.2])
+    (by
+      rcases hpre with rfl | ⟨pre', b, rfl, hb⟩
+      · simp
+      · intro y hy
+        simp at hy
+        subst hy
+        rcases hb with rfl | rfl <;> simp)
+  unfold trimTrailingL
+  simp only [List.reverse_append]
+  rw [key.1]
+  obtain ⟨c, hc, hf⟩ := hnb
+  have : tl.reverse.all isHSpace = false := by
+    simp only [List.all_eq_false, List.mem_reverse]
+    exact ⟨c, hc, by simp [hf]⟩
+  simp [this]
+
+theorem dropWhile_hspace_append (hs rest : List Char) (hh : ∀ c ∈ hs, isHSpace c = true)
+    (hr : ∀ y ∈ rest.head?, isHSpace y = false) :
+    (hs ++ rest).dropWhile isHSpace = rest :=
+  (takeWhile_dropWhile_append (p := isHSpace) hs rest hh hr).2
+
+/-- 右 trim：先頭のスペースとタブに `\n` が続くなら、その `\n` までを削る。 -/
+theorem trimLeading_lf (hs r : List Char) (hh : ∀ c ∈ hs, isHSpace c = true) :
+    trimLeadingL (hs ++ '\n' :: r) = r := by
+  unfold trimLeadingL
+  rw [dropWhile_hspace_append hs _ hh (by simp [isHSpace])]
+  rfl
+
+/-- 右 trim：`\r\n` は 1 組として削る。 -/
+theorem trimLeading_crlf (hs r : List Char) (hh : ∀ c ∈ hs, isHSpace c = true) :
+    trimLeadingL (hs ++ '\r' :: '\n' :: r) = r := by
+  unfold trimLeadingL
+  rw [dropWhile_hspace_append hs _ hh (by simp [isHSpace])]
+  rfl
+
+/-- 右 trim：`\r` の次が `\n` でなければ、`\r` だけを削る。 -/
+theorem trimLeading_cr (hs r : List Char) (hh : ∀ c ∈ hs, isHSpace c = true)
+    (hr : r.head? ≠ some '\n') : trimLeadingL (hs ++ '\r' :: r) = r := by
+  unfold trimLeadingL
+  rw [dropWhile_hspace_append hs _ hh (by simp [isHSpace])]
+  cases r with
+  | nil => rfl
+  | cons c r' =>
+    have : c ≠ '\n' := fun h => hr (by simp [h])
+    simp [this]
+
+/-- 右 trim：スペースとタブだけで終わるテキストは、空になる。 -/
+theorem trimLeading_blank (hs : List Char) (hh : ∀ c ∈ hs, isHSpace c = true) :
+    trimLeadingL hs = [] := by
+  unfold trimLeadingL
+  have := dropWhile_hspace_append hs [] hh (by simp)
+  simp only [List.append_nil] at this
+  rw [this]
+
+/-- 右 trim：スペースとタブの後に、改行でない文字があれば、何も削らない。 -/
+theorem trimLeading_keeps_nonblank (hs r : List Char) (c : Char)
+    (hh : ∀ c ∈ hs, isHSpace c = true) (hc : isHSpace c = false)
+    (h1 : c ≠ '\n') (h2 : c ≠ '\r') :
+    trimLeadingL (hs ++ c :: r) = hs ++ c :: r := by
+  unfold trimLeadingL
+  rw [dropWhile_hspace_append hs (c :: r) hh (by simp [hc])]
+  simp [h1, h2]
+
+/-! ### §4.3.3 trim の適用範囲 -/
+
+/-- 左 trim は、間にあるタグ（コメントを含む）をまたいで、最後のテキストに効く。 -/
+theorem modifyLastText_crosses_tag (f : String → String) (inner : List Char) (rest : List Item) :
+    modifyLastText f (.tag inner :: rest) = .tag inner :: modifyLastText f rest := rfl
+
+theorem modifyLastText_text (f : String → String) (s : String) (rest : List Item) :
+    modifyLastText f (.text s :: rest) = .text (f s) :: rest := rfl
+
+/-- 右 trim の指定は、タグ（コメントを含む）をまたいで持ち越される。 -/
+theorem strip_survives_tag (st : TrimState) (h : st.strip = true) (l r : Bool) (inner : List Char) :
+    (st.step (.tag l r inner)).strip = true := by
+  simp [TrimState.step, h]
+
+/-- 右 trim の指定のあと、タグだけが続いて次のテキストが現れると、そのテキストは右 trim される。 -/
+theorem right_trim_reaches_next_text (st : TrimState) (hs : st.strip = true)
+    (tags : List Tok) (ht : ∀ t ∈ tags, ∃ l r i, t = .tag l r i) (s : String) :
+    ((tags ++ [Tok.text s]).foldl TrimState.step st).strip = false ∧
+    ((tags ++ [Tok.text s]).foldl TrimState.step st).out =
+      (let o := (tags.foldl TrimState.step st).out
+       if (trimLeading s).isEmpty then o else Item.text (trimLeading s) :: o) := by
+  have hstrip : ∀ (ts : List Tok), (∀ t ∈ ts, ∃ l r i, t = .tag l r i) →
+      ∀ st' : TrimState, st'.strip = true → (ts.foldl TrimState.step st').strip = true := by
+    intro ts
+    induction ts with
+    | nil => intro _ st' h; exact h
+    | cons t ts ih =>
+      intro hts st' h
+      obtain ⟨l, r, i, rfl⟩ := hts t (by simp)
+      exact ih (fun u hu => hts u (by simp [hu])) _ (strip_survives_tag st' h l r i)
+  have := hstrip tags ht st hs
+  simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, TrimState.step, this]
+  simp
+
+/-! ### §4.4 エスケープの対応 -/
+
+theorem escapeChar_amp : escapeChar '&' = "&amp;" := rfl
+theorem escapeChar_lt : escapeChar '<' = "&lt;" := rfl
+theorem escapeChar_gt : escapeChar '>' = "&gt;" := rfl
+theorem escapeChar_quot : escapeChar '"' = "&quot;" := rfl
+theorem escapeChar_apos : escapeChar '\'' = "&#39;" := rfl
+theorem escapeChar_other (c : Char) (h1 : c ≠ '&') (h2 : c ≠ '<') (h3 : c ≠ '>') (h4 : c ≠ '"')
+    (h5 : c ≠ '\'') : escapeChar c = String.singleton c := by
+  unfold escapeChar
+  split <;> simp_all
+
+/-- エスケープは文字ごとに行われる。 -/
+theorem escape_append (a b : String) : escape (a ++ b) = escape a ++ escape b := by
+  simp [escape, String.toList_append, List.map_append, String.join_append]
+
+/-- 5 つの特別な文字は、それぞれ決まった文字参照になる。 -/
+theorem escape_specials : escape "&<>\"'" = "&amp;&lt;&gt;&quot;&#39;" := by decide
+
+/-! ### §4.4 変数展開の評価 -/
+
+/-- 名前解決に失敗すれば、修飾子によらずそのエラーになる（修飾子の表の undefined の列）。 -/
+theorem var_resolve_error (inc : IncludeFn) (env : Env) (p : Path) (m : Modifier) (e : Error)
+    (hr : env.resolve p = .error e) : renderNode inc env (.var p m) = .error e := by
+  unfold renderNode
+  simp only [hr, bind, Except.bind]
+
+/-- 文字列化に成功すれば、その結果にエスケープを適用したものを出力する。 -/
+theorem var_escapes (inc : IncludeFn) (env : Env) (p : Path) (m : Modifier) (v : Value) (str : String)
+    (hr : env.resolve p = .ok v) (hs : stringifyWith m v = .ok str) :
+    renderNode inc env (.var p m) = .ok (escape str) := by
+  unfold renderNode
+  simp only [hr, hs, bind, Except.bind, Functor.map, Except.map]
+
+/-- 文字列化に失敗すれば、そのエラーになる。 -/
+theorem var_stringify_error (inc : IncludeFn) (env : Env) (p : Path) (m : Modifier) (v : Value)
+    (e : Error) (hr : env.resolve p = .ok v) (hs : stringifyWith m v = .error e) :
+    renderNode inc env (.var p m) = .error e := by
+  unfold renderNode
+  simp only [hr, hs, bind, Except.bind, Functor.map, Except.map]
+
+/-! ### §5.1 名前解決：ルートへの到達 -/
+
+/-- スコープが何段あっても、どれにも名前がなければ、ルートを引く。 -/
+theorem lookup_root_after_scopes (env : Env) (k : String)
+    (h : ∀ sc ∈ env.scopes, assoc k sc = none) : env.lookup k = assoc k env.root := by
+  have : env.scopes.findSome? (assoc k) = none := by
+    rw [List.findSome?_eq_none_iff]
+    intro sc hsc
+    exact h sc hsc
+  simp [Env.lookup, this]
+
+/-! ### 字句解析の成功と失敗 -/
+
+/-- 入力のどこかに `]}` があれば、`scanTag` は成功する。 -/
+theorem scanTag_some_of_occurs (cs acc : List Char) (h : ∃ p q, cs = p ++ ']' :: '}' :: q) :
+    ∃ r, scanTag cs acc = some r := by
+  induction cs generalizing acc with
+  | nil => obtain ⟨p, q, hpq⟩ := h; cases p <;> simp at hpq
+  | cons c t ih =>
+    by_cases hc : c = ']' ∧ ∃ rest, t = '}' :: rest
+    · obtain ⟨rfl, rest, rfl⟩ := hc
+      exact ⟨_, scanTag_close rest acc⟩
+    · rw [scanTag_step c t acc hc]
+      apply ih
+      obtain ⟨p, q, hpq⟩ := h
+      cases p with
+      | nil =>
+        simp at hpq
+        obtain ⟨rfl, hq⟩ := hpq
+        exact absurd ⟨rfl, q, hq⟩ hc
+      | cons x p' =>
+        simp at hpq
+        exact ⟨p', q, hpq.2⟩
+
+/-- `scanTag` が成功するのは、入力のどこかに `]}` があるときに限る。
+なければ `none` になり、字句解析は構文エラーを返す（タグの閉じ忘れ、§6）。 -/
+theorem scanTag_none_iff (cs acc : List Char) :
+    scanTag cs acc = none ↔ ¬ ∃ p q, cs = p ++ ']' :: '}' :: q := by
+  constructor
+  · intro h hex
+    obtain ⟨r, hr⟩ := scanTag_some_of_occurs cs acc hex
+    rw [h] at hr
+    simp at hr
+  · intro h
+    cases hs : scanTag cs acc with
+    | none => rfl
+    | some r =>
+      obtain ⟨b, _, hcs, _⟩ := scanTag_first_close cs acc r.1 r.2 (by simpa using hs)
+      exact absurd ⟨b, r.2, hcs⟩ h
+
+/-- 成功すると、残りの入力は元より `]}` の 2 文字以上短い。 -/
+theorem scanTag_rest_shorter (cs acc body rest' : List Char)
+    (h : scanTag cs acc = some (body, rest')) : rest'.length + 2 ≤ cs.length := by
+  obtain ⟨b, _, hcs, _⟩ := scanTag_first_close cs acc body rest' h
+  rw [hcs]
+  simp
+
+/-- 燃料が入力の長さより大きければ、字句解析の結果は燃料によらない。
+したがって、公開入口の `入力の長さ + 1` で燃料切れの分岐には到達しない。 -/
+theorem lex_fuel_stable : ∀ (n m : Nat) (cs acc : List Char) (out : List Tok),
+    cs.length < n → cs.length < m → lex n cs acc out = lex m cs acc out := by
+  intro n
+  induction n with
+  | zero => intro m cs acc out h; omega
+  | succ n ih =>
+    intro m cs acc out hn hm
+    cases m with
+    | zero => omega
+    | succ m =>
+      unfold lex
+      split
+      · rfl
+      · rename_i rest
+        exact ih m rest _ out (by simp at hn; omega) (by simp at hm; omega)
+      · rename_i rest _
+        cases hs : scanTag rest [] with
+        | none => simp
+        | some r =>
+          have := scanTag_rest_shorter rest [] r.1 r.2 (by simpa using hs)
+          simp only []
+          exact ih m r.2 [] _ (by simp at hn; omega) (by simp at hm; omega)
+      · rename_i c rest _ _
+        exact ih m rest _ out (by simp at hn; omega) (by simp at hm; omega)
+
+/-! ### §4.6.3 include の燃料の十分性
+
+`renderLevel` は入れ子の深さに燃料を取り、燃料が尽きると `IncludeError` にする。
+公開入口は `パーシャルの数 + 1` を与える。燃料が足りなくて、本来は成功する評価が
+`IncludeError` になることはない、つまり結果が燃料の量によらないことを示す。 -/
+
+/-- まだ呼び出し中でないパーシャルの名前の数（重複は数え直す）。呼び出しごとに真に減る。 -/
+def remaining (partials : List (String × String)) (stack : List String) : Nat :=
+  ((partials.map Prod.fst).filter (fun n => !stack.contains n)).length
+
+theorem lookup_mem_names (partials : List (String × String)) (name src : String)
+    (h : partials.lookup name = some src) : name ∈ partials.map Prod.fst := by
+  induction partials with
+  | nil => simp [List.lookup] at h
+  | cons kv t ih =>
+    obtain ⟨k, v⟩ := kv
+    simp only [List.lookup] at h
+    split at h
+    · rename_i hk
+      simp only [List.map_cons, List.mem_cons]
+      left
+      simpa using hk.symm
+    · simp only [List.map_cons, List.mem_cons]
+      right
+      exact ih h
+
+theorem remaining_lt (partials : List (String × String)) (stack : List String) (name : String)
+    (hmem : name ∈ partials.map Prod.fst) (hnot : stack.contains name = false) :
+    remaining partials (name :: stack) < remaining partials stack := by
+  unfold remaining
+  have heq : (partials.map Prod.fst).filter (fun n => !(name :: stack).contains n) =
+      ((partials.map Prod.fst).filter (fun n => !stack.contains n)).filter (fun n => n != name) := by
+    rw [List.filter_filter]
+    apply List.filter_congr
+    intro x _
+    by_cases h1 : x = name
+    · subst h1; simp
+    · by_cases h2 : x ∈ stack <;> simp [h1, h2]
+  rw [heq, List.length_filter_lt_length_iff_exists]
+  exact ⟨name, List.mem_filter.mpr ⟨hmem, by simpa using hnot⟩, by simp⟩
+
+/-- 燃料が `remaining` より大きければ、評価の結果は燃料によらない。 -/
+theorem renderLevel_fuel_stable (partials : List (String × String)) :
+    ∀ (n m : Nat) (stack : List String) (env : Env) (nodes : List Node),
+      remaining partials stack < n → remaining partials stack < m →
+      renderLevel partials n stack env nodes = renderLevel partials m stack env nodes := by
+  intro n
+  induction n with
+  | zero => intro m stack env nodes h; omega
+  | succ n ih =>
+    intro m stack env nodes hn hm
+    cases m with
+    | zero => omega
+    | succ m =>
+      simp only [renderLevel]
+      have hinc : includeStep partials (fun st e ns => renderLevel partials n st e ns) stack =
+          includeStep partials (fun st e ns => renderLevel partials m st e ns) stack := by
+        funext env' name args
+        by_cases hst : stack.contains name = true
+        · have hmem : name ∈ stack := by simpa using hst
+          simp [includeStep, hmem, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+        · have hst' : stack.contains name = false := by simpa using hst
+          cases hl : partials.lookup name with
+          | none => simp [includeStep, hst', hl]
+          | some src =>
+            have hlt := remaining_lt partials stack name (lookup_mem_names partials name src hl) hst'
+            have hrec : ∀ e b, renderLevel partials n (name :: stack) e b =
+                renderLevel partials m (name :: stack) e b :=
+              fun e b => ih m (name :: stack) e b (by omega) (by omega)
+            simp [includeStep, hst', hl, hrec]
+      rw [hinc]
+
+/-- 公開入口が与える燃料 `パーシャルの数 + 1` は十分で、これより多くしても結果は変わらない。 -/
+theorem renderLevel_entry_fuel_sufficient (partials : List (String × String)) (m : Nat)
+    (hm : partials.length < m) (env : Env) (nodes : List Node) :
+    renderLevel partials (partials.length + 1) [] env nodes = renderLevel partials m [] env nodes := by
+  apply renderLevel_fuel_stable
+  · unfold remaining
+    have := List.length_filter_le (fun n => !([] : List String).contains n) (partials.map Prod.fst)
+    simp at this ⊢
+    omega
+  · unfold remaining
+    have := List.length_filter_le (fun n => !([] : List String).contains n) (partials.map Prod.fst)
+    simp at this ⊢
+    omega
 
 end Natsuzora

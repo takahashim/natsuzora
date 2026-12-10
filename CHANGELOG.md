@@ -11,7 +11,9 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   differential driver (`NATSUZORA_DIFFTEST_LEAN_CMD`).
 - Lean proofs of the truthiness and stringification tables, the HTML
   escape, what a trim removes, the include cycle error, where a tag ends,
-  the order of checks, and per-iteration shadowing
+  the order of checks, per-iteration shadowing, that a trim removes exactly
+  what the spec says, that a variable is escaped, and that the include fuel
+  is sufficient
   (`formal/Natsuzora/Proofs.lean`).
 - Differential driver: JSONL case files and the shared tests can be
   checked against external workers; the generated cases are also
