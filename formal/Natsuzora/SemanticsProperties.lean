@@ -1,4 +1,5 @@
 import Natsuzora.SemanticsProofs
+import Natsuzora.TrimSpec
 
 /-! 参照仕様から導く、すべての入力についての性質（`spec/formal.md` の E4）。
 
@@ -567,5 +568,16 @@ theorem output_provenance_safe (ps : List (String × String)) (hps : PartialsSaf
     rcases this with h' | h'
     · exact absurd hj h'
     · exact absurd hps h'
+
+/-! ### trim の仕様への依存
+
+参照仕様の `Loads` は、`applyTrim`（実装）を使って書いてある。trim の仕様（`trimSpec`、`TrimSpec.lean`）は、
+実装とは別の形（2 つの走査）で書いてあり、`applyTrim` と一致する（`applyTrim_eq_trimSpec`）。したがって、
+`Loads` の trim を `trimSpec` に置き換えても、意味は変わらない。参照仕様は、trim について、実装に依存しない。 -/
+
+theorem loads_iff_trimSpec (src : String) (nodes : List Node) :
+    Loads src nodes ↔
+      ∃ toks : List Tok, WFToks toks ∧ unlex toks = src.toList ∧ Derives (trimSpec toks) nodes := by
+  simp [Loads, applyTrim_eq_trimSpec]
 
 end Natsuzora

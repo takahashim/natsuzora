@@ -4,91 +4,127 @@
     {
       "name": "variable trim before",
       "template": "line1\n  {[- name ]}",
-      "data": {"name": "A"},
+      "data": {
+        "name": "A"
+      },
       "expected": "line1\nA"
     },
     {
       "name": "variable trim after",
       "template": "{[ name -]}\nnext",
-      "data": {"name": "A"},
+      "data": {
+        "name": "A"
+      },
       "expected": "Anext"
     },
     {
       "name": "variable trim both",
       "template": "before\n  {[- name -]}\nafter",
-      "data": {"name": "A"},
+      "data": {
+        "name": "A"
+      },
       "expected": "before\nAafter"
     },
     {
       "name": "variable left trim no-op when non-whitespace before tag",
       "template": "line  {[- name ]}",
-      "data": {"name": "A"},
+      "data": {
+        "name": "A"
+      },
       "expected": "line  A"
     },
     {
       "name": "variable right trim no-op when non-whitespace on same line",
       "template": "{[ name -]}  next",
-      "data": {"name": "A"},
+      "data": {
+        "name": "A"
+      },
       "expected": "A  next"
     },
     {
       "name": "if block trim open after",
       "template": "{[#if x -]}\nyes{[/if]}",
-      "data": {"x": true},
+      "data": {
+        "x": true
+      },
       "expected": "yes"
     },
     {
       "name": "if block trim close before",
       "template": "{[#if x]}yes\n{[-/if]}",
-      "data": {"x": true},
+      "data": {
+        "x": true
+      },
       "expected": "yes\n"
     },
     {
       "name": "if block trim both inner",
       "template": "{[#if x -]}\nyes\n{[-/if]}",
-      "data": {"x": true},
+      "data": {
+        "x": true
+      },
       "expected": "yes\n"
     },
     {
       "name": "if block trim all",
       "template": "before\n{[-#if x -]}\nyes\n{[-/if -]}\nafter",
-      "data": {"x": true},
+      "data": {
+        "x": true
+      },
       "expected": "before\nyes\nafter"
     },
     {
       "name": "if block false trim all",
       "template": "before\n{[-#if x -]}\nyes\n{[-/if -]}\nafter",
-      "data": {"x": false},
+      "data": {
+        "x": false
+      },
       "expected": "before\nafter"
     },
     {
       "name": "if else trim all true",
       "template": "A\n{[-#if x -]}\nyes\n{[-#else -]}\nno\n{[-/if -]}\nB",
-      "data": {"x": true},
+      "data": {
+        "x": true
+      },
       "expected": "A\nyes\nB"
     },
     {
       "name": "if else trim all false",
       "template": "A\n{[-#if x -]}\nyes\n{[-#else -]}\nno\n{[-/if -]}\nB",
-      "data": {"x": false},
+      "data": {
+        "x": false
+      },
       "expected": "A\nno\nB"
     },
     {
       "name": "unless block trim all",
       "template": "before\n{[-#unless x -]}\nshown\n{[-/unless -]}\nafter",
-      "data": {"x": false},
+      "data": {
+        "x": false
+      },
       "expected": "before\nshown\nafter"
     },
     {
       "name": "each block trim all",
       "template": "<ul>\n{[-#each items as item -]}\n<li>{[ item ]}</li>\n{[-/each -]}\n</ul>",
-      "data": {"items": ["a", "b"]},
+      "data": {
+        "items": [
+          "a",
+          "b"
+        ]
+      },
       "expected": "<ul>\n<li>a</li>\n<li>b</li>\n</ul>"
     },
     {
       "name": "each block with indent cleanup",
       "template": "<ul>\n  {[-#each items as item -]}\n  <li>{[ item ]}</li>\n  {[-/each -]}\n</ul>",
-      "data": {"items": ["a", "b"]},
+      "data": {
+        "items": [
+          "a",
+          "b"
+        ]
+      },
       "expected": "<ul>\n  <li>a</li>\n  <li>b</li>\n</ul>"
     },
     {
@@ -96,6 +132,24 @@
       "template": "before\n  {[-% comment -]}\nafter",
       "data": {},
       "expected": "before\nafter"
+    },
+    {
+      "name": "left trim skips a text emptied by a right trim",
+      "template": "x\n  {[% c -]}  \n{[- y ]}",
+      "data": {
+        "y": "Y"
+      },
+      "expected": "x\nY"
+    },
+    {
+      "name": "left trim stops at a text emptied by a left trim",
+      "template": "p\n  {[ x ]}  {[- y ]}{[- z ]}",
+      "data": {
+        "x": "X",
+        "y": "Y",
+        "z": "Z"
+      },
+      "expected": "p\n  XYZ"
     }
   ]
 }

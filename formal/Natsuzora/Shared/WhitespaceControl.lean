@@ -71,4 +71,12 @@ example : render "<ul>\n  {[-#each items as item -]}\n  <li>{[ item ]}</li>\n  {
 example : render "before\n  {[-% comment -]}\nafter" (.obj []) [] = .ok "before\nafter" := by
   render_stage [Natsuzora.Node.text "before\n", Natsuzora.Node.text "after"]
 
+/-- left trim skips a text emptied by a right trim -/
+example : render "x\n  {[% c -]}  \n{[- y ]}" (.obj [("y", .str "Y")]) [] = .ok "x\nY" := by
+  render_stage [Natsuzora.Node.text "x\n", Natsuzora.Node.var ["y"] (Natsuzora.Modifier.none)]
+
+/-- left trim stops at a text emptied by a left trim -/
+example : render "p\n  {[ x ]}  {[- y ]}{[- z ]}" (.obj [("x", .str "X"), ("y", .str "Y"), ("z", .str "Z")]) [] = .ok "p\n  XYZ" := by
+  render_stage [Natsuzora.Node.text "p\n  ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "", Natsuzora.Node.var ["y"] (Natsuzora.Modifier.none), Natsuzora.Node.var ["z"] (Natsuzora.Modifier.none)]
+
 end Natsuzora

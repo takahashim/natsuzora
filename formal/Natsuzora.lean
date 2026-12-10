@@ -19,3 +19,4 @@ import Natsuzora.Shared
 import Natsuzora.Semantics
 import Natsuzora.SemanticsProofs
 import Natsuzora.SemanticsProperties
+import Natsuzora.TrimSpec
