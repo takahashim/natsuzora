@@ -14,8 +14,6 @@ import Natsuzora.Error
 書いたもので、符号化とは別の形をしている。`decodeUtf8_iff` で、成功する入力が有効な列とちょうど一致し、
 結果が元の文字の列になることを示す。 -/
 
-set_option linter.deprecated false
-
 namespace Natsuzora
 
 /-- 文字（のコードポイント）が、1〜4 バイトのどれになるか、RFC 3629 §3 の表のとおりに符号化する。 -/
@@ -88,45 +86,45 @@ def decodeUtf8 (bs : List Nat) : Option (List Char) :=
 def IsScalar (n : Nat) : Prop := n < 0xD800 ∨ (0xDFFF < n ∧ n < 0x110000)
 
 theorem enc1 {n : Nat} (h : n ≤ 0x7F) : encodeScalar n = [n] := by
-  unfold encodeScalar; rw [if_pos h]
+  unfold encodeScalar; rw [ite_eq_left h]
 
 theorem enc2 {n : Nat} (h1 : 0x7F < n) (h2 : n ≤ 0x7FF) :
     encodeScalar n = [0xC0 + n / 64, 0x80 + n % 64] := by
-  unfold encodeScalar; rw [if_neg (by omega), if_pos h2]
+  unfold encodeScalar; rw [ite_eq_right (by omega), ite_eq_left h2]
 
 theorem enc3 {n : Nat} (h1 : 0x7FF < n) (h2 : n ≤ 0xFFFF) :
     encodeScalar n = [0xE0 + n / 4096, 0x80 + n / 64 % 64, 0x80 + n % 64] := by
-  unfold encodeScalar; rw [if_neg (by omega), if_neg (by omega), if_pos h2]
+  unfold encodeScalar; rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left h2]
 
 theorem enc4 {n : Nat} (h1 : 0xFFFF < n) :
     encodeScalar n = [0xF0 + n / 262144, 0x80 + n / 4096 % 64, 0x80 + n / 64 % 64, 0x80 + n % 64] := by
-  unfold encodeScalar; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+  unfold encodeScalar; rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
 
 /-- 符号化した 1 文字は、そのまま復号できる。 -/
 theorem decodeStep_encode {n : Nat} (hv : IsScalar n) (r : List Nat) :
     decodeStep (encodeScalar n ++ r) = some (n, r) := by
   unfold IsScalar at hv
   by_cases h1 : n ≤ 0x7F
-  · rw [enc1 h1]; simp only [List.singleton_append, decodeStep]; rw [if_pos h1]
+  · rw [enc1 h1]; simp only [List.singleton_append, decodeStep]; rw [ite_eq_left h1]
   by_cases h2 : n ≤ 0x7FF
   · rw [enc2 (by omega) h2]
     simp only [List.cons_append, List.nil_append, decodeStep]
-    rw [if_neg (by omega), if_pos (by omega)]
-    rw [if_pos (by omega)]
+    rw [ite_eq_right (by omega), ite_eq_left (by omega)]
+    rw [ite_eq_left (by omega)]
     have : (0xC0 + n / 64 - 0xC0) * 64 + (0x80 + n % 64 - 0x80) = n := by omega
     rw [this]
   by_cases h3 : n ≤ 0xFFFF
   · rw [enc3 (by omega) h3]
     simp only [List.cons_append, List.nil_append, decodeStep]
-    rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]
-    rw [if_pos (by refine ⟨?_, by omega, by omega⟩; unfold Mid3; omega)]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
+    rw [ite_eq_left (by refine ⟨?_, by omega, by omega⟩; unfold Mid3; omega)]
     have : (0xE0 + n / 4096 - 0xE0) * 4096 + (0x80 + n / 64 % 64 - 0x80) * 64 +
         (0x80 + n % 64 - 0x80) = n := by omega
     rw [this]
   · rw [enc4 (by omega)]
     simp only [List.cons_append, List.nil_append, decodeStep]
-    rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega)]
-    rw [if_pos (by refine ⟨?_, by omega, by omega, by omega⟩; unfold Mid4; omega)]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
+    rw [ite_eq_left (by refine ⟨?_, by omega, by omega, by omega⟩; unfold Mid4; omega)]
     have : (0xF0 + n / 262144 - 0xF0) * 262144 + (0x80 + n / 4096 % 64 - 0x80) * 4096 +
         (0x80 + n / 64 % 64 - 0x80) * 64 + (0x80 + n % 64 - 0x80) = n := by omega
     rw [this]
@@ -139,20 +137,20 @@ theorem decodeStep_sound {bs : List Nat} {n : Nat} {r : List Nat}
   | cons b1 t =>
     simp only [decodeStep] at h
     by_cases c1 : b1 ≤ 0x7F
-    · rw [if_pos c1] at h
+    · rw [ite_eq_left c1] at h
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       refine ⟨Or.inl (by omega), ?_⟩
       rw [enc1 c1]; rfl
-    rw [if_neg c1] at h
+    rw [ite_eq_right c1] at h
     by_cases c2 : 0xC2 ≤ b1 ∧ b1 ≤ 0xDF
-    · rw [if_pos c2] at h
+    · rw [ite_eq_left c2] at h
       cases t with
       | nil => simp at h
       | cons b2 t' =>
         dsimp only at h
         by_cases d : 0x80 ≤ b2 ∧ b2 ≤ 0xBF
-        · rw [if_pos d] at h
+        · rw [ite_eq_left d] at h
           simp only [Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
           refine ⟨Or.inl (by omega), ?_⟩
@@ -160,10 +158,10 @@ theorem decodeStep_sound {bs : List Nat} {n : Nat} {r : List Nat}
           have e1 : 0xC0 + ((b1 - 0xC0) * 64 + (b2 - 0x80)) / 64 = b1 := by omega
           have e2 : 0x80 + ((b1 - 0xC0) * 64 + (b2 - 0x80)) % 64 = b2 := by omega
           rw [e1, e2]; rfl
-        · rw [if_neg d] at h; simp at h
-    rw [if_neg c2] at h
+        · rw [ite_eq_right d] at h; simp at h
+    rw [ite_eq_right c2] at h
     by_cases c3 : 0xE0 ≤ b1 ∧ b1 ≤ 0xEF
-    · rw [if_pos c3] at h
+    · rw [ite_eq_left c3] at h
       cases t with
       | nil => simp at h
       | cons b2 t1 =>
@@ -193,9 +191,9 @@ theorem decodeStep_sound {bs : List Nat} {n : Nat} {r : List Nat}
               omega
             rw [e1, e2, e3]; rfl
           · simp at h
-    rw [if_neg c3] at h
+    rw [ite_eq_right c3] at h
     by_cases c4 : 0xF0 ≤ b1 ∧ b1 ≤ 0xF4
-    · rw [if_pos c4] at h
+    · rw [ite_eq_left c4] at h
       cases t with
       | nil => simp at h
       | cons b2 t1 =>
@@ -229,7 +227,7 @@ theorem decodeStep_sound {bs : List Nat} {n : Nat} {r : List Nat}
                   (b4 - 0x80)) % 64 = b4 := by omega
               rw [e1, e2, e3, e4]; rfl
             · simp at h
-    rw [if_neg c4] at h
+    rw [ite_eq_right c4] at h
     simp at h
 
 /-! ### バイト列の全体 -/

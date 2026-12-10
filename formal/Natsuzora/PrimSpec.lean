@@ -96,7 +96,7 @@ theorem truthy_iff (v : Value) (b : Bool) : v.truthy = b ↔ TruthySpec v b := b
     | int_zero => rfl
     | int_nonzero i h => simp [Value.truthy, h]
     | str_empty => rfl
-    | str_nonempty s h => simp [Value.truthy, String.isEmpty_iff, h]
+    | str_nonempty s h => simp [Value.truthy, h]
     | arr_empty => rfl
     | arr_nonempty xs h => cases xs with | nil => exact absurd rfl h | cons x t => rfl
     | obj_empty => rfl
@@ -207,7 +207,7 @@ theorem stringifyWith_iff (m : Modifier) (v : Value) (r : Except Error String) :
       rename_i s
       by_cases e : s = ""
       · subst e; exact StringifySpec.str_required_empty
-      · simp [stringifyWith, Value.stringify, e]
+      · simp [e]
         exact StringifySpec.str _ _ (fun _ => e)
   · intro h
     induction h with
@@ -426,17 +426,17 @@ theorem lookup_in_iff (scopes : List (List (String × Value))) (root : List (Str
     | cons sc scs ih =>
       cases hs : assoc k sc with
       | some v =>
-        simp [List.findSome?_cons, hs] at h
+        simp [hs] at h
         subst h
         exact LookupIn.hit sc scs root k v ((assoc_iff _ _ _).mp hs)
       | none =>
-        simp [List.findSome?_cons, hs] at h
+        simp [hs] at h
         exact LookupIn.pass sc scs root k r ((assoc_iff _ _ _).mp hs) (ih r h)
   · intro h
     induction h with
     | root root k r hf => simp [(assoc_iff _ _ _).mpr hf]
-    | hit sc scs root k v hf => simp [List.findSome?_cons, (assoc_iff _ _ _).mpr hf]
-    | pass sc scs root k r hf _ ih => simp [List.findSome?_cons, (assoc_iff _ _ _).mpr hf, ih]
+    | hit sc scs root k v hf => simp [(assoc_iff _ _ _).mpr hf]
+    | pass sc scs root k r hf _ ih => simp [(assoc_iff _ _ _).mpr hf, ih]
 
 theorem env_lookup_iff (env : Env) (k : String) (r : Option Value) :
     env.lookup k = r ↔ LookupSpec env k r := lookup_in_iff env.scopes env.root k r
@@ -618,7 +618,7 @@ theorem mapM_step (env : Env) (a : String × List String) (rest : List (String �
   obtain ⟨k, p⟩ := a
   rw [List.mapM_cons]
   cases hr : env.resolve p <;> cases hm : rest.mapM (argF env) <;>
-    simp [argF, hr, hm, bind, Except.bind, pure, Except.pure]
+    simp [argF, hr, bind, Except.bind, pure, Except.pure]
 
 theorem args_iff (env : Env) (args : List (String × List String))
     (r : Except Error (List (String × Value))) :
@@ -627,7 +627,7 @@ theorem args_iff (env : Env) (args : List (String × List String))
   induction args generalizing r with
   | nil =>
     constructor
-    · intro h; simp [List.mapM, pure, Except.pure] at h; subst h; exact ArgsSpec.nil
+    · intro h; simp [List.mapM] at h; subst h; exact ArgsSpec.nil
     · intro h; cases h; rfl
   | cons a rest ih =>
     obtain ⟨k, p⟩ := a
@@ -635,12 +635,12 @@ theorem args_iff (env : Env) (args : List (String × List String))
     cases hr : env.resolve p with
     | error e =>
       constructor
-      · intro h; simp only [hr] at h; subst h
+      · intro h; simp only [] at h; subst h
         exact ArgsSpec.fail k p rest e ((resolve_iff _ _ _).mp hr)
       · intro h
         cases h with
         | fail _ _ _ _ hres =>
-          have := (resolve_iff _ _ _).mpr hres; rw [hr] at this; cases this; simp [hr]
+          have := (resolve_iff _ _ _).mpr hres; rw [hr] at this; cases this; simp []
         | later_fail _ _ _ v _ hres _ =>
           have := (resolve_iff _ _ _).mpr hres; rw [hr] at this; cases this
         | cons _ _ _ v _ hres _ =>
@@ -649,7 +649,7 @@ theorem args_iff (env : Env) (args : List (String × List String))
       cases hm : rest.mapM (argF env) with
       | error e =>
         constructor
-        · intro h; simp only [hr, hm] at h; subst h
+        · intro h; simp only [] at h; subst h
           exact ArgsSpec.later_fail k p rest v e ((resolve_iff _ _ _).mp hr) ((ih _).mp hm)
         · intro h
           cases h with
@@ -664,7 +664,7 @@ theorem args_iff (env : Env) (args : List (String × List String))
             have := (ih _).mpr hrest; rw [hm] at this; cases this
       | ok vs =>
         constructor
-        · intro h; simp only [hr, hm] at h; subst h
+        · intro h; simp only [] at h; subst h
           exact ArgsSpec.cons k p rest v vs ((resolve_iff _ _ _).mp hr) ((ih _).mp hm)
         · intro h
           cases h with
@@ -675,7 +675,7 @@ theorem args_iff (env : Env) (args : List (String × List String))
           | cons _ _ _ _ _ hres hrest =>
             have h1 := (ih _).mpr hrest; rw [hm] at h1; cases h1
             have h2 := (resolve_iff _ _ _).mpr hres; rw [hr] at h2; cases h2
-            simp [hr, hm]
+            simp []
 
 /-- 先頭の `-`：あれば 1 つ取り除く。 -/
 inductive DashLeft : List Char → Bool → List Char → Prop where
@@ -714,7 +714,7 @@ theorem dashLeft_iff (body : List Char) (l : Bool) (b1 : List Char) :
       | c :: cs, hb =>
         by_cases hc : c = '-'
         · subst hc; exact absurd rfl (hb cs)
-        · simp [hc]
+        · simp []
 
 theorem dashRight_iff (b : List Char) (r : Bool) (inner : List Char) :
     (match b.getLast? with | some '-' => (true, b.dropLast) | _ => (false, b)) = (r, inner) ↔
@@ -771,7 +771,7 @@ theorem splitTrim_eq (body : List Char) :
     unfold splitTrim dl; rfl
   rw [h]
   rcases hd : dl body with ⟨l0, b1⟩
-  simp only [hd]
+  simp only []
   exact aux l0 b1
 
 theorem splitTrim_iff (body : List Char) (l r : Bool) (inner : List Char) :

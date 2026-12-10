@@ -33,7 +33,7 @@ theorem literal_eval (ps : List (String × String)) (kvs : List (String × Value
     EvalI ps [] { root := kvs } (.nodes (if s = "" then [] else [Node.text s])) (.ok s) := by
   by_cases h : s = ""
   · subst h; simp; exact EvalI.nodes_nil _ _
-  · simp only [h, if_false]
+  · simp only [h, ite_false]
     have := EvalI.nodes_cons_ok (ps := ps) [] { root := kvs } (Node.text s) [] s "" 
       (EvalI.text _ _ s) (EvalI.nodes_nil _ _)
     simpa using this

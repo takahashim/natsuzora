@@ -531,7 +531,7 @@ theorem output_provenance (ps : List (String × String))
     obtain ⟨s2, o2, h2⟩ := ih2 b rfl
     refine ⟨s1 ++ s2, by rw [join_segs_append, ← o1, ← o2], fun seg hseg => ?_⟩
     rcases List.mem_append.mp hseg with hs | hs
-    · exact (h1 seg hs).mono (by intro t ht; simp [JTexts, textsNodes, ht] at *; exact Or.inl ht)
+    · exact (h1 seg hs).mono (by intro t ht; simp [JTexts, textsNodes] at *; exact Or.inl ht)
         (by intro hn hsafe; apply hn; simp only [JSafe, NoUnsecureNodes] at hsafe ⊢; exact hsafe.1)
     · exact (h2 seg hs).mono (by intro t ht; simp [JTexts, textsNodes] at *; exact Or.inr ht)
         (by intro hn hsafe; apply hn; simp only [JSafe, NoUnsecureNodes] at hsafe ⊢; exact hsafe.2)

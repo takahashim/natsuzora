@@ -57,18 +57,18 @@ theorem includeStep_eq_P (ps : List (String × String))
   · have hs' : name ∉ stack := by simpa using hs
     rw [lookup_map_parsed]
     cases hl : ps.lookup name with
-    | none => simp [hs', hl, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+    | none => simp [hs', throw, throwThe, MonadExceptOf.throw]
     | some src =>
       cases ht : tokenize src with
       | error e =>
-        simp [hs', hl, ht, frontErr, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+        simp [hs', ht, frontErr, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
       | ok toks =>
         cases hp : parse (applyTrim toks) with
         | none =>
-          simp [hs', hl, ht, hp, frontErr, throw, throwThe, MonadExceptOf.throw, bind,
+          simp [hs', ht, hp, frontErr, throw, throwThe, MonadExceptOf.throw, bind,
             Except.bind, pure, Except.pure]
         | some b =>
-          simp [hs', hl, ht, hp, frontErr, bind, Except.bind, pure, Except.pure]
+          simp [hs', ht, hp, frontErr, bind, Except.bind, pure, Except.pure]
 
 theorem renderLevel_eq_P (ps : List (String × String)) :
     ∀ (n : Nat) (stack : List String) (env : Env) (nodes : List Node),

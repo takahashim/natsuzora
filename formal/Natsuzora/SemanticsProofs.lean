@@ -46,7 +46,7 @@ theorem includeStep_missing (ps : List (String × String))
     (recur : List String → Env → List Node → Except Error String) (stack : List String)
     (env : Env) (name : String) (args : List (String × Path)) (hc : name ∉ stack)
     (hl : ps.lookup name = none) : includeStep ps recur stack env name args = .error .include := by
-  simp [includeStep, hc, hl, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  simp [includeStep, hc, hl, throw, throwThe, MonadExceptOf.throw]
 
 theorem includeStep_syntax (ps : List (String × String))
     (recur : List String → Env → List Node → Except Error String) (stack : List String)
@@ -115,11 +115,11 @@ theorem eachRun_cons (inc : IncludeFn) (env : Env) (name : String) (body : List 
   unfold eachRun
   rw [List.mapM_cons]
   cases h1 : eachStep inc env name body it with
-  | error e => simp [h1, bind, Except.bind]
+  | error e => simp [bind, Except.bind]
   | ok a =>
     cases h2 : its.mapM (eachStep inc env name body) with
-    | error e => simp [h1, h2, bind, Except.bind]
-    | ok bs => simp [h1, h2, bind, Except.bind, pure, Except.pure, String.join_cons]
+    | error e => simp [bind, Except.bind]
+    | ok bs => simp [bind, Except.bind, pure, Except.pure, String.join_cons]
 
 theorem renderNode_unsecure_error (inc : IncludeFn) (env : Env) (p : Path) (e : Error)
     (h : env.resolve p = .error e) : renderNode inc env (.unsecure p) = .error e := by
@@ -319,12 +319,12 @@ theorem each_spec (ps : List (String × String)) (inc : IncludeFn) (stack : List
         cases h2 : eachRun inc env name body its with
         | error e =>
           rw [h2] at h
-          simp only [bind, Except.bind] at h
+          simp only [] at h
           subst h
           exact Eval.each_cons_tail_error _ _ _ _ _ _ _ _ hb' (hbody _ _ h1) (ih env _ h2)
         | ok b =>
           rw [h2] at h
-          simp only [bind, Except.bind, pure, Except.pure] at h
+          simp only [pure, Except.pure] at h
           subst h
           exact Eval.each_cons_ok _ _ _ _ _ _ _ _ hb' (hbody _ _ h1) (ih env _ h2)
 

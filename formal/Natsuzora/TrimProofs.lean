@@ -187,7 +187,7 @@ theorem good_step_text (seen : List String) (st : TrimState) (s : String) (h : G
   have hw : WsInfix s.toList (if st.strip = true then trimLeading s else s).toList := by
     by_cases hst : st.strip = true
     · simp only [hst, ite_true]; exact wsInfix_trimLeading s
-    · simp only [hst, ite_false]; exact WsInfix.refl _
+    · simp only [hst]; exact WsInfix.refl _
   simp only [TrimState.step]
   generalize (if st.strip = true then trimLeading s else s) = s' at hw ⊢
   intro s'' hs''
@@ -206,7 +206,7 @@ theorem good_step_tag (seen : List String) (st : TrimState) (l r : Bool) (i : Li
   have h1 : Good seen (if l = true then modifyLastText trimTrailing st.out else st.out) := by
     by_cases hl : l = true
     · simp only [hl, ite_true]; exact Good.modifyLast seen _ h
-    · simp only [hl, ite_false]; exact h
+    · simp only [hl]; exact h
   simp only [TrimState.step]
   split
   · exact h1

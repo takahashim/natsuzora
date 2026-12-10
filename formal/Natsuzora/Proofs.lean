@@ -338,10 +338,10 @@ theorem renderNodes_append (inc : IncludeFn) (env : Env) (a b : List Node) :
       simp [renderNodes, h, bind, Except.bind, pure, Except.pure]
   | cons n ns ih =>
     simp only [List.cons_append, renderNodes, ih]
-    cases h1 : renderNode inc env n <;> simp [h1, bind, Except.bind]
-    cases h2 : renderNodes inc env ns <;> simp [h2, bind, Except.bind]
+    cases h1 : renderNode inc env n <;> simp [bind, Except.bind]
+    cases h2 : renderNodes inc env ns <;> simp []
     cases h3 : renderNodes inc env b <;>
-      simp [h3, bind, Except.bind, pure, Except.pure, String.append_assoc]
+      simp [pure, Except.pure, String.append_assoc]
 
 /-- テキストだけの列は、そのテキストの連結になる。 -/
 theorem renderNodes_texts (inc : IncludeFn) (env : Env) (ss : List String) :
@@ -363,11 +363,11 @@ theorem takeWhile_dropWhile_append {p : Char → Bool} :
   | [], ys, _, hy => by
     cases ys with
     | nil => simp
-    | cons y ys => simp [List.takeWhile, List.dropWhile, hy y (by simp)]
+    | cons y ys => simp [hy y (by simp)]
   | x :: xs, ys, hx, hy => by
     have hx' := hx x (by simp)
     have := takeWhile_dropWhile_append xs ys (fun c hc => hx c (by simp [hc])) hy
-    simp [List.takeWhile, List.dropWhile, hx', this]
+    simp [hx', this]
 
 /-- 左 trim：最後の改行の後ろ（改行がなければ全体）がスペースとタブだけなら、その部分をすべて削る。 -/
 theorem trimTrailing_trims_blank_last_line (pre tl : List Char)
@@ -693,13 +693,13 @@ theorem renderLevel_fuel_stable (partials : List (String × String)) :
           simp [includeStep, hmem, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
         · have hst' : stack.contains name = false := by simpa using hst
           cases hl : partials.lookup name with
-          | none => simp [includeStep, hst', hl]
+          | none => simp [includeStep, hl]
           | some src =>
             have hlt := remaining_lt partials stack name (lookup_mem_names partials name src hl) hst'
             have hrec : ∀ e b, renderLevel partials n (name :: stack) e b =
                 renderLevel partials m (name :: stack) e b :=
               fun e b => ih m (name :: stack) e b (by omega) (by omega)
-            simp [includeStep, hst', hl, hrec]
+            simp [includeStep, hl, hrec]
       rw [hinc]
 
 /-- 公開入口が与える燃料 `パーシャルの数 + 1` は十分で、これより多くしても結果は変わらない。 -/

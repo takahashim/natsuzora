@@ -225,7 +225,7 @@ theorem includeName_sound' (cs rest : List Char) (n : String) (h : includeName c
   · rename_i segs hsp
     by_cases hc : (segs.isEmpty || !segs.all fun s => (ident s).isSome) = true
     · simp [hc] at h
-    · simp only [hc, ite_false, Option.some.injEq, Prod.mk.injEq] at h
+    · simp only [hc] at h
       obtain ⟨rfl, rfl⟩ := h
       have hc' : segs.isEmpty = false ∧ (segs.all fun s => (ident s).isSome) = true := by
         revert hc
@@ -588,23 +588,23 @@ theorem eachTail_sound (r : List Char) (p : Path) (name : String) (h : eachTail 
       cases h3 : wsPlus r2 with
       | none => simp [h3] at h
       | some r3 =>
-        rw [h3] at h; simp only [bind, Option.bind] at h
+        rw [h3] at h; simp only [] at h
         cases h4 : word r3 with
         | mk as_ r4 =>
           rw [h4] at h; simp only [] at h
           by_cases has : as_ = "as".toList
-          · rw [if_pos has] at h
+          · rw [ite_eq_left has] at h
             cases h5 : wsPlus r4 with
             | none => simp [h5] at h
             | some r5 =>
-              rw [h5] at h; simp only [bind, Option.bind] at h
+              rw [h5] at h; simp only [] at h
               cases h6 : word r5 with
               | mk nm r6 =>
                 rw [h6] at h; simp only [] at h
                 cases h7 : ident nm with
                 | none => simp [h7] at h
                 | some nm' =>
-                  rw [h7] at h; simp only [bind, Option.bind] at h
+                  rw [h7] at h; simp only [] at h
                   by_cases he : (wsOpt r6).isEmpty = true
                   · simp only [he, ite_true, Option.some.injEq, Prod.mk.injEq] at h
                     obtain ⟨rfl, rfl⟩ := h
@@ -620,7 +620,7 @@ theorem eachTail_sound (r : List Char) (p : Path) (name : String) (h : eachTail 
                     rw [hr, hr1, hr2, hr3, has, hr4, hr5]
                     simp
                   · simp [he] at h
-          · rw [if_neg has] at h; simp at h
+          · rw [ite_eq_right has] at h; simp at h
 
 theorem isIdent_chars {s : List Char} (h : IsIdent s) : ∀ c ∈ s, isIdChar c = true := by
   obtain ⟨⟨a, r, rfl, ha, hr⟩, _⟩ := h
@@ -666,18 +666,18 @@ theorem eachTail_complete (w2 pc w3 w4 ic w5 : List Char) (p : Path)
   rw [path_complete' (c :: t) _ p hp (fun y hy => ws_not_idChar_or_dot y (wsPlus_head h3 _ y hy))]
   simp only []
   rw [wsPlus_complete w3 _ h3 (by intro y hy; simp at hy; subst hy; decide)]
-  simp only [bind, Option.bind]
+  simp only []
   rw [word_complete "as".toList _ (by decide) (head_ws_not_idChar (wsPlus_head h4 _))]
   simp only []
-  rw [if_pos trivial, wsPlus_complete w4 _ h4 (by intro y hy; simp at hy; subst hy; exact alpha_not_ws _ hc2)]
-  simp only [bind, Option.bind]
+  rw [ite_eq_left trivial, wsPlus_complete w4 _ h4 (by intro y hy; simp at hy; subst hy; exact alpha_not_ws _ hc2)]
+  simp only []
   rw [word_complete (c2 :: t2) w5 (isIdent_chars hi) (by
     intro y hy; cases w5 with
     | nil => simp at hy
     | cons e w' => simp at hy; subst hy; exact ws_not_idChar _ (h5 _ (by simp)))]
   simp only []
   rw [ident_complete _ hi]
-  simp only [bind, Option.bind]
+  simp only []
   have : wsOpt w5 = [] := (wsOpt_eq_nil_iff _).mpr h5
   simp [this]
 
@@ -768,7 +768,7 @@ theorem varTag_sound (inner : List Char) (t : Tag) (h : varTag inner = some t) :
       refine fin [] [] .none ModGram.none rfl rfl ?_
       have := h
       simp [modSplit] at this
-      simpa [wsOpt] using this
+      simp [wsOpt]
     | cons c r' =>
       by_cases hq : c = '?'
       · subst hq
@@ -908,7 +908,7 @@ theorem parseTag_complete {inner : List Char} {t : Tag} (h : TagGram inner t) :
       exact ws_not_idChar _ (wsPlus_head h1 _ y hy))
     rw [hw]
     dsimp only
-    rw [if_pos rfl, spacedPath_complete w1 pc w2 p h1 hp h2]
+    rw [ite_eq_left rfl, spacedPath_complete w1 pc w2 p h1 hp h2]
     rfl
   | ifOpen w1 w2 pc w3 p h1 h2 hp h3 =>
     have e : '#' :: w1 ++ "if".toList ++ w2 ++ pc ++ w3 =
@@ -921,7 +921,7 @@ theorem parseTag_complete {inner : List Char} {t : Tag} (h : TagGram inner t) :
         exact ws_not_idChar _ (wsPlus_head h2 _ y hy))
     rw [hw]
     dsimp only
-    rw [if_pos rfl, spacedPath_complete w2 pc w3 p h2 hp h3]
+    rw [ite_eq_left rfl, spacedPath_complete w2 pc w3 p h2 hp h3]
     rfl
   | elseTag w1 w2 h1 h2 =>
     have e : '#' :: w1 ++ "else".toList ++ w2 = '#' :: (w1 ++ ("else".toList ++ w2)) := by simp
@@ -956,7 +956,7 @@ theorem parseTag_complete {inner : List Char} {t : Tag} (h : TagGram inner t) :
         exact ws_not_idChar _ (wsPlus_head h2 _ y hy))
     rw [hw]
     dsimp only
-    rw [if_neg (by decide), if_pos rfl, spacedPath_complete w2 pc w3 p h2 hp h3]
+    rw [ite_eq_right (by decide), ite_eq_left rfl, spacedPath_complete w2 pc w3 p h2 hp h3]
     rfl
   | unlessClose w1 w2 h1 h2 =>
     have e : '/' :: w1 ++ "unless".toList ++ w2 = '/' :: (w1 ++ ("unless".toList ++ w2)) := by simp
@@ -981,7 +981,7 @@ theorem parseTag_complete {inner : List Char} {t : Tag} (h : TagGram inner t) :
         exact ws_not_idChar _ (wsPlus_head h2 _ y hy))
     rw [hw]
     dsimp only
-    rw [if_neg (by decide), if_neg (by decide), if_neg (by decide), if_pos rfl,
+    rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl,
       eachTail_complete w2 pc w3 w4 ic w5 p h2 hp h3 h4 hi h5]
     rfl
   | eachClose w1 w2 h1 h2 =>
@@ -1005,7 +1005,7 @@ theorem parseTag_complete {inner : List Char} {t : Tag} (h : TagGram inner t) :
       exact ws_not_idChar _ (wsPlus_head h1 _ y hy))
     rw [hw]
     dsimp only
-    rw [if_neg (by decide), if_pos rfl, includeTail_complete w1 nc ac w2 args h1 hn ha hnd h2]
+    rw [ite_eq_right (by decide), ite_eq_left rfl, includeTail_complete w1 nc ac w2 args h1 hn ha hnd h2]
 
 theorem parseTag_sound {inner : List Char} {t : Tag} (h : parseTag inner = some t) :
     TagGram inner t := by
@@ -1021,7 +1021,7 @@ theorem parseTag_sound {inner : List Char} {t : Tag} (h : parseTag inner = some 
         dsimp only at h
         obtain ⟨w1, hr, hw1, _, _⟩ := kwSplit_sound r w r' hw
         by_cases k1 : w = "if".toList
-        · rw [if_pos k1] at h
+        · rw [ite_eq_left k1] at h
           cases hs : spacedPath r' with
           | none => simp [hs] at h
           | some p =>
@@ -1033,9 +1033,9 @@ theorem parseTag_sound {inner : List Char} {t : Tag} (h : parseTag inner = some 
               rw [hr, k1, hr']; simp
             rw [this]
             exact TagGram.ifOpen w1 w2 pc w3 p hw1 hw2 hp hw3
-        · rw [if_neg k1] at h
+        · rw [ite_eq_right k1] at h
           by_cases k2 : w = "unless".toList
-          · rw [if_pos k2] at h
+          · rw [ite_eq_left k2] at h
             cases hs : spacedPath r' with
             | none => simp [hs] at h
             | some p =>
@@ -1047,9 +1047,9 @@ theorem parseTag_sound {inner : List Char} {t : Tag} (h : parseTag inner = some 
                 rw [hr, k2, hr']; simp
               rw [this]
               exact TagGram.unlessOpen w1 w2 pc w3 p hw1 hw2 hp hw3
-          · rw [if_neg k2] at h
+          · rw [ite_eq_right k2] at h
             by_cases k3 : w = "else".toList
-            · rw [if_pos k3] at h
+            · rw [ite_eq_left k3] at h
               by_cases he : (wsOpt r').isEmpty = true
               · simp only [he, ite_true, Option.some.injEq] at h
                 subst h
@@ -1059,9 +1059,9 @@ theorem parseTag_sound {inner : List Char} {t : Tag} (h : parseTag inner = some 
                 rw [this]
                 exact TagGram.elseTag w1 r' hw1 hw2
               · simp [he] at h
-            · rw [if_neg k3] at h
+            · rw [ite_eq_right k3] at h
               by_cases k4 : w = "each".toList
-              · rw [if_pos k4] at h
+              · rw [ite_eq_left k4] at h
                 cases hs : eachTail r' with
                 | none => simp [hs] at h
                 | some pn =>
@@ -1076,7 +1076,7 @@ theorem parseTag_sound {inner : List Char} {t : Tag} (h : parseTag inner = some 
                     rw [hr, k4, hr']; simp
                   rw [this]
                   exact TagGram.eachOpen w1 w2 pc w3 w4 ic w5 p hw1 hw2 hp hw3 hw4 hid hw5
-              · rw [if_neg k4] at h; simp at h
+              · rw [ite_eq_right k4] at h; simp at h
     · by_cases h2 : c = '/'
       · subst h2
         rw [parseTag_slash] at h
@@ -1086,31 +1086,31 @@ theorem parseTag_sound {inner : List Char} {t : Tag} (h : parseTag inner = some 
           dsimp only at h
           obtain ⟨w1, hr, hw1, _, _⟩ := kwSplit_sound r w r' hw
           by_cases he : (!(wsOpt r').isEmpty) = true
-          · rw [if_pos he] at h; simp at h
-          · rw [if_neg he] at h
+          · rw [ite_eq_left he] at h; simp at h
+          · rw [ite_eq_right he] at h
             have he' : (wsOpt r').isEmpty = true := by simpa using he
             have hw2 : IsWsOpt r' := (wsOpt_eq_nil_iff _).mp (List.isEmpty_iff.mp he')
             by_cases k1 : w = "if".toList
-            · rw [if_pos k1] at h
+            · rw [ite_eq_left k1] at h
               simp only [Option.some.injEq] at h
               subst h
               have : '/' :: r = '/' :: w1 ++ "if".toList ++ r' := by rw [hr, k1]; simp
               rw [this]; exact TagGram.ifClose w1 r' hw1 hw2
-            · rw [if_neg k1] at h
+            · rw [ite_eq_right k1] at h
               by_cases k2 : w = "unless".toList
-              · rw [if_pos k2] at h
+              · rw [ite_eq_left k2] at h
                 simp only [Option.some.injEq] at h
                 subst h
                 have : '/' :: r = '/' :: w1 ++ "unless".toList ++ r' := by rw [hr, k2]; simp
                 rw [this]; exact TagGram.unlessClose w1 r' hw1 hw2
-              · rw [if_neg k2] at h
+              · rw [ite_eq_right k2] at h
                 by_cases k3 : w = "each".toList
-                · rw [if_pos k3] at h
+                · rw [ite_eq_left k3] at h
                   simp only [Option.some.injEq] at h
                   subst h
                   have : '/' :: r = '/' :: w1 ++ "each".toList ++ r' := by rw [hr, k3]; simp
                   rw [this]; exact TagGram.eachClose w1 r' hw1 hw2
-                · rw [if_neg k3] at h; simp at h
+                · rw [ite_eq_right k3] at h; simp at h
       · by_cases h3 : c = '!'
         · subst h3
           rw [parseTag_bang] at h
@@ -1120,7 +1120,7 @@ theorem parseTag_sound {inner : List Char} {t : Tag} (h : parseTag inner = some 
             dsimp only at h
             obtain ⟨hr, _, _⟩ := word_sound r w r' hw
             by_cases k1 : w = "unsecure".toList
-            · rw [if_pos k1] at h
+            · rw [ite_eq_left k1] at h
               cases hs : spacedPath r' with
               | none => simp [hs] at h
               | some p =>
@@ -1132,16 +1132,16 @@ theorem parseTag_sound {inner : List Char} {t : Tag} (h : parseTag inner = some 
                   rw [hr, k1, hr']; simp
                 rw [this]
                 exact TagGram.unsecure w2 pc w3 p hw2 hp hw3
-            · rw [if_neg k1] at h
+            · rw [ite_eq_right k1] at h
               by_cases k2 : w = "include".toList
-              · rw [if_pos k2] at h
+              · rw [ite_eq_left k2] at h
                 obtain ⟨w1, nc, ac, w2, args, rfl, hr', hw1, hn, ha, hnd, hw2⟩ :=
                   includeTail_sound r' t h
                 have : '!' :: r = '!' :: "include".toList ++ w1 ++ nc ++ ac ++ w2 := by
                   rw [hr, k2, hr']; simp
                 rw [this]
                 exact TagGram.«include» w1 nc ac w2 args hw1 hn ha hnd hw2
-              · rw [if_neg k2] at h; simp at h
+              · rw [ite_eq_right k2] at h; simp at h
         · rw [parseTag_other c r h1 h2 h3] at h
           obtain ⟨w1, pc, mc, w2, p, m, rfl, hin, hw1, hp, hm, hw2⟩ := varTag_sound _ t h
           rw [hin]

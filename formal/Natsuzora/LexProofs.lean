@@ -478,7 +478,7 @@ theorem lex_complete : ∀ (toks : List Tok), WFToks toks → ∀ (acc : List Ch
       have : s.toList.reverse ++ [] ≠ [] := by simpa using hs
       have hs2 : s ≠ "" := by
         intro e; apply hs; simp [e]
-      simp [flush, this, hs2]
+      simp [flush, hs2]
     | tag l r inner =>
       cases n with
       | zero => simp [unlex_cons] at hn
