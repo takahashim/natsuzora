@@ -212,7 +212,7 @@ include の列では、include と each と if の断片 12 個を並べ、`/a` 
 
 ## 段階 6 の結果
 
-`formal/Natsuzora/Proofs.lean` に、203 の定理を Lean で証明した（`Proofs.lean`、`ParseTag.lean`、`ParseBlocks.lean`、`LexProofs.lean`）。
+`formal/Natsuzora/Proofs.lean` に、230 の定理を Lean で証明した（`Proofs.lean`、`ParseTag.lean`、`ParseBlocks.lean`、`LexProofs.lean`、`TrimProofs.lean`、`EndToEnd.lean`）。
 `sorry` はなく、使う公理は `propext`、`Classical.choice`、`Quot.sound` だけである。
 ライブラリのルート（`Natsuzora.lean`）が `Proofs` を読み込むので、`lake build` が証明を検査する。
 
@@ -248,6 +248,8 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 - **識別子（§2.2、§5.2）**：予約語と、`_` で始まる名前は識別子にならない。識別子は英字で始まる。
 - **include（§4.6.3）**：呼び出し中の名前と同じ名前の `include` は `IncludeError` になる（`include_cycle`）。燃料は十分である。呼び出し中の名前の重ならないパーシャルの数が `remaining` で、呼び出しごとに真に減る（`remaining_lt`）。燃料が `remaining` より大きければ、評価の結果は燃料によらない（`renderLevel_fuel_stable`）。公開入口の `パーシャルの数 + 1` はこれを満たすので、燃料の上限のせいで本来成功する評価が `IncludeError` になることはない（`renderLevel_entry_fuel_sufficient`）。
 - **各タグの形（§2.2〜§2.7）**：構文解析器 `parseTag` が受理するタグの内側の文字列は、`bnf.md` の規則を書いた `TagGram`（`Grammar.lean`）に合うものと、ちょうど一致する（`parseTag_iff`）。木の側の値（パス、修飾子、反復変数名、include の名前と引数）も一致する。`var`、`unsecure`、`if`、`else`、`unless`、`each`、`include` と各閉じタグを含み、`include` の引数名が重ならないことも文法の側に書いた。`TagGram` は構文解析器とは独立に書いてあるので、この定理の意味は `Grammar.lean` を `bnf.md` と見比べて読む人が保証する。
+- **trim の全体（§4.3）**：`applyTrim` は、タグ（コメントを除く）をそのままの順序で残し、変えるのはテキストだけである（`applyTrim_tags`）。出力するテキストは、どれも、入力のテキストのどれかから、前後の空白だけを削ったものである（`applyTrim_texts`）。`spec.md` §4.3 の例（左 trim、右 trim、`\r\n`、コメントをまたぐ適用範囲、左 trim で空になったテキストが残ること、右 trim で空になったテキストが消えること）は、`TrimProofs.lean` の `example` で `applyTrim` 全体に固定した。
+- **段階をつなぐ性質（§6）**：入力が字句規則と文法に合う（`Accepts`）ことは、`tokenize` と `parse` が成功することと同値である（`accepts_iff`）。合わない入力は、データの検査より先に構文エラーになる（`render_rejects`）。合う入力でも、入力データが不正なら、評価の結果によらず型エラーになる（`render_data_checked`）。タグも `{[` もないテンプレートの出力は、そのテキストそのものである（`render_plain`）。
 - **字句解析の全体（§2.8、§2.9、`bnf.md` の (8)、(9)）**：`tokenize` が成功する入力は、字句規則に合うトークン列（`WFToks`）を元の文字列に戻したもの（`unlex`）に限り、トークン列は文字列から一意に決まる（`tokenize_iff`）。字句規則は、テキストが空でないこと、`{[` はデリミタエスケープ `{[{]}` としてだけテキストに現れること、タグが最初の `]}` で終わること、タグの本文が `{` 1 文字だけならデリミタエスケープであってタグではないこと、テキストが 2 つ続かないこと（最長一致）である。これで、入力が `{[` で終わるなどの閉じ忘れが構文エラーになる理由（そのような入力に対応するトークン列がないこと）も、定理から読める。`WFToks` と `unlex` は `LexGrammar.lean` にあり、構文解析器の文法（`Grammar.lean`）と同じく、`bnf.md` と見比べて読む人が意味を保証する。
 - **ブロックの対応（§2.1〜§2.5、追加制約の (1)）**：構文解析器 `parse` が受理する項目の列は、`bnf.md` の `TEMPLATE ::= NODE*` を書いた `Derives`（`Grammar.lean`）に合うものと、ちょうど一致し、返す節点の列がその導出になる（`parse_iff`）。`if`、`unless`、`each` が対応して閉じること、`else` が `if` の中に 1 つだけあること、閉じる種類が開く種類と一致すること、閉じていないブロックと対応のない閉じタグが拒否されることを含む。同じ項目の列に導出は 1 通りしかない（`Derives.unique`、文法は曖昧でない）。証明は、解析器のスタックの状態が読み終えた項目の何を表すかを不変条件（`Inv`）で定めて行った。
 - **PATH と include 名（§4.2、§4.5.5）**：`path` は、識別子を `.` でつないだ列と、最長一致の残りに分ける。成功したときは、入力がその形に分かれ、残りの先頭は識別子の文字でも `.` でもない（`path_sound`）。逆に、そういう形の入力には必ず成功して、同じ識別子の列と残りを返す（`path_complete`）。`includeName` も、識別子を `/` でつないだ名前に対して成功し（`includeName_complete`）、区間に識別子でないもの（予約語、`_` で始まる名前、空）があれば失敗する（`includeName_rejects_bad_segment`）。予約語は、12 語のどれも区間にできない（`includeName_rejects_reserved`）。
@@ -255,7 +257,8 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 ### 証明していない性質
 
-- trim を適用したあとの項目の列が、`unlex` と `tokenize_iff` で戻した入力のテキストとタグの並びに、`bnf.md` の trim の規則（(9) の注）どおりに対応すること。trim の個別の規則（`trimLeading_lf` など）と適用範囲は証明したが、`applyTrim` 全体と入力の対応は書いていない。
+- `applyTrim` が、テキストごとに、どの trim をどの順で適用するかを、トークン列から直接決める形（`bnf.md` の trim の規則に対応する別の定義）で書くこと。個別の規則、タグとテキストへの影響（`applyTrim_tags`、`applyTrim_texts`）、`spec.md` の例は固定したが、テキストごとの結果を、定義の再実装なしに一意に決める定理は書いていない。
+- `render` の例を Lean の `rfl` で評価すること。定義を計算させる評価が重く、マシンの負荷が大きいので、仕様の例は共有テストと Lean ワーカーの照合に任せる。
 - `lex` の出力が、入力のテキストとタグの連結に戻ること（字句解析の保存性）。
 
 ## CI

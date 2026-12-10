@@ -9,3 +9,5 @@ import Natsuzora.ParseTag
 import Natsuzora.ParseBlocks
 import Natsuzora.LexGrammar
 import Natsuzora.LexProofs
+import Natsuzora.TrimProofs
+import Natsuzora.EndToEnd

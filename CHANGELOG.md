@@ -16,7 +16,9 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   is sufficient, and that the parser accepts exactly the
   grammar (`formal/Natsuzora/Grammar.lean`): every tag form and the block
   structure, with an unambiguous grammar, and that the lexer succeeds
-  exactly on the inputs the lexical grammar (`LexGrammar.lean`) describes
+  exactly on the inputs the lexical grammar (`LexGrammar.lean`) describes;
+  `applyTrim` keeps the tags and only removes whitespace from texts; inputs
+  that do not match the grammar are rejected before the data check
   (`formal/Natsuzora/Proofs.lean`).
 - Differential driver: JSONL case files and the shared tests can be
   checked against external workers; the generated cases are also
