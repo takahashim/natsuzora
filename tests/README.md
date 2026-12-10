@@ -33,6 +33,21 @@
 - `ParseError` - 構文エラー
 - `ShadowingError` - シャドーイング違反
 
+### バイト列のケース（無効な UTF-8）
+
+JSON の文字列は、無効な UTF-8 を持てないので、バイト列を16進の文字列（小文字、2桁ずつ）で書く。
+`template_hex` は `template` の代わり、`partials_hex` は `partials` の代わりに使う（値がパーシャルのバイト列）。
+通常のケースと同じく、`expected` か `error` を持つ。
+
+```json
+{
+  "name": "テスト名",
+  "template_hex": "7b5b2078205d7dff",
+  "data": { "x": "a" },
+  "error": "SyntaxError"
+}
+```
+
 ### インクルードケース
 
 ```json

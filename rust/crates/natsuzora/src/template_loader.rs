@@ -173,10 +173,15 @@ impl TemplateLoader {
             });
         }
 
-        let source = fs::read_to_string(&path)?;
+        let bytes = fs::read(&path)?;
+        // Invalid UTF-8 is a parse error of the partial (spec 2.0), like a syntax error in it.
+        let source = crate::decode_utf8(&bytes).map_err(|e| NatsuzoraError::WithIncludeTrace {
+            trace: format!("{name} ({})", path.display()),
+            source: Box::new(e),
+        })?;
         // A syntax error inside a partial stays a parse error (spec 6);
         // the include context is carried by the trace wrapper.
-        crate::ast::parse(&source).map_err(|e| NatsuzoraError::WithIncludeTrace {
+        crate::ast::parse(source).map_err(|e| NatsuzoraError::WithIncludeTrace {
             trace: format!("{name} ({})", path.display()),
             source: Box::new(NatsuzoraError::ParseError {
                 message: e.to_string(),

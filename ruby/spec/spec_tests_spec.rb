@@ -13,9 +13,22 @@ RSpec.describe 'Spec Tests' do # rubocop:disable RSpec/DescribeClass
       segments[-1] = "_#{segments[-1]}"
       path = "#{File.join(dir, *segments)}.ntzr"
       FileUtils.mkdir_p(File.dirname(path))
-      File.write(path, content)
+      File.binwrite(path, content)
     end
     dir
+  end
+
+  # Hex fields carry bytes that JSON strings cannot (invalid UTF-8; see tests/README.md).
+  def template_of(test_case)
+    return test_case['template'] unless test_case['template_hex']
+
+    [test_case['template_hex']].pack('H*').force_encoding(Encoding::UTF_8)
+  end
+
+  def partials_of(test_case)
+    return test_case['partials'] unless test_case['partials_hex']
+
+    test_case['partials_hex'].transform_values { |hex| [hex].pack('H*') }
   end
 
   def run_test_case(test_case)
@@ -32,11 +45,11 @@ RSpec.describe 'Spec Tests' do # rubocop:disable RSpec/DescribeClass
       'IncludeError' => Natsuzora::IncludeError
     }.freeze
 
-    template = test_case['template']
+    template = template_of(test_case)
     data = test_case['data']
     expected = test_case['expected']
     error_type = test_case['error']
-    partials = test_case['partials']
+    partials = partials_of(test_case)
 
     include_root = partials ? setup_partials(partials) : nil
 

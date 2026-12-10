@@ -67,6 +67,20 @@ impl Natsuzora {
         })
     }
 
+    /// Parse a template given as bytes. Bytes that are not valid UTF-8 are a
+    /// parse error (spec 2.0).
+    pub fn parse_bytes(source: &[u8]) -> Result<Self> {
+        Self::parse(decode_utf8(source)?)
+    }
+
+    /// Parse a template given as bytes, with include support.
+    pub fn parse_bytes_with_includes(
+        source: &[u8],
+        include_root: impl AsRef<Path>,
+    ) -> Result<Self> {
+        Self::parse_with_includes(decode_utf8(source)?, include_root)
+    }
+
     /// Parse a template with include support
     ///
     /// # Example
@@ -104,6 +118,30 @@ impl Natsuzora {
     pub fn template(&self) -> &Template {
         &self.template
     }
+}
+
+/// Check that bytes are valid UTF-8 (RFC 3629). Anything else is a parse
+/// error, reported before lexing (spec 2.0).
+pub(crate) fn decode_utf8(bytes: &[u8]) -> Result<&str> {
+    std::str::from_utf8(bytes).map_err(|e| NatsuzoraError::ParseError {
+        message: format!("invalid UTF-8: {e}"),
+        location: Location::default(),
+    })
+}
+
+/// Convenience function: parse and render bytes in one call.
+/// Bytes that are not valid UTF-8 are a parse error (spec 2.0).
+pub fn render_bytes(source: &[u8], data: serde_json::Value) -> Result<String> {
+    Natsuzora::parse_bytes(source)?.render(data)
+}
+
+/// Convenience function: parse and render bytes with include support.
+pub fn render_bytes_with_includes(
+    source: &[u8],
+    data: serde_json::Value,
+    include_root: impl AsRef<Path>,
+) -> Result<String> {
+    Natsuzora::parse_bytes_with_includes(source, include_root)?.render(data)
 }
 
 /// Convenience function: parse and render in one call

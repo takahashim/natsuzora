@@ -22,6 +22,10 @@ module Natsuzora
     end
 
     def tokenize
+      # The source is bytes that must be valid UTF-8 (spec section 2.0). The
+      # check comes before any lexing and covers the whole source.
+      @source = utf8_source(@source)
+
       # `{[` with nothing after it leaves no token behind: the tag is
       # unclosed (spec section 6). Every `{[` that ends the source opens
       # a tag, since a closed tag ends with `]}`.
@@ -123,6 +127,14 @@ module Natsuzora
       end
 
       [line, column]
+    end
+
+    # Reinterpret the bytes as UTF-8, whatever encoding the string carries.
+    def utf8_source(source)
+      utf8 = source.b.force_encoding(Encoding::UTF_8)
+      raise LexerError.new('Invalid UTF-8', line: 1, column: 1) unless utf8.valid_encoding?
+
+      utf8
     end
   end
 end

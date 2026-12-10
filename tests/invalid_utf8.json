@@ -1,0 +1,243 @@
+{
+  "description": "Invalid and valid UTF-8 input (spec 2.0); bytes are given as hex",
+  "tests": [
+    {
+      "name": "invalid utf-8: lone continuation byte",
+      "template_hex": "618062",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: invalid start byte 0xFF",
+      "template_hex": "61ff62",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: invalid start byte 0xC0",
+      "template_hex": "c080",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: invalid start byte 0xC1",
+      "template_hex": "c1bf",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: invalid start byte 0xF5",
+      "template_hex": "f5808080",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: overlong 3 bytes",
+      "template_hex": "e08080",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: overlong 3 bytes slash",
+      "template_hex": "e080af",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: overlong 4 bytes",
+      "template_hex": "f0808080",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: surrogate U+D800",
+      "template_hex": "eda080",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: surrogate U+DFFF",
+      "template_hex": "edbfbf",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: above U+10FFFF",
+      "template_hex": "f4908080",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: truncated 2 bytes at end",
+      "template_hex": "61c3",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: truncated 3 bytes at end",
+      "template_hex": "61e381",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: truncated 4 bytes at end",
+      "template_hex": "61f09f98",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: truncated followed by ascii",
+      "template_hex": "e38141",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: invalid inside a tag",
+      "template_hex": "7b5b207820ff205d7d",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: invalid inside a comment",
+      "template_hex": "7b5b2520ff205d7d",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: invalid inside an unterminated tag",
+      "template_hex": "7b5b207820ff",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8: invalid after valid syntax error",
+      "template_hex": "7b5b205d7dff",
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid utf-8 is reported before the data check",
+      "template_hex": "ff",
+      "data": [],
+      "error": "SyntaxError"
+    },
+    {
+      "name": "valid utf-8: hiragana",
+      "template_hex": "e38182",
+      "data": {
+        "x": "A"
+      },
+      "expected": "\u3042"
+    },
+    {
+      "name": "valid utf-8: emoji (4 bytes)",
+      "template_hex": "f09f9880",
+      "data": {
+        "x": "A"
+      },
+      "expected": "\ud83d\ude00"
+    },
+    {
+      "name": "valid utf-8: U+10FFFF",
+      "template_hex": "f48fbfbf",
+      "data": {
+        "x": "A"
+      },
+      "expected": "\udbff\udfff"
+    },
+    {
+      "name": "valid utf-8: U+D7FF just below surrogates",
+      "template_hex": "ed9fbf",
+      "data": {
+        "x": "A"
+      },
+      "expected": "\ud7ff"
+    },
+    {
+      "name": "valid utf-8: U+E000 just above surrogates",
+      "template_hex": "ee8080",
+      "data": {
+        "x": "A"
+      },
+      "expected": "\ue000"
+    },
+    {
+      "name": "valid utf-8: U+0080 shortest 2 bytes",
+      "template_hex": "c280",
+      "data": {
+        "x": "A"
+      },
+      "expected": "\u0080"
+    },
+    {
+      "name": "valid utf-8: U+0800 shortest 3 bytes",
+      "template_hex": "e0a080",
+      "data": {
+        "x": "A"
+      },
+      "expected": "\u0800"
+    },
+    {
+      "name": "valid utf-8: U+10000 shortest 4 bytes",
+      "template_hex": "f0908080",
+      "data": {
+        "x": "A"
+      },
+      "expected": "\ud800\udc00"
+    },
+    {
+      "name": "valid utf-8: BOM is kept as a character",
+      "template_hex": "efbbbf61",
+      "data": {
+        "x": "A"
+      },
+      "expected": "\ufeffa"
+    },
+    {
+      "name": "valid utf-8: valid multibyte next to a tag",
+      "template_hex": "e381827b5b2078205d7de38184",
+      "data": {
+        "x": "A"
+      },
+      "expected": "\u3042A\u3044"
+    },
+    {
+      "name": "invalid partial is a syntax error",
+      "template_hex": "7b5b21696e636c756465202f705d7d",
+      "partials_hex": {
+        "/p": "61ff62"
+      },
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid partial after valid text is a syntax error",
+      "template_hex": "6f6b7b5b21696e636c756465202f705d7d",
+      "partials_hex": {
+        "/p": "eda080"
+      },
+      "data": {},
+      "error": "SyntaxError"
+    },
+    {
+      "name": "invalid partial in a branch that is not evaluated is not an error",
+      "template_hex": "7b5b23696620665d7d7b5b21696e636c756465202f705d7d7b5b2f69665d7d78",
+      "partials_hex": {
+        "/p": "ff"
+      },
+      "data": {
+        "f": false
+      },
+      "expected": "x"
+    },
+    {
+      "name": "valid multibyte partial",
+      "template_hex": "7b5b21696e636c756465202f705d7d",
+      "partials_hex": {
+        "/p": "e38182"
+      },
+      "data": {},
+      "expected": "\u3042"
+    }
+  ]
+}

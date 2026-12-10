@@ -1,6 +1,6 @@
 //! Integration tests using shared test cases from tests/*.json
 
-use natsuzora::{render, render_with_includes};
+use natsuzora::{render_bytes, render_bytes_with_includes};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
@@ -16,7 +16,11 @@ struct TestSuite {
 #[derive(Debug, Deserialize)]
 struct TestCase {
     name: String,
-    template: String,
+    #[serde(default)]
+    template: Option<String>,
+    /// The template as bytes (hex), for input that is not valid UTF-8.
+    #[serde(default)]
+    template_hex: Option<String>,
     data: serde_json::Value,
     #[serde(default)]
     expected: Option<String>,
@@ -24,6 +28,41 @@ struct TestCase {
     error: Option<String>,
     #[serde(default)]
     partials: Option<HashMap<String, String>>,
+    /// The partials as bytes (hex).
+    #[serde(default)]
+    partials_hex: Option<HashMap<String, String>>,
+}
+
+fn from_hex(hex: &str) -> Vec<u8> {
+    assert!(hex.len() % 2 == 0, "odd-length hex");
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("invalid hex"))
+        .collect()
+}
+
+fn template_bytes(case: &TestCase) -> Vec<u8> {
+    match (&case.template, &case.template_hex) {
+        (Some(t), None) => t.clone().into_bytes(),
+        (None, Some(h)) => from_hex(h),
+        _ => panic!(
+            "Test '{}' needs exactly one of template, template_hex",
+            case.name
+        ),
+    }
+}
+
+fn partial_bytes(case: &TestCase) -> Option<HashMap<String, Vec<u8>>> {
+    match (&case.partials, &case.partials_hex) {
+        (None, None) => None,
+        (Some(p), None) => Some(
+            p.iter()
+                .map(|(k, v)| (k.clone(), v.clone().into_bytes()))
+                .collect(),
+        ),
+        (None, Some(p)) => Some(p.iter().map(|(k, v)| (k.clone(), from_hex(v))).collect()),
+        _ => panic!("Test '{}' has both partials and partials_hex", case.name),
+    }
 }
 
 fn get_tests_dir() -> PathBuf {
@@ -45,7 +84,7 @@ fn load_test_suite(filename: &str) -> TestSuite {
     serde_json::from_str(&content).unwrap_or_else(|_| panic!("Failed to parse {filename}"))
 }
 
-fn setup_partials(partials: &HashMap<String, String>) -> tempfile::TempDir {
+fn setup_partials(partials: &HashMap<String, Vec<u8>>) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("Failed to create temp dir");
     for (name, content) in partials {
         let segments: Vec<&str> = name.split('/').filter(|s| !s.is_empty()).collect();
@@ -67,11 +106,12 @@ fn setup_partials(partials: &HashMap<String, String>) -> tempfile::TempDir {
 }
 
 fn run_test_case(case: &TestCase) {
-    let result = if let Some(partials) = &case.partials {
-        let dir = setup_partials(partials);
-        render_with_includes(&case.template, case.data.clone(), dir.path())
+    let template = template_bytes(case);
+    let result = if let Some(partials) = partial_bytes(case) {
+        let dir = setup_partials(&partials);
+        render_bytes_with_includes(&template, case.data.clone(), dir.path())
     } else {
-        render(&case.template, case.data.clone())
+        render_bytes(&template, case.data.clone())
     };
 
     if let Some(expected) = &case.expected {
@@ -144,6 +184,11 @@ fn run_test_suite(filename: &str, skip_tests: &[&str]) {
     }
 
     eprintln!("{filename}: {passed} tests passed, {skipped} skipped");
+}
+
+#[test]
+fn test_invalid_utf8() {
+    run_test_suite("invalid_utf8.json", &[]);
 }
 
 #[test]
