@@ -10,7 +10,8 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   worker answers the difftest protocol and is the oracle for the
   differential driver (`NATSUZORA_DIFFTEST_LEAN_CMD`).
 - Differential driver: JSONL case files and the shared tests can be
-  checked against external workers.
+  checked against external workers; the generated cases are also
+  compared with the Lean worker (`lean_agrees`).
 
 ### Changed
 - Spec: out-of-range integers and data that is not an object are type
