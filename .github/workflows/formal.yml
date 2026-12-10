@@ -2,6 +2,7 @@ name: Formal spec (Lean)
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 concurrency:
