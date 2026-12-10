@@ -56,6 +56,7 @@ cd tree-sitter
 npm install          # 依存関係インストール
 npx tree-sitter generate  # パーサー生成
 npx tree-sitter parse <file.tmpl>  # パース確認
+ruby check_shared.rb       # tests/*.json の全テンプレートを解析し、仕様の判定と比べる（generate のあとに実行する）
 ```
 
 ## アーキテクチャ

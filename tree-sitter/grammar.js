@@ -1,9 +1,15 @@
 /**
- * Tree-sitter grammar for Natsuzora template language v4.1
+ * Tree-sitter grammar for Natsuzora template language v4.2
  *
  * This grammar is for syntax highlighting, so it is more lenient than
  * spec/bnf.md: reserved words are accepted as identifiers and include name
- * segments, and block matching and duplicate include arguments are not checked.
+ * segments, duplicate include arguments are not checked, and the bytes are not
+ * checked to be valid UTF-8 (spec 2.0). Trim (spec 4.3) and the evaluation
+ * rules do not affect the syntax, so they are not in the grammar.
+ *
+ * `ruby check_shared.rb` parses every template of tests/*.json: all templates
+ * that the spec accepts parse without ERROR, and every syntax error of the spec
+ * is rejected except for the lenient cases above.
  *
  * Changes from v2.0:
  * - Variable modifiers: {[ name? ]} (nullable), {[ name! ]} (required)
