@@ -4,18 +4,6 @@ import Natsuzora.Error
 
 namespace Natsuzora
 
-/-- 入力データの値。JSON から読み込んだ直後の形で、§3.2 が禁じる値（整数とみなせない
-浮動小数点数）も `float` として表せる。検査は `Value.valid` が行う。 -/
-inductive Value where
-  | null
-  | bool (b : Bool)
-  | int (i : Int)
-  | float
-  | str (s : String)
-  | arr (xs : List Value)
-  | obj (kvs : List (String × Value))
-  deriving Inhabited
-
 /-- §3.1 の整数の範囲の上限（2^53 − 1）。 -/
 def intMax : Int := 9007199254740991
 

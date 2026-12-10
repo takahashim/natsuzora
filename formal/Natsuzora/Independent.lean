@@ -1,3 +1,5 @@
+import Natsuzora.Spec.Render
+import Natsuzora.Spec.Eval
 import Natsuzora.PrimSpec
 import Natsuzora.SemanticsProperties
 
@@ -10,18 +12,6 @@ import Natsuzora.SemanticsProperties
 一つも使わないことの、対応する定理は `eval_iff`、`renderSpecI_iff`、`render_iff_I` である。 -/
 
 namespace Natsuzora
-
-/-- 1 つのトークンが、字句規則に合う（タグ本体の `-` の切り分けは `SplitSpec`）。 -/
-def TokOkI : Tok → Prop
-  | .text s => s.toList ≠ []
-  | .tag l r inner =>
-    NoClose (tagBody l r inner) ∧ SplitSpec (tagBody l r inner) l r inner ∧
-    tagBody l r inner ≠ ['{']
-
-def WFToksI : List Tok → Prop
-  | [] => True
-  | [t] => TokOkI t
-  | t1 :: t2 :: r => TokOkI t1 ∧ ¬(t1.isText = true ∧ t2.isText = true) ∧ WFToksI (t2 :: r)
 
 theorem tokOkI_iff (t : Tok) : TokOk t ↔ TokOkI t := by
   cases t with
@@ -36,16 +26,16 @@ theorem wfToksI_iff : ∀ ts : List Tok, WFToks ts ↔ WFToksI ts
     unfold WFToks WFToksI
     rw [tokOkI_iff t1, wfToksI_iff (t2 :: r)]
 
-/-- 項目の列として読める（trim は、`trimSpec` で）。 -/
-def LoadsI (src : String) (nodes : List Node) : Prop :=
-  ∃ toks : List Tok, WFToksI toks ∧ unlex toks = src.toList ∧ Derives (trimSpec toks) nodes
-
 theorem loadsI_iff (src : String) (nodes : List Node) : Loads src nodes ↔ LoadsI src nodes := by
   rw [loads_iff_trimSpec]
   unfold LoadsI
   constructor
-  · rintro ⟨t, h1, h2, h3⟩; exact ⟨t, (wfToksI_iff t).mp h1, h2, h3⟩
-  · rintro ⟨t, h1, h2, h3⟩; exact ⟨t, (wfToksI_iff t).mpr h1, h2, h3⟩
+  · rintro ⟨t, h1, h2, h3⟩
+    exact ⟨t, _, (wfToksI_iff t).mp h1, h2, (trimRel_iff _ _).mpr rfl, h3⟩
+  · rintro ⟨t, items, h1, h2, h3, h4⟩
+    have := (trimRel_iff _ _).mp h3
+    subst this
+    exact ⟨t, (wfToksI_iff t).mpr h1, h2, h4⟩
 
 theorem binds_false_f {env : Env} {name : String} (h : env.binds name = false) :
     ¬ BindsSpec env name := fun hb => by
@@ -62,71 +52,6 @@ theorem nloads_f {src : String} (h : ¬ ∃ body, Loads src body) : ¬ ∃ body,
 
 theorem nloads_b {src : String} (h : ¬ ∃ body, LoadsI src body) : ¬ ∃ body, Loads src body :=
   fun ⟨b, hb⟩ => h ⟨b, (loadsI_iff _ _).mp hb⟩
-
-inductive EvalI (ps : List (String × String)) :
-    List String → Env → Judge → Except Error String → Prop where
-  | text (stack : List String) (env : Env) (s : String) :
-      EvalI ps stack env (.node (.text s)) (.ok s)
-  | var_unresolved (stack : List String) (env : Env) (p : Path) (m : Modifier) (e : Error) (h : ResolveSpec env p (.error e)) :
-      EvalI ps stack env (.node (.var p m)) (.error e)
-  | var_ok (stack : List String) (env : Env) (p : Path) (m : Modifier) (v : Value) (s : String) (h : ResolveSpec env p (.ok v)) (hs : StringifySpec m v (.ok s)) (t : String) (he : EscapeSpec s t) :
-      EvalI ps stack env (.node (.var p m)) (.ok t)
-  | var_stringify_error (stack : List String) (env : Env) (p : Path) (m : Modifier) (v : Value) (e : Error) (h : ResolveSpec env p (.ok v)) (hs : StringifySpec m v (.error e)) :
-      EvalI ps stack env (.node (.var p m)) (.error e)
-  | unsecure_unresolved (stack : List String) (env : Env) (p : Path) (e : Error) (h : ResolveSpec env p (.error e)) :
-      EvalI ps stack env (.node (.unsecure p)) (.error e)
-  | unsecure_ok (stack : List String) (env : Env) (p : Path) (v : Value) (s : String) (h : ResolveSpec env p (.ok v)) (hs : PlainSpec v (.ok s)) :
-      EvalI ps stack env (.node (.unsecure p)) (.ok s)
-  | unsecure_stringify_error (stack : List String) (env : Env) (p : Path) (v : Value) (e : Error) (h : ResolveSpec env p (.ok v)) (hs : PlainSpec v (.error e)) :
-      EvalI ps stack env (.node (.unsecure p)) (.error e)
-  | if_unresolved (stack : List String) (env : Env) (p : Path) (t : List Node) (b : Option (List Node)) (e : Error) (h : ResolveSpec env p (.error e)) :
-      EvalI ps stack env (.node (.ifN p t b)) (.error e)
-  | if_then (stack : List String) (env : Env) (p : Path) (t : List Node) (b : Option (List Node)) (v : Value) (r : Except Error String) (h : ResolveSpec env p (.ok v)) (ht : TruthySpec v true) (hr : EvalI ps stack env (.nodes t) r) :
-      EvalI ps stack env (.node (.ifN p t b)) r
-  | if_else (stack : List String) (env : Env) (p : Path) (t b : List Node) (v : Value) (r : Except Error String) (h : ResolveSpec env p (.ok v)) (ht : TruthySpec v false) (hr : EvalI ps stack env (.nodes b) r) :
-      EvalI ps stack env (.node (.ifN p t (some b))) r
-  | if_empty (stack : List String) (env : Env) (p : Path) (t : List Node) (v : Value) (h : ResolveSpec env p (.ok v)) (ht : TruthySpec v false) :
-      EvalI ps stack env (.node (.ifN p t none)) (.ok "")
-  | unless_unresolved (stack : List String) (env : Env) (p : Path) (body : List Node) (e : Error) (h : ResolveSpec env p (.error e)) :
-      EvalI ps stack env (.node (.unlessN p body)) (.error e)
-  | unless_skip (stack : List String) (env : Env) (p : Path) (body : List Node) (v : Value) (h : ResolveSpec env p (.ok v)) (ht : TruthySpec v true) :
-      EvalI ps stack env (.node (.unlessN p body)) (.ok "")
-  | unless_body (stack : List String) (env : Env) (p : Path) (body : List Node) (v : Value) (r : Except Error String) (h : ResolveSpec env p (.ok v)) (ht : TruthySpec v false) (hr : EvalI ps stack env (.nodes body) r) :
-      EvalI ps stack env (.node (.unlessN p body)) r
-  | each_unresolved (stack : List String) (env : Env) (p : Path) (name : String) (body : List Node) (e : Error) (h : ResolveSpec env p (.error e)) :
-      EvalI ps stack env (.node (.eachN p name body)) (.error e)
-  | each_not_array (stack : List String) (env : Env) (p : Path) (name : String) (body : List Node) (v : Value) (h : ResolveSpec env p (.ok v)) (hv : ∀ xs, v ≠ .arr xs) :
-      EvalI ps stack env (.node (.eachN p name body)) (.error .type)
-  | each_items (stack : List String) (env : Env) (p : Path) (name : String) (body : List Node) (items : List Value) (r : Except Error String) (h : ResolveSpec env p (.ok (.arr items))) (hr : EvalI ps stack env (.each name body items) r) :
-      EvalI ps stack env (.node (.eachN p name body)) r
-  | include_cycle (stack : List String) (env : Env) (name : String) (args : List (String × Path)) (hc : name ∈ stack) :
-      EvalI ps stack env (.node (.includeN name args)) (.error .include)
-  | include_missing (stack : List String) (env : Env) (name : String) (args : List (String × Path)) (hc : name ∉ stack) (hl : Find name ps (none)) :
-      EvalI ps stack env (.node (.includeN name args)) (.error .include)
-  | include_syntax (stack : List String) (env : Env) (name : String) (args : List (String × Path)) (src : String) (hc : name ∉ stack) (hl : Find name ps (some src)) (hn : ¬ ∃ body, LoadsI src body) :
-      EvalI ps stack env (.node (.includeN name args)) (.error .parse)
-  | include_args_error (stack : List String) (env : Env) (name : String) (args : List (String × Path)) (src : String) (body : List Node) (e : Error) (hc : name ∉ stack) (hl : Find name ps (some src)) (hb : LoadsI src body) (ha : ArgsSpec env args (.error e)) :
-      EvalI ps stack env (.node (.includeN name args)) (.error e)
-  | include_ok (stack : List String) (env : Env) (name : String) (args : List (String × Path)) (src : String) (body : List Node) (bound : List (String × Value)) (r : Except Error String) (hc : name ∉ stack) (hl : Find name ps (some src)) (hb : LoadsI src body) (ha : ArgsSpec env args (.ok bound)) (hr : EvalI ps (name :: stack) { env with scopes := bound :: env.scopes } (.nodes body) r) :
-      EvalI ps stack env (.node (.includeN name args)) r
-  | nodes_nil (stack : List String) (env : Env) :
-      EvalI ps stack env (.nodes []) (.ok "")
-  | nodes_cons_ok (stack : List String) (env : Env) (n : Node) (ns : List Node) (a b : String) (h1 : EvalI ps stack env (.node n) (.ok a)) (h2 : EvalI ps stack env (.nodes ns) (.ok b)) :
-      EvalI ps stack env (.nodes (n :: ns)) (.ok (a ++ b))
-  | nodes_cons_head_error (stack : List String) (env : Env) (n : Node) (ns : List Node) (e : Error) (h : EvalI ps stack env (.node n) (.error e)) :
-      EvalI ps stack env (.nodes (n :: ns)) (.error e)
-  | nodes_cons_tail_error (stack : List String) (env : Env) (n : Node) (ns : List Node) (a : String) (e : Error) (h1 : EvalI ps stack env (.node n) (.ok a)) (h2 : EvalI ps stack env (.nodes ns) (.error e)) :
-      EvalI ps stack env (.nodes (n :: ns)) (.error e)
-  | each_nil (stack : List String) (env : Env) (name : String) (body : List Node) :
-      EvalI ps stack env (.each name body []) (.ok "")
-  | each_shadow (stack : List String) (env : Env) (name : String) (body : List Node) (it : Value) (its : List Value) (hb : BindsSpec env name) :
-      EvalI ps stack env (.each name body (it :: its)) (.error .shadowing)
-  | each_cons_ok (stack : List String) (env : Env) (name : String) (body : List Node) (it : Value) (its : List Value) (a b : String) (hb : ¬ BindsSpec env name) (h1 : EvalI ps stack { env with scopes := [(name, it)] :: env.scopes } (.nodes body) (.ok a)) (h2 : EvalI ps stack env (.each name body its) (.ok b)) :
-      EvalI ps stack env (.each name body (it :: its)) (.ok (a ++ b))
-  | each_cons_head_error (stack : List String) (env : Env) (name : String) (body : List Node) (it : Value) (its : List Value) (e : Error) (hb : ¬ BindsSpec env name) (h1 : EvalI ps stack { env with scopes := [(name, it)] :: env.scopes } (.nodes body) (.error e)) :
-      EvalI ps stack env (.each name body (it :: its)) (.error e)
-  | each_cons_tail_error (stack : List String) (env : Env) (name : String) (body : List Node) (it : Value) (its : List Value) (a : String) (e : Error) (hb : ¬ BindsSpec env name) (h1 : EvalI ps stack { env with scopes := [(name, it)] :: env.scopes } (.nodes body) (.ok a)) (h2 : EvalI ps stack env (.each name body its) (.error e)) :
-      EvalI ps stack env (.each name body (it :: its)) (.error e)
 
 theorem eval_forward {ps : List (String × String)} {stack : List String} {env : Env} {j : Judge}
     {r : Except Error String} (h : Eval ps stack env j r) : EvalI ps stack env j r := by
@@ -201,17 +126,6 @@ theorem eval_backward {ps : List (String × String)} {stack : List String} {env 
 theorem eval_iff (ps : List (String × String)) (stack : List String) (env : Env) (j : Judge)
     (r : Except Error String) : Eval ps stack env j r ↔ EvalI ps stack env j r :=
   ⟨eval_forward, eval_backward⟩
-
-/-- `render` の参照仕様（実装の関数を使わない形）。 -/
-inductive RenderSpecI (src : String) (data : Value) (ps : List (String × String)) :
-    Outcome → Prop where
-  | reject (h : ¬ ∃ nodes, LoadsI src nodes) : RenderSpecI src data ps (.error .parse)
-  | bad_data (nodes : List Node) (hl : LoadsI src nodes) (hd : ¬ RootOk data) :
-      RenderSpecI src data ps (.error .type)
-  | run (nodes : List Node) (kvs : List (String × Value)) (r : Except Error String)
-      (hl : LoadsI src nodes) (hd : data = .obj kvs) (hv : RootOk data)
-      (he : EvalI ps [] { root := kvs } (.nodes nodes) r) :
-      RenderSpecI src data ps (toOutcome r)
 
 theorem renderSpecI_iff (src : String) (data : Value) (ps : List (String × String)) (o : Outcome) :
     RenderSpec src data ps o ↔ RenderSpecI src data ps o := by

@@ -1,3 +1,4 @@
+import Natsuzora.Spec.Chars
 import Natsuzora.Error
 
 /-! 字句と空白制御（spec.md §2、§4.3、§4.5.4）。
@@ -6,12 +7,6 @@ import Natsuzora.Error
 構文解析（`Parser.lean`）が読む。コメントは本文を読まず、最初の `]}` で終わる（§4.5.4）。 -/
 
 namespace Natsuzora
-
-/-- 字句の結果。`inner` は、タグの両端の `-`（trim 指定）を除いた内側。 -/
-inductive Tok where
-  | text (s : String)
-  | tag (ltrim rtrim : Bool) (inner : List Char)
-  deriving Repr, DecidableEq
 
 inductive LexResult where
   | ok (toks : List Tok)
@@ -56,8 +51,6 @@ def tokenize (source : String) : LexResult :=
 
 /-! ### 空白制御（§4.3） -/
 
-def isHSpace (c : Char) : Bool := c == ' ' || c == '\t'
-
 /-- 左 trim：テキストの末尾の、最後の改行（`\n` または `\r`）より後ろが
 スペースとタブだけなら、その部分を削除する。改行がなければ全体が対象。 -/
 def trimTrailingL (l : List Char) : List Char :=
@@ -79,11 +72,6 @@ def trimLeadingL (l : List Char) : List Char :=
 def trimTrailing (s : String) : String := String.ofList (trimTrailingL s.toList)
 
 def trimLeading (s : String) : String := String.ofList (trimLeadingL s.toList)
-
-/-- trim を適用したあとの要素。コメントは捨てられている。 -/
-inductive Item where
-  | text (s : String)
-  | tag (inner : List Char)
 
 structure TrimState where
   /-- 新しいものが先頭。 -/

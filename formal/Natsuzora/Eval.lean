@@ -7,11 +7,6 @@ import Natsuzora.Value
 
 namespace Natsuzora
 
-structure Env where
-  root : List (String × Value)
-  /-- ローカルスコープ。内側が先頭。 -/
-  scopes : List (List (String × Value)) := []
-
 /-- §5.1：内側のスコープから外へ、最後にルートの順で探す。 -/
 def Env.lookup (env : Env) (name : String) : Option Value :=
   match env.scopes.findSome? (assoc name) with

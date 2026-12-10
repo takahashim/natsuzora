@@ -1,3 +1,7 @@
+import Natsuzora.Spec.Eval
+import Natsuzora.Spec.Trim
+import Natsuzora.Spec.Lex
+import Natsuzora.Spec.Prim
 import Natsuzora.TrimSpec
 
 /-! 参照仕様が使う基本の規則を、実装の関数とは別に、`spec.md` の表や規則から、関係として書く。
@@ -20,15 +24,6 @@ namespace Natsuzora
 
 /-! ### 文字の分類（`bnf.md` の (4)、(5)） -/
 
-/-- `WS ::= " " | "\t" | "\r" | "\n"` の 1 文字。 -/
-def IsWsChar (c : Char) : Prop := c = ' ' ∨ c = '\t' ∨ c = '\r' ∨ c = '\n'
-
-/-- `IDENT_START ::= "A".."Z" | "a".."z"`。 -/
-def IsAlphaChar (c : Char) : Prop := ('A' ≤ c ∧ c ≤ 'Z') ∨ ('a' ≤ c ∧ c ≤ 'z')
-
-/-- `IDENT_CONT ::= IDENT_START | "0".."9" | "_"`。 -/
-def IsIdCharP (c : Char) : Prop := IsAlphaChar c ∨ ('0' ≤ c ∧ c ≤ '9') ∨ c = '_'
-
 theorem isWs_iff (c : Char) : isWs c = true ↔ IsWsChar c := by
   simp [isWs, IsWsChar, or_assoc]
 
@@ -43,22 +38,6 @@ theorem reserved_eq : reserved = ["if", "unless", "else", "each", "as", "in", "o
     "true", "false", "null", "include"] := rfl
 
 /-! ### 真偽判定（§3.3） -/
-
-/-- 偽になる値は、`false`、`null`、整数 `0`、空文字列、空の配列、空のオブジェクト。それ以外は、真
-（文字列 `"0"` も真）。 -/
-inductive TruthySpec : Value → Bool → Prop where
-  | null : TruthySpec .null false
-  | bool (b : Bool) : TruthySpec (.bool b) b
-  | int_zero : TruthySpec (.int 0) false
-  | int_nonzero (i : Int) (h : i ≠ 0) : TruthySpec (.int i) true
-  | str_empty : TruthySpec (.str "") false
-  | str_nonempty (s : String) (h : s ≠ "") : TruthySpec (.str s) true
-  | arr_empty : TruthySpec (.arr []) false
-  | arr_nonempty (xs : List Value) (h : xs ≠ []) : TruthySpec (.arr xs) true
-  | obj_empty : TruthySpec (.obj []) false
-  | obj_nonempty (kvs : List (String × Value)) (h : kvs ≠ []) : TruthySpec (.obj kvs) true
-  /-- 浮動小数点数は、入力データの検査で拒否される（§3.2）ので、ここには来ない。 -/
-  | float : TruthySpec .float true
 
 theorem truthy_iff (v : Value) (b : Bool) : v.truthy = b ↔ TruthySpec v b := by
   constructor
@@ -104,17 +83,6 @@ theorem truthy_iff (v : Value) (b : Bool) : v.truthy = b ↔ TruthySpec v b := b
     | float => rfl
 
 /-! ### 整数の10進表記（§3.4） -/
-
-/-- 非負整数の10進表記：1 桁か、「上の桁の表記」に 1 桁を足したもの（先頭に 0 は付かない）。 -/
-inductive DecNat : Nat → List Char → Prop where
-  | digit (d : Nat) : d < 10 → DecNat d [Char.ofNat (48 + d)]
-  | snoc (n d : Nat) (s : List Char) : 0 < n → d < 10 → DecNat n s →
-      DecNat (10 * n + d) (s ++ [Char.ofNat (48 + d)])
-
-/-- 整数の10進表記：負なら、`-` を先頭に付ける。 -/
-inductive DecInt : Int → List Char → Prop where
-  | nonneg (n : Nat) (s : List Char) : DecNat n s → DecInt (Int.ofNat n) s
-  | neg (m : Nat) (s : List Char) : DecNat (m + 1) s → DecInt (Int.negSucc m) ('-' :: s)
 
 theorem digitChar_eq (d : Nat) (h : d < 10) : Nat.digitChar d = Char.ofNat (48 + d) := by
   have : d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 ∨ d = 8 ∨ d = 9 := by omega
@@ -172,25 +140,6 @@ theorem decInt_string {i : Int} {t : String} (h : DecInt i t.toList) : t = toStr
 
 /-! ### 文字列化と修飾子の表（§3.4、§4.4） -/
 
-/-- 文字列化できない値：真偽値、配列、オブジェクト（§3.4）。浮動小数点数は、入力データの検査で拒否される。 -/
-inductive Unprintable : Value → Prop where
-  | bool (b : Bool) : Unprintable (.bool b)
-  | arr (xs : List Value) : Unprintable (.arr xs)
-  | obj (kvs : List (String × Value)) : Unprintable (.obj kvs)
-  | float : Unprintable .float
-
-/-- §4.4 の修飾子の表。文字列と整数は、そのまま文字列になる。`null` は、`?` なら空、それ以外は型エラー。
-空文字列は、`!` なら型エラー（整数 0 は許す）、それ以外は空。文字列化できない値は、型エラー。 -/
-inductive StringifySpec : Modifier → Value → Except Error String → Prop where
-  | str (m : Modifier) (s : String) (h : m = .required → s ≠ "") :
-      StringifySpec m (.str s) (.ok s)
-  | str_required_empty : StringifySpec .required (.str "") (.error .type)
-  | int (m : Modifier) (i : Int) (t : String) (h : DecInt i t.toList) :
-      StringifySpec m (.int i) (.ok t)
-  | null_nullable : StringifySpec .nullable .null (.ok "")
-  | null_other (m : Modifier) (h : m ≠ .nullable) : StringifySpec m .null (.error .type)
-  | unprintable (m : Modifier) (v : Value) (h : Unprintable v) : StringifySpec m v (.error .type)
-
 theorem stringifyWith_iff (m : Modifier) (v : Value) (r : Except Error String) :
     stringifyWith m v = r ↔ StringifySpec m v r := by
   constructor
@@ -228,20 +177,6 @@ theorem stringifyWith_iff (m : Modifier) (v : Value) (r : Except Error String) :
       cases h <;> cases m <;> simp [stringifyWith, Value.stringify, throw, throwThe, MonadExceptOf.throw]
 
 /-! ### HTML エスケープ（§4.4） -/
-
-/-- 文字の列のエスケープ：`&`、`<`、`>`、`"`、`'` を、それぞれ `&amp;`、`&lt;`、`&gt;`、`&quot;`、`&#39;` に
-直し、それ以外の文字は、そのまま。 -/
-inductive EscapeList : List Char → List Char → Prop where
-  | nil : EscapeList [] []
-  | amp (r t : List Char) : EscapeList r t → EscapeList ('&' :: r) ("&amp;".toList ++ t)
-  | lt (r t : List Char) : EscapeList r t → EscapeList ('<' :: r) ("&lt;".toList ++ t)
-  | gt (r t : List Char) : EscapeList r t → EscapeList ('>' :: r) ("&gt;".toList ++ t)
-  | quot (r t : List Char) : EscapeList r t → EscapeList ('"' :: r) ("&quot;".toList ++ t)
-  | apos (r t : List Char) : EscapeList r t → EscapeList ('\'' :: r) ("&#39;".toList ++ t)
-  | other (c : Char) (r t : List Char) :
-      c ≠ '&' → c ≠ '<' → c ≠ '>' → c ≠ '"' → c ≠ '\'' → EscapeList r t → EscapeList (c :: r) (c :: t)
-
-def EscapeSpec (s t : String) : Prop := EscapeList s.toList t.toList
 
 theorem escape_toList (s : String) :
     (escape s).toList = s.toList.flatMap (fun c => (escapeChar c).toList) := by
@@ -289,19 +224,6 @@ theorem escape_iff (s t : String) : escape s = t ↔ EscapeSpec s t := by
     simpa [String.ofList_toList] using this
 
 /-! ### 値と入力データの検査（§3.1、§3.2） -/
-
-/-- 値の型に収まる値：`null`、真偽値、文字列、−(2^53−1) 以上 2^53−1 以下の整数、そして、それらからなる配列と
-オブジェクト。浮動小数点数は、整数とみなせないので、収まらない（参照されない値も対象にする）。 -/
-inductive ValueOk : Value → Prop where
-  | null : ValueOk .null
-  | bool (b : Bool) : ValueOk (.bool b)
-  | str (s : String) : ValueOk (.str s)
-  | int (i : Int) : -9007199254740991 ≤ i → i ≤ 9007199254740991 → ValueOk (.int i)
-  | arr (xs : List Value) : (∀ x ∈ xs, ValueOk x) → ValueOk (.arr xs)
-  | obj (kvs : List (String × Value)) : (∀ kv ∈ kvs, ValueOk kv.2) → ValueOk (.obj kvs)
-
-/-- ルートの値は、連想配列で、全体が値の型に収まる（§3.2）。 -/
-def RootOk (v : Value) : Prop := (∃ kvs, v = .obj kvs) ∧ ValueOk v
 
 mutual
   theorem valid_iff : ∀ v : Value, v.valid = true ↔ ValueOk v
@@ -355,13 +277,6 @@ theorem validRoot_iff (v : Value) : v.validRoot = true ↔ RootOk v := by
 
 /-! ### 名前の引き当て（§5.1、§4.6.1） -/
 
-/-- キーで引く。同じキーが複数あれば、最初のものを取る。見つからなければ `none`。 -/
-inductive Find {α : Type} : String → List (String × α) → Option α → Prop where
-  | nil (k : String) : Find k [] none
-  | hit (k : String) (v : α) (rest : List (String × α)) : Find k ((k, v) :: rest) (some v)
-  | miss (k k' : String) (v : α) (rest : List (String × α)) (r : Option α) :
-      k ≠ k' → Find k rest r → Find k ((k', v) :: rest) r
-
 theorem assoc_iff (k : String) (kvs : List (String × Value)) (r : Option Value) :
     assoc k kvs = r ↔ Find k kvs r := by
   constructor
@@ -400,21 +315,6 @@ theorem lookup_iff (ps : List (String × String)) (k : String) (r : Option Strin
       have e' : (k == k') = false := by simpa using hne
       simp [List.lookup, e', ih]
 
-/-- 名前の探索：内側のスコープから外へ、最後にルートの順（§5.1）。 -/
-inductive LookupIn : List (List (String × Value)) → List (String × Value) → String →
-    Option Value → Prop where
-  | root (root : List (String × Value)) (k : String) (r : Option Value) :
-      Find k root r → LookupIn [] root k r
-  | hit (sc : List (String × Value)) (scs : List (List (String × Value)))
-      (root : List (String × Value)) (k : String) (v : Value) :
-      Find k sc (some v) → LookupIn (sc :: scs) root k (some v)
-  | pass (sc : List (String × Value)) (scs : List (List (String × Value)))
-      (root : List (String × Value)) (k : String) (r : Option Value) :
-      Find k sc none → LookupIn scs root k r → LookupIn (sc :: scs) root k r
-
-def LookupSpec (env : Env) (k : String) (r : Option Value) : Prop :=
-  LookupIn env.scopes env.root k r
-
 theorem lookup_in_iff (scopes : List (List (String × Value))) (root : List (String × Value))
     (k : String) (r : Option Value) :
     (match scopes.findSome? (assoc k) with | some v => some v | none => assoc k root) = r ↔
@@ -440,18 +340,6 @@ theorem lookup_in_iff (scopes : List (List (String × Value))) (root : List (Str
 
 theorem env_lookup_iff (env : Env) (k : String) (r : Option Value) :
     env.lookup k = r ↔ LookupSpec env k r := lookup_in_iff env.scopes env.root k r
-
-/-- パスをたどる：オブジェクトのキーを順に引く。キーがなければ未定義参照、オブジェクトでない値の中を
-たどろうとすれば型エラー（§5.1）。 -/
-inductive WalkSpec : Value → List String → Except Error Value → Prop where
-  | nil (v : Value) : WalkSpec v [] (.ok v)
-  | step (kvs : List (String × Value)) (k : String) (ks : List String) (v : Value)
-      (r : Except Error Value) : Find k kvs (some v) → WalkSpec v ks r →
-      WalkSpec (.obj kvs) (k :: ks) r
-  | missing (kvs : List (String × Value)) (k : String) (ks : List String) :
-      Find k kvs none → WalkSpec (.obj kvs) (k :: ks) (.error .undefinedVariable)
-  | not_object (v : Value) (k : String) (ks : List String) :
-      (∀ kvs, v ≠ .obj kvs) → WalkSpec v (k :: ks) (.error .type)
 
 theorem walk_iff : ∀ (v : Value) (path : List String) (r : Except Error Value),
     walk v path = r ↔ WalkSpec v path r := by
@@ -500,13 +388,6 @@ theorem walk_iff : ∀ (v : Value) (path : List String) (r : Except Error Value)
         cases h with
         | not_object => simp [walk, throw, throwThe, MonadExceptOf.throw]
 
-/-- `unsecure`（§4.5.3）の文字列化：文字列と整数は、そのまま文字列。それ以外（`null` を含む）は型エラー。 -/
-inductive PlainSpec : Value → Except Error String → Prop where
-  | str (s : String) : PlainSpec (.str s) (.ok s)
-  | int (i : Int) (t : String) (h : DecInt i t.toList) : PlainSpec (.int i) (.ok t)
-  | null : PlainSpec .null (.error .type)
-  | unprintable (v : Value) (h : Unprintable v) : PlainSpec v (.error .type)
-
 theorem stringify_iff (v : Value) (r : Except Error String) :
     v.stringify = r ↔ PlainSpec v r := by
   constructor
@@ -528,14 +409,6 @@ theorem stringify_iff (v : Value) (r : Except Error String) :
     | unprintable v hu => cases hu <;> rfl
 
 /-! ### 名前解決・重なり・引数・タグ本体の分割 -/
-
-/-- 名前解決（§5.1）：先頭の名前を探し、見つかればその値の中を残りのパスでたどる。 -/
-inductive ResolveSpec (env : Env) : List String → Except Error Value → Prop where
-  | empty : ResolveSpec env [] (.error .undefinedVariable)
-  | unbound (n : String) (rest : List String) :
-      LookupSpec env n none → ResolveSpec env (n :: rest) (.error .undefinedVariable)
-  | bound (n : String) (rest : List String) (v : Value) (r : Except Error Value) :
-      LookupSpec env n (some v) → WalkSpec v rest r → ResolveSpec env (n :: rest) r
 
 theorem resolve_iff (env : Env) (p : List String) (r : Except Error Value) :
     env.resolve p = r ↔ ResolveSpec env p r := by
@@ -566,12 +439,6 @@ theorem resolve_iff (env : Env) (p : List String) (r : Except Error Value) :
           have := (env_lookup_iff _ _ _).mpr hs; rw [hl] at this; cases this
           simp [Env.resolve, hl]; exact (walk_iff _ _ _).mpr hw
 
-/-- 反復変数が、見えている名前（ルートのキーか、外側のどれかのスコープ）と重なる（§5.2）。 -/
-inductive BindsSpec (env : Env) (name : String) : Prop where
-  | root (v : Value) : Find name env.root (some v) → BindsSpec env name
-  | scope (sc : List (String × Value)) (v : Value) :
-      sc ∈ env.scopes → Find name sc (some v) → BindsSpec env name
-
 theorem binds_iff (env : Env) (name : String) : env.binds name = true ↔ BindsSpec env name := by
   constructor
   · intro h
@@ -589,20 +456,6 @@ theorem binds_iff (env : Env) (name : String) : env.binds name = true ↔ BindsS
     | scope sc v hsc hf =>
       simp only [Env.binds, Bool.or_eq_true, List.any_eq_true]
       exact Or.inr ⟨sc, hsc, by simp [(assoc_iff _ _ _).mpr hf]⟩
-
-/-- include の引数：左から順に解決し、最初の失敗で止まる。全部通れば、名前と値の組が並ぶ。 -/
-inductive ArgsSpec (env : Env) : List (String × List String) → Except Error (List (String × Value)) → Prop where
-  | nil : ArgsSpec env [] (.ok [])
-  | fail (k : String) (p : List String) (rest : List (String × List String)) (e : Error) :
-      ResolveSpec env p (.error e) → ArgsSpec env ((k, p) :: rest) (.error e)
-  | later_fail (k : String) (p : List String) (rest : List (String × List String)) (v : Value)
-      (e : Error) :
-      ResolveSpec env p (.ok v) → ArgsSpec env rest (.error e) →
-      ArgsSpec env ((k, p) :: rest) (.error e)
-  | cons (k : String) (p : List String) (rest : List (String × List String)) (v : Value)
-      (vs : List (String × Value)) :
-      ResolveSpec env p (.ok v) → ArgsSpec env rest (.ok vs) →
-      ArgsSpec env ((k, p) :: rest) (.ok ((k, v) :: vs))
 
 def argF (env : Env) : String × List String → Except Error (String × Value) :=
   fun (k, p) => do pure (k, ← env.resolve p)
@@ -676,20 +529,6 @@ theorem args_iff (env : Env) (args : List (String × List String))
             have h1 := (ih _).mpr hrest; rw [hm] at h1; cases h1
             have h2 := (resolve_iff _ _ _).mpr hres; rw [hr] at h2; cases h2
             simp []
-
-/-- 先頭の `-`：あれば 1 つ取り除く。 -/
-inductive DashLeft : List Char → Bool → List Char → Prop where
-  | dash (r : List Char) : DashLeft ('-' :: r) true r
-  | plain (b : List Char) : (∀ r, b ≠ '-' :: r) → DashLeft b false b
-
-/-- 末尾の `-`：あれば 1 つ取り除く。 -/
-inductive DashRight : List Char → Bool → List Char → Prop where
-  | dash (r : List Char) : DashRight (r ++ ['-']) true r
-  | plain (b : List Char) : (∀ r, b ≠ r ++ ['-']) → DashRight b false b
-
-/-- タグ本体の両端の `-`（空白制御、bnf.md）の切り分け：先頭、続けて残りの末尾。 -/
-def SplitSpec (body : List Char) (l r : Bool) (inner : List Char) : Prop :=
-  ∃ b1, DashLeft body l b1 ∧ DashRight b1 r inner
 
 theorem dashLeft_iff (body : List Char) (l : Bool) (b1 : List Char) :
     (match body with | '-' :: r => (true, r) | _ => (false, body)) = (l, b1) ↔

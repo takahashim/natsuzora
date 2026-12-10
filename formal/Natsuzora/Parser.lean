@@ -7,44 +7,6 @@ import Natsuzora.Lexer
 
 namespace Natsuzora
 
-abbrev Path := List String
-
-inductive Modifier where
-  | none | nullable | required
-  deriving Repr, DecidableEq
-
-inductive Tag where
-  | var (p : Path) (m : Modifier)
-  | unsecure (p : Path)
-  | ifOpen (p : Path)
-  | elseTag
-  | ifClose
-  | unlessOpen (p : Path)
-  | unlessClose
-  | eachOpen (p : Path) (name : String)
-  | eachClose
-  | include (name : String) (args : List (String × Path))
-
-inductive Node where
-  | text (s : String)
-  | var (p : Path) (m : Modifier)
-  | unsecure (p : Path)
-  | ifN (p : Path) (thenB : List Node) (elseB : Option (List Node))
-  | unlessN (p : Path) (body : List Node)
-  | eachN (p : Path) (name : String) (body : List Node)
-  | includeN (name : String) (args : List (String × Path))
-  deriving Repr
-
-/-- §2.2 の予約語。 -/
-def reserved : List String :=
-  ["if", "unless", "else", "each", "as", "in", "of", "unsecure", "true", "false", "null", "include"]
-
-def isWs (c : Char) : Bool := c == ' ' || c == '\t' || c == '\r' || c == '\n'
-
-def isAlpha (c : Char) : Bool := ('a' ≤ c && c ≤ 'z') || ('A' ≤ c && c ≤ 'Z')
-
-def isIdChar (c : Char) : Bool := isAlpha c || ('0' ≤ c && c ≤ '9') || c == '_'
-
 /-- `WS?` -/
 def wsOpt (cs : List Char) : List Char := cs.dropWhile isWs
 

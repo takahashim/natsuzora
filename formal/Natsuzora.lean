@@ -1,3 +1,12 @@
+import Natsuzora.Spec.Types
+import Natsuzora.Spec.Chars
+import Natsuzora.Spec.Utf8
+import Natsuzora.Spec.Lex
+import Natsuzora.Spec.Trim
+import Natsuzora.Spec.Grammar
+import Natsuzora.Spec.Prim
+import Natsuzora.Spec.Eval
+import Natsuzora.Spec.Render
 import Natsuzora.Error
 import Natsuzora.Value
 import Natsuzora.Lexer
@@ -28,3 +37,4 @@ import Natsuzora.RenderBytes
 import Natsuzora.SpecLemmas
 import Natsuzora.SpecAccepts
 import Natsuzora.SpecRender
+import Natsuzora.Theorems

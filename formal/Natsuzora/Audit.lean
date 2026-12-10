@@ -3,6 +3,7 @@ import Natsuzora.LexProofs
 import Natsuzora.ParseTag
 import Natsuzora.ParseBlocks
 import Natsuzora.TrimSpec
+import Natsuzora.Theorems
 
 /-! 主要な定理が、Lean 標準の公理（`propext`、`Classical.choice`、`Quot.sound`）以外に
 依存しないことの検査。`check.sh` が出力を調べ、`sorryAx`（未証明）や `Lean.ofReduceBool`
@@ -33,3 +34,14 @@ open Natsuzora
 #print axioms renderBytes_valid
 #print axioms renderBytes_literal
 #print axioms include_invalid_partial
+#print axioms render_correct
+#print axioms render_bytes_correct
+#print axioms tokenize_correct
+#print axioms trim_correct
+#print axioms parse_correct
+#print axioms render_deterministic
+#print axioms render_total
+#print axioms render_xss_safe
+#print axioms render_provenance
+#print axioms render_provenance_safe
+#print axioms literal_output

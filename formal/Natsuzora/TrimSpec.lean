@@ -1,3 +1,4 @@
+import Natsuzora.Spec.Trim
 import Natsuzora.TrimProofs
 
 /-! trim の仕様を、実装（`Lexer.lean` の `applyTrim`、1 回の畳み込み）とは別の形で書く
@@ -17,30 +18,6 @@ import Natsuzora.TrimProofs
 namespace Natsuzora
 
 /-! ### 削る部分 -/
-
-/-- 右 trim（§4.3.2）：先頭のスペースとタブを読み飛ばし、次が改行（`\n`、`\r\n`、`\r`）なら、その改行までを
-削る。読み飛ばして終われば、空になる。改行でなければ、何も削らない。 -/
-inductive RightTrimSpec : List Char → List Char → Prop where
-  | blank (hs : List Char) : (∀ c ∈ hs, isHSpace c = true) → RightTrimSpec hs []
-  | lf (hs r : List Char) : (∀ c ∈ hs, isHSpace c = true) → RightTrimSpec (hs ++ '\n' :: r) r
-  | crlf (hs r : List Char) : (∀ c ∈ hs, isHSpace c = true) →
-      RightTrimSpec (hs ++ '\r' :: '\n' :: r) r
-  | cr (hs r : List Char) : (∀ c ∈ hs, isHSpace c = true) → r.head? ≠ some '\n' →
-      RightTrimSpec (hs ++ '\r' :: r) r
-  | keep (hs r : List Char) (c : Char) : (∀ c ∈ hs, isHSpace c = true) → isHSpace c = false →
-      c ≠ '\n' → c ≠ '\r' → RightTrimSpec (hs ++ c :: r) (hs ++ c :: r)
-
-/-- 左 trim（§4.3.1）：最後の改行（`\n` か `\r`）より後ろがスペースとタブだけなら、その部分を削る。
-空白以外があれば、何も削らない。改行がなければ、全体が「最後の行」である。 -/
-inductive LeftTrimSpec : List Char → List Char → Prop where
-  | blank (pre tl : List Char) :
-      (pre = [] ∨ ∃ pre' b, pre = pre' ++ [b] ∧ (b = '\n' ∨ b = '\r')) →
-      (∀ c ∈ tl, c ≠ '\n' ∧ c ≠ '\r') → (∀ c ∈ tl, isHSpace c = true) →
-      LeftTrimSpec (pre ++ tl) pre
-  | keep (pre tl : List Char) :
-      (pre = [] ∨ ∃ pre' b, pre = pre' ++ [b] ∧ (b = '\n' ∨ b = '\r')) →
-      (∀ c ∈ tl, c ≠ '\n' ∧ c ≠ '\r') → (∃ c ∈ tl, isHSpace c = false) →
-      LeftTrimSpec (pre ++ tl) (pre ++ tl)
 
 /-- 仕様の関係が成り立てば、関数の結果と一致する。 -/
 theorem rightTrim_of_spec {l t : List Char} (h : RightTrimSpec l t) : trimLeadingL l = t := by
@@ -139,12 +116,6 @@ theorem trimTrailingL_idem (l : List Char) : trimTrailingL (trimTrailingL l) = t
   trimTrailingL_of_spec (leftTrim_spec_total l)
 
 /-! ### 全体：2 つの走査 -/
-
-/-- 右 trim の走査を終えたトークン。テキストは、右 trim を済ませてある（空になることもある）。
-左 trim の指定は、タグのまま残す。 -/
-inductive RTok where
-  | text (s : String)
-  | tag (l : Bool) (inner : List Char)
 
 /-- 右 trim の走査（左から右へ、§4.3.2、§4.3.3）。`strip` は、「`-]}` の指定が、まだテキストに
 適用されずに残っている」。タグ（コメントを含む）をまたいで持ち越され、次のテキストが現れると、適用されて消える。 -/
@@ -317,5 +288,126 @@ example : trimSpec [Tok.text "x\n  ", Tok.tag false true ['a'], Tok.text "  \n",
 /-- 左 trim で空になったテキストは、出力されたままで、あとの左 trim は、そこで止まる。 -/
 example : trimSpec [Tok.text "x\n", Tok.tag true false ['a'], Tok.text "  ", Tok.tag true false ['b']] =
     [Item.text "x\n", Item.tag ['a'], Item.text "", Item.tag ['b']] := rfl
+
+
+/-! ### 関係で書いた走査と、関数の一致 -/
+
+theorem rightScan_iff (toks : List Tok) : ∀ (b : Bool) (rt : List RTok),
+    RightScan b toks rt ↔ rt = rightPass b toks := by
+  induction toks with
+  | nil =>
+    intro b rt
+    constructor
+    · intro h; cases h; rfl
+    · intro h; subst h; exact RightScan.nil b
+  | cons t rest ih =>
+    intro b rt
+    cases t with
+    | text s =>
+      cases b with
+      | false =>
+        constructor
+        · intro h
+          cases h with
+          | text_plain _ _ out h' => simp [rightPass, (ih false out).mp h']
+        · intro h; subst h
+          exact RightScan.text_plain s rest _ ((ih false _).mpr rfl)
+      | true =>
+        constructor
+        · intro h
+          cases h with
+          | text_strip _ t _ out hrt h' =>
+            have := (rightTrim_iff _ _).mpr hrt
+            simp [rightPass, trimLeading, this, (ih false out).mp h']
+        · intro h; subst h
+          have hr : RightTrimSpec s.toList (trimLeadingL s.toList) :=
+            (rightTrim_iff _ _).mp rfl
+          have := RightScan.text_strip s _ rest _ hr ((ih false _).mpr rfl)
+          simpa [rightPass, trimLeading] using this
+    | tag l r inner =>
+      constructor
+      · intro h
+        cases h with
+        | tag _ _ _ _ _ out h' => simp [rightPass, (ih _ out).mp h']
+      · intro h; subst h
+        exact RightScan.tag b l r inner rest _ ((ih _ _).mpr rfl)
+
+theorem isCommentTag_iff (inner : List Char) : IsCommentTag inner ↔ isCommentInner inner = true := by
+  simp [IsCommentTag, isCommentInner]
+
+theorem leftScan_iff (rts : List RTok) : ∀ (p : Bool) (out : List Item),
+    LeftScan p rts out ↔ out = leftRev p rts := by
+  induction rts with
+  | nil =>
+    intro p out
+    constructor
+    · intro h; cases h; rfl
+    · intro h; subst h; exact LeftScan.nil p
+  | cons t rest ih =>
+    intro p out
+    cases t with
+    | tag l inner =>
+      by_cases hc : isCommentInner inner = true
+      · constructor
+        · intro h
+          cases h with
+          | tag_comment _ _ _ _ out h1 h2 => simp [leftRev, hc, (ih _ out).mp h2]
+          | tag_item _ _ _ _ out h1 h2 => exact absurd ((isCommentTag_iff _).mpr hc) h1
+        · intro h; subst h
+          simp only [leftRev, hc, ite_true, List.nil_append]
+          exact LeftScan.tag_comment p l inner rest _ ((isCommentTag_iff _).mpr hc) ((ih _ _).mpr rfl)
+      · constructor
+        · intro h
+          cases h with
+          | tag_comment _ _ _ _ out h1 h2 => exact absurd ((isCommentTag_iff _).mp h1) hc
+          | tag_item _ _ _ _ out h1 h2 => simp [leftRev, hc, (ih _ out).mp h2]
+        · intro h; subst h
+          simp only [leftRev, hc]
+          exact LeftScan.tag_item p l inner rest _ (fun h => hc ((isCommentTag_iff _).mp h)) ((ih _ _).mpr rfl)
+    | text s =>
+      by_cases hs : s = ""
+      · subst hs
+        constructor
+        · intro h
+          cases h with
+          | text_empty _ _ out h' => simp [leftRev, (ih p out).mp h']
+          | text_plain _ _ out hne _ => exact absurd rfl hne
+          | text_trim _ _ _ out hne _ _ => exact absurd rfl hne
+        · intro h; subst h
+          simp only [leftRev, ite_true]
+          exact LeftScan.text_empty p rest _ ((ih _ _).mpr rfl)
+      · cases p with
+        | false =>
+          constructor
+          · intro h
+            cases h with
+            | text_empty _ _ out h' => exact absurd rfl hs
+            | text_plain _ _ out _ h' => simp [leftRev, hs, (ih false out).mp h']
+          · intro h; subst h
+            simp only [leftRev, hs, ite_false, Bool.false_eq_true]
+            exact LeftScan.text_plain s rest _ hs ((ih _ _).mpr rfl)
+        | true =>
+          constructor
+          · intro h
+            cases h with
+            | text_empty _ _ out h' => exact absurd rfl hs
+            | text_trim _ t _ out _ hlt h' =>
+              have := (leftTrim_iff _ _).mpr hlt
+              simp [leftRev, hs, trimTrailing, this, (ih false out).mp h']
+          · intro h; subst h
+            have hl : LeftTrimSpec s.toList (trimTrailingL s.toList) := (leftTrim_iff _ _).mp rfl
+            have := LeftScan.text_trim s _ rest _ hs hl ((ih false _).mpr rfl)
+            simpa [leftRev, hs, trimTrailing] using this
+
+/-- trim の関係による仕様と、関数による仕様は、一致する。 -/
+theorem trimRel_iff (toks : List Tok) (items : List Item) :
+    TrimRel toks items ↔ items = trimSpec toks := by
+  unfold TrimRel trimSpec
+  constructor
+  · rintro ⟨rt, rev, h1, h2, rfl⟩
+    obtain rfl := (rightScan_iff _ _ _).mp h1
+    rw [(leftScan_iff _ _ _).mp h2]
+  · intro h
+    exact ⟨_, _, (rightScan_iff _ _ _).mpr rfl, (leftScan_iff _ _ _).mpr rfl, h⟩
 
 end Natsuzora

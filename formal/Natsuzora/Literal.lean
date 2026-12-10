@@ -19,15 +19,16 @@ theorem literal_loads (s : String) :
     LoadsI (literalSource s) (if s = "" then [] else [Node.text s]) := by
   by_cases h : s = ""
   · subst h
-    refine ⟨[], trivial, ?_, ?_⟩
+    refine ⟨[], [], trivial, ?_, ⟨[], [], RightScan.nil false, LeftScan.nil false, rfl⟩, ?_⟩
     · simp [literalSource, unlex, encText]
-    · simp [trimSpec, rightPass, leftRev]; exact Derives.nil
-  · refine ⟨[Tok.text s], ?_, ?_, ?_⟩
+    · exact Derives.nil
+  · refine ⟨[Tok.text s], [Item.text s], ?_, ?_, ?_, ?_⟩
     · show s.toList ≠ []
       intro hn; apply h; exact String.toList_eq_nil_iff.mp hn
     · simp [literalSource, unlex, unlexTok]
-    · simp [trimSpec, rightPass, leftRev, h]
-      exact Derives.text s [] [] Derives.nil
+    · exact ⟨[RTok.text s], [Item.text s], RightScan.text_plain s [] [] (RightScan.nil false),
+        LeftScan.text_plain s [] [] h (LeftScan.nil false), rfl⟩
+    · simpa [h] using Derives.text s [] [] Derives.nil
 
 theorem literal_eval (ps : List (String × String)) (kvs : List (String × Value)) (s : String) :
     EvalI ps [] { root := kvs } (.nodes (if s = "" then [] else [Node.text s])) (.ok s) := by

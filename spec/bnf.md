@@ -248,7 +248,7 @@ EXPR ::= PATH
 
 ### (1) ブロックの対応
 
-- IF_OPEN は対応する IF_CLOSE で閉じなければならない
+- IF_OPEN は対応する IF_CLOSE で閉じなければならない <!-- rule: syntax.block-match -->
 - UNLESS_OPEN は対応する UNLESS_CLOSE で閉じなければならない
 - EACH_OPEN は対応する EACH_CLOSE で閉じなければならない
 - ブロックはネスト可能
@@ -256,7 +256,7 @@ EXPR ::= PATH
 
 ### (2) each の as 必須
 
-- each は必ず「as IDENT」を伴う（BNFで強制済み）
+- each は必ず「as IDENT」を伴う（BNFで強制済み） <!-- rule: syntax.each-as -->
 
 ### (3) include 引数の重複
 

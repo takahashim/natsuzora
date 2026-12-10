@@ -92,4 +92,57 @@ theorem renderBytes_eval {bs : List Nat} {s : String} {pbs : List (String × Lis
     renderBytes bs data pbs = render s data ps := by
   unfold renderBytes; rw [h]; simp only [String.ofList_toList]; rw [hp]
 
+theorem partialSource_spec (bs : List Nat) : PartialSource bs (partialSource bs) := by
+  unfold partialSource
+  cases h : decodeUtf8 bs with
+  | none => exact PartialSource.invalid bs ((decodeUtf8_none_iff bs).mp h)
+  | some cs =>
+    have := (decodeUtf8_iff bs cs).mp h
+    subst this
+    exact PartialSource.valid cs
+
+theorem partialSource_unique {bs : List Nat} {s : String} (h : PartialSource bs s) :
+    s = partialSource bs := by
+  cases h with
+  | valid cs => simp [partialSource, (decodeUtf8_iff _ cs).mpr rfl]
+  | invalid _ hn => rw [partialSource_invalid _ hn]
+
+theorem partialsSource_map (pbs : List (String × List Nat)) :
+    PartialsSource pbs (pbs.map fun (k, b) => (k, partialSource b)) := by
+  induction pbs with
+  | nil => exact PartialsSource.nil
+  | cons p t ih =>
+    obtain ⟨k, b⟩ := p
+    exact PartialsSource.cons k b _ t _ (partialSource_spec b) ih
+
+theorem partialsSource_eq {pbs : List (String × List Nat)} {ps : List (String × String)}
+    (h : PartialsSource pbs ps) : ps = pbs.map fun (k, b) => (k, partialSource b) := by
+  induction h with
+  | nil => rfl
+  | cons k b s rest rest' hs _ ih =>
+    simp only [List.map_cons, ih, partialSource_unique hs]
+
+/-- 実装の `renderBytes` は、参照仕様 `RenderBytesSpec` とちょうど一致する。 -/
+theorem renderBytes_iff (bs : List Nat) (data : Value) (pbs : List (String × List Nat))
+    (o : Outcome) : renderBytes bs data pbs = o ↔ RenderBytesSpec bs data pbs o := by
+  constructor
+  · intro h
+    unfold renderBytes at h
+    cases hd : decodeUtf8 bs with
+    | none =>
+      rw [hd] at h
+      subst h
+      exact RenderBytesSpec.invalid ((decodeUtf8_none_iff bs).mp hd)
+    | some cs =>
+      rw [hd] at h
+      exact RenderBytesSpec.valid cs ((decodeUtf8_iff bs cs).mp hd) _ (partialsSource_map pbs) o
+        ((render_iff_I _ _ _ o).mp h)
+  · intro h
+    cases h with
+    | invalid hn => exact renderBytes_invalid bs hn data pbs
+    | valid cs hcs ps hps o hr =>
+      subst hcs
+      rw [renderBytes_valid, ← partialsSource_eq hps]
+      exact (render_iff_I _ _ _ o).mpr hr
+
 end Natsuzora

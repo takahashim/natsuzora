@@ -24,7 +24,6 @@ partial def decode : Json → Value
 def respond (id : Json) : Outcome → Json
   | .ok out => Json.mkObj [("id", id), ("ok", true), ("output", out)]
   | .error e => Json.mkObj [("id", id), ("ok", false), ("error", e.name)]
-  | .unsupported => Json.mkObj [("id", id), ("unsupported", true)]
 
 def hexVal (c : Char) : Option Nat :=
   if '0' ≤ c ∧ c ≤ '9' then some (c.toNat - '0'.toNat)

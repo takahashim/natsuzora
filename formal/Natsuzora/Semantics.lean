@@ -1,3 +1,5 @@
+import Natsuzora.Spec.Render
+import Natsuzora.Spec.Eval
 import Natsuzora.EndToEnd
 
 /-! 評価の参照仕様（`spec/spec.md` §3〜§6）。
@@ -29,18 +31,6 @@ namespace Natsuzora
 /-- 項目の列として読める：字句規則と文法に合う（`Accepts` の、節点の列つき）。 -/
 def Loads (src : String) (nodes : List Node) : Prop :=
   ∃ toks : List Tok, WFToks toks ∧ unlex toks = src.toList ∧ Derives (applyTrim toks) nodes
-
-/-- `Except` の結果を、`render` の結果に直す。 -/
-def toOutcome : Except Error String → Outcome
-  | .ok out => .ok out
-  | .error e => .error e
-
-/-- 評価の対象：節点 1 つ、節点の列、`each` の反復のどれか。 -/
-inductive Judge where
-  | node (n : Node)
-  | nodes (ns : List Node)
-  /-- `each` の反復：反復変数の名前、本体、これから反復する値の列。 -/
-  | each (name : String) (body : List Node) (items : List Value)
 
 /-- 評価の関係。`stack` は、呼び出し中の `include` の名前（§4.6.3）。
 結果は、出力の文字列か、エラー。 -/
