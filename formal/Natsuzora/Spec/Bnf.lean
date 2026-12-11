@@ -135,34 +135,28 @@ def words (e : Ex) : List String :=
 
 end Bnf
 
-mutual
-  /-- 文字列 `w` が、式 `e` に合う。 -/
-  inductive Matches : Ex → List Char → Prop where
-    | lit (w : String) : Matches (.lit w) w.toList
-    | range (lo hi c : Char) : lo ≤ c → c ≤ hi → Matches (.range lo hi) [c]
-    | ref (n : String) (e : Ex) (w : List Char) :
-        Bnf.lookup n = some e → Matches e w → Matches (.ref n) w
-    | seq (es : List Ex) (w : List Char) : MatchesSeq es w → Matches (.seq es) w
-    | alt (es : List Ex) (e : Ex) (w : List Char) : e ∈ es → Matches e w → Matches (.alt es) w
-    | opt_none (e : Ex) : Matches (.opt e) []
-    | opt_some (e : Ex) (w : List Char) : Matches e w → Matches (.opt e) w
-    | star_nil (e : Ex) : Matches (.star e) []
-    | star_cons (e : Ex) (w1 w2 : List Char) : Matches e w1 → Matches (.star e) w2 →
-        Matches (.star e) (w1 ++ w2)
-    | plus (e : Ex) (w1 w2 : List Char) : Matches e w1 → Matches (.star e) w2 →
-        Matches (.plus e) (w1 ++ w2)
-    | minus (e : Ex) (rule : String) (w : List Char) (body : Ex) :
-        Matches e w → Bnf.lookup rule = some body → String.ofList w ∉ Bnf.words body →
-        Matches (.minus e rule) w
-    | notContaining (s : String) (w : List Char) :
-        (∀ p q, w ≠ p ++ s.toList ++ q) → Matches (.notContaining s) w
-
-  /-- 式の列に、前から順に合う。 -/
-  inductive MatchesSeq : List Ex → List Char → Prop where
-    | nil : MatchesSeq [] []
-    | cons (e : Ex) (es : List Ex) (w1 w2 : List Char) :
-        Matches e w1 → MatchesSeq es w2 → MatchesSeq (e :: es) (w1 ++ w2)
-end
+/-- 文字列 `w` が、式 `e` に合う。 -/
+inductive Matches : Ex → List Char → Prop where
+  | lit (w : String) : Matches (.lit w) w.toList
+  | range (lo hi c : Char) : lo ≤ c → c ≤ hi → Matches (.range lo hi) [c]
+  | ref (n : String) (e : Ex) (w : List Char) :
+      Bnf.lookup n = some e → Matches e w → Matches (.ref n) w
+  | seq_nil : Matches (.seq []) []
+  | seq_cons (e : Ex) (es : List Ex) (w1 w2 : List Char) :
+      Matches e w1 → Matches (.seq es) w2 → Matches (.seq (e :: es)) (w1 ++ w2)
+  | alt (es : List Ex) (e : Ex) (w : List Char) : e ∈ es → Matches e w → Matches (.alt es) w
+  | opt_none (e : Ex) : Matches (.opt e) []
+  | opt_some (e : Ex) (w : List Char) : Matches e w → Matches (.opt e) w
+  | star_nil (e : Ex) : Matches (.star e) []
+  | star_cons (e : Ex) (w1 w2 : List Char) : Matches e w1 → Matches (.star e) w2 →
+      Matches (.star e) (w1 ++ w2)
+  | plus (e : Ex) (w1 w2 : List Char) : Matches e w1 → Matches (.star e) w2 →
+      Matches (.plus e) (w1 ++ w2)
+  | minus (e : Ex) (rule : String) (w : List Char) (body : Ex) :
+      Matches e w → Bnf.lookup rule = some body → String.ofList w ∉ Bnf.words body →
+      Matches (.minus e rule) w
+  | notContaining (s : String) (w : List Char) :
+      (∀ p q, w ≠ p ++ s.toList ++ q) → Matches (.notContaining s) w
 
 /-- 入力が、文法の `TEMPLATE` に合う（引数名の重複の禁止 `Bnf.constraints` を除く）。 -/
 def BnfAccepts (src : String) : Prop := Matches (.ref "TEMPLATE") src.toList

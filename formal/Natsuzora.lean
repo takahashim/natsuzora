@@ -41,3 +41,4 @@ import Natsuzora.SpecLemmas
 import Natsuzora.SpecAccepts
 import Natsuzora.SpecRender
 import Natsuzora.Theorems
+import Natsuzora.BnfLang
