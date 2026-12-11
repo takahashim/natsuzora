@@ -19,7 +19,7 @@ CONTRACT_RULES = [
   ['type.array', '配列は `[]` に、組み込み型、型名、またはブロックが続く', %w[TypeP], ['array of strings', 'array block', 'empty block']],
   ['type.reference', '型参照は、型定義の内容。型定義は循環してよい', %w[RefIn RefInProps Reach ReachProps], ['cyclic types', 'recursive type', 'type reference to a defined type']],
   ['typedef', '型定義は `type 型名 { ... }`。ルートのフィールドより前に置く', %w[TypeDefP TypesP], ['type defined after its use', 'type definition after a field', 'empty type definition']],
-  ['doc.unique-names', '同じオブジェクトに、同じ名前のフィールドを書けない。型名も重複できない', %w[DocP Fold],
+  ['doc.unique-names', '同じオブジェクトに、同じ名前のフィールドを書けない。型名も重複できない', %w[DocP Fold FoldR NamesNodup TypeR FieldR BlockR LinesR TypeDefR TypesR RootR DocR],
    ['duplicate root field', 'duplicate field in a block', 'duplicate type', 'duplicate field with different markers']],
   ['doc.refs-defined', '未定義の型を参照するスキーマは、パースエラー', %w[Doc.RefsDefined], ['undefined type reference', 'reference to an undefined type', 'next generation of a type refers to', 'next side of a changed field']],
   ['layout.line', 'フィールドは 1 行に 1 つ。ブロックの `}` は行の先頭', %w[LineEnd LinesP BlockP RootP],

@@ -9,6 +9,7 @@ import Natsuzora.Contract.ValidateProofs
 import Natsuzora.Contract.RefsProofs
 import Natsuzora.Contract.Theorems
 import Natsuzora.ContractBnfProofs
+import Natsuzora.ContractCleanProofs
 
 /-! 主要な定理が、Lean 標準の公理（`propext`、`Classical.choice`、`Quot.sound`）以外に
 依存しないことの検査。`check.sh` が出力を調べ、`sorryAx`（未証明）や `Lean.ofReduceBool`
@@ -60,3 +61,5 @@ open Natsuzora
 #print axioms Natsuzora.Contract.validateDoc_correct
 #print axioms Natsuzora.Contract.contract_grammar_iff
 #print axioms Natsuzora.Contract.docP_in_grammar
+#print axioms Natsuzora.Contract.docP_iff_clean
+#print axioms Natsuzora.Contract.grammar_converse
