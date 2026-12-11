@@ -24,6 +24,7 @@ cd rust
 cargo build          # ビルド
 cargo test           # テスト実行
 cargo build --release # リリースビルド
+cargo bench -p natsuzora --bench engine  # パースと描画のベンチマーク（komadome-rs のテンプレートと文脈。設計と記録は rust/docs/engine-design.md）
 ```
 
 ### Natsuzora Contract の差分テスト
