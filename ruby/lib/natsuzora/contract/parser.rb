@@ -304,7 +304,7 @@ module Natsuzora
 
       # A type for the two generations: `[current, next]`.
       def parse_type_pair(diff)
-        return [nil, nil] if eof?
+        raise_at_current_or_last('expected type') if eof?
 
         check_error!
         # Check for array type: []type or []{...}

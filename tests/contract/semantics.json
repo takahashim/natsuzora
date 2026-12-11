@@ -667,6 +667,11 @@
       "name": "stray colon after the last field",
       "schema": "a: string\n: x\n",
       "should_parse": false
+    },
+    {
+      "name": "a field without a type at the end of the file",
+      "schema": "a:",
+      "should_parse": false
     }
   ]
 }
