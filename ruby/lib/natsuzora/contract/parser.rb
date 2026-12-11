@@ -18,6 +18,12 @@ module Natsuzora
     # Uses LexerKit stream directly without creating Token objects.
     class Parser
       def initialize(input)
+        # Valid UTF-8 is checked first, whatever the declared encoding of the
+        # string (`spec/contract.md`, "文字エンコーディング").
+        unless input.b.force_encoding(Encoding::UTF_8).valid_encoding?
+          raise ParseError.new('invalid UTF-8', 0, 0)
+        end
+
         @stream = CompiledLexer.instance.stream(input)
         # Position of the most recently consumed token; used for EOF error messages
         # and for errors that point back at the just-read identifier (e.g. unknown scalar type).

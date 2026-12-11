@@ -400,7 +400,20 @@ pub fn case_from_seed(seed: u64, kind: GenKind) -> ContractCase {
     let text = render(&schema, &mut rng);
     match kind {
         GenKind::Parse => ContractCase::parse(text),
-        GenKind::ParseMutated => ContractCase::parse(mutate(&text, &mut rng)),
+        GenKind::ParseMutated => {
+            let mutated = mutate(&text, &mut rng);
+            if rng.chance(15) {
+                // Bytes that are not valid UTF-8, placed at a random byte.
+                let mut bytes = mutated.into_bytes();
+                let junk: &[&[u8]] = &[&[0xFF], &[0xC3], &[0xC0, 0x80], &[0xED, 0xA0, 0x80], &[0xF4, 0x90, 0x80, 0x80], &[0x80], &[0xE3, 0x81]];
+                let at = rng.below(bytes.len() + 1);
+                let junk = rng.pick(junk);
+                bytes.splice(at..at, junk.iter().copied());
+                ContractCase::parse_bytes(&bytes)
+            } else {
+                ContractCase::parse(mutated)
+            }
+        }
         GenKind::Validate | GenKind::ValidateSingle => {
             let next = rng.chance(50);
             let mut data = object_of(&schema, &schema.root, next, 0, &mut rng);

@@ -431,6 +431,46 @@
       "name": "type definition after a field",
       "schema": "a: string\ntype B {\n  x: string\n}\n",
       "should_parse": false
+    },
+    {
+      "name": "schema bytes that are valid UTF-8 parse",
+      "schema_hex": "613a20737472696e670a",
+      "should_parse": true
+    },
+    {
+      "name": "multi-byte text in a comment is valid UTF-8",
+      "schema_hex": "2320e381820a613a20737472696e670a",
+      "should_parse": true
+    },
+    {
+      "name": "lone 0xFF byte is invalid UTF-8",
+      "schema_hex": "613a20737472696e670a2320ff0a",
+      "should_parse": false
+    },
+    {
+      "name": "overlong encoding is invalid UTF-8",
+      "schema_hex": "2320c0800a613a20737472696e670a",
+      "should_parse": false
+    },
+    {
+      "name": "surrogate encoding is invalid UTF-8",
+      "schema_hex": "2320eda0800a613a20737472696e670a",
+      "should_parse": false
+    },
+    {
+      "name": "truncated sequence is invalid UTF-8",
+      "schema_hex": "613a20737472696e670a2320e381",
+      "should_parse": false
+    },
+    {
+      "name": "stray continuation byte is invalid UTF-8",
+      "schema_hex": "80613a20737472696e670a",
+      "should_parse": false
+    },
+    {
+      "name": "a byte order mark is an unexpected character",
+      "schema_hex": "efbbbf613a20737472696e670a",
+      "should_parse": false
     }
   ]
 }

@@ -727,6 +727,19 @@ pub fn parse_file_with_diff(input: &str) -> Result<ContractFileWithDiff, ParseEr
     Ok(file)
 }
 
+/// Parse contract notation given as bytes. Invalid UTF-8 is a parse error,
+/// checked before anything else (`spec/contract.md`, "文字エンコーディング").
+pub fn parse_file_with_diff_bytes(input: &[u8]) -> Result<ContractFileWithDiff, ParseError> {
+    match std::str::from_utf8(input) {
+        Ok(text) => parse_file_with_diff(text),
+        Err(e) => Err(ParseError {
+            message: format!("invalid UTF-8: {e}"),
+            line: 0,
+            column: 0,
+        }),
+    }
+}
+
 /// A type reference to a type that is not defined is a parse error
 /// (`spec/contract-bnf.md`, "エラー処理"), whatever its marker.
 fn check_defined<'a>(

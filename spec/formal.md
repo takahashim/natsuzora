@@ -605,4 +605,4 @@ Lean ワーカーが対象外と答える入力は、いまはない。
 - `ParseError` と `ReservedWordError` の区別。差分テストが受け持つ。
 - シンボリックリンクとファイルシステムに関わる include の安全性（§4.6.4）。
 - リソースの上限（入れ子の深さ、出力の大きさ）。実装の責務とする。
-- Subaru（contract）の形式仕様。必要なら別に定義する。
+- Natsuzora Contract の形式仕様。別に定義する（`spec/contract-formal.md`）。

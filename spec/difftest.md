@@ -109,7 +109,7 @@ Ruby 実装と Rust 実装が、同一のテンプレート＋データから完
 - 整合モード（既定・約 70%）: 参照される全変数を定義する。値は string（空文字・HTML 特殊文字 `& < > " '`・非 ASCII・改行を含む）、integer（0、負数、±(2⁵³−1) 境界）、boolean、null、array（空含む）、object（空含む）から型注釈に応じて選ぶ。文字列化位置には String/Integer/null、`each` 対象には array、条件位置には任意型。
 - 故障注入モード（約 30%）: 上記から 1 箇所を壊す — 変数の未定義化、文字列化位置への Boolean/Array/Object、`each` 対象の非配列化、予約語・`_` 始まり・`@` 含み識別子の使用、シャドーイング、include 循環。両実装が同じエラー型で落ちることを検証するため。
 
-データに浮動小数点数は生成しない（言語仕様で文字列化対象外、Subaru 仕様でも禁止）。
+データに浮動小数点数は生成しない（言語仕様で文字列化対象外、Natsuzora Contract 仕様でも禁止）。
 
 ### shrinking
 
@@ -209,4 +209,4 @@ Lean と比べるときだけ、実装の `ReservedWordError` を `ParseError` �
 - パフォーマンス比較（スループット差は検証対象外）
 - エラーメッセージ文言・位置情報の一致
 - 浮動小数点数の取り扱い（言語仕様で対象外）
-- Subaru（contract）の差分テスト（必要なら別仕様として定義する）
+- Natsuzora Contract の差分テスト（`spec/contract-difftest.md` で別に定義する）

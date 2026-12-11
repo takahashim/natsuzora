@@ -1,5 +1,5 @@
 {
-  "description": "Subaru parser: 基本構文の parse 成功 / 失敗が両言語で一致するかを検証",
+  "description": "Natsuzora Contract parser: 基本構文の parse 成功 / 失敗が両言語で一致するかを検証",
   "tests": [
     {
       "name": "single string field",

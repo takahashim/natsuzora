@@ -16,6 +16,10 @@ use crate::worker::{repo_root, ExternalWorker};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ContractCase {
     pub schema: String,
+    /// The schema as bytes (hex), for input that is not valid UTF-8. When
+    /// present it replaces `schema`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema_hex: Option<String>,
     /// `None` is a `parse` case; `Some` is a `validate` case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<Value>,
@@ -28,6 +32,7 @@ impl ContractCase {
     pub fn parse(schema: impl Into<String>) -> Self {
         ContractCase {
             schema: schema.into(),
+            schema_hex: None,
             data: None,
             target: None,
         }
@@ -36,12 +41,31 @@ impl ContractCase {
     pub fn validate(schema: impl Into<String>, data: Value, target: &str) -> Self {
         ContractCase {
             schema: schema.into(),
+            schema_hex: None,
             data: Some(data),
             target: if target == "current" {
                 None
             } else {
                 Some(target.to_string())
             },
+        }
+    }
+
+    /// A `parse` case for a schema given as bytes.
+    pub fn parse_bytes(bytes: &[u8]) -> Self {
+        let mut case = ContractCase::parse("");
+        case.schema_hex = Some(bytes.iter().map(|b| format!("{b:02x}")).collect());
+        case
+    }
+
+    /// The schema as bytes.
+    pub fn schema_bytes(&self) -> Vec<u8> {
+        match &self.schema_hex {
+            Some(hex) => (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("invalid hex"))
+                .collect(),
+            None => self.schema.clone().into_bytes(),
         }
     }
 
@@ -111,7 +135,7 @@ fn document_json(file: &nc::ContractFileWithDiff) -> Value {
 
 /// Runs a case with the Rust implementation, in process.
 pub fn run_rust(case: &ContractCase) -> ContractOutcome {
-    let file = match nc::parse_file_with_diff(&case.schema) {
+    let file = match nc::parse_file_with_diff_bytes(&case.schema_bytes()) {
         Ok(file) => file,
         Err(_) => return ContractOutcome::ParseError,
     };

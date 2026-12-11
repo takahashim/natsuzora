@@ -4,7 +4,7 @@
 # JSONL worker for the Natsuzora Contract differential tests (spec/contract-difftest.md).
 #
 # Reads one request per line from stdin:
-#   {"id": 1, "schema": "name: string"}                                  # parse
+#   {"id": 1, "schema": "name: string"}                                  # parse (or "schema_hex": bytes in hex)
 #   {"id": 2, "schema": "...", "data": {...}, "target": "current"}       # validate
 # Writes one response per line to stdout:
 #   {"id": 1, "ok": true, "document": {...}}
@@ -42,12 +42,20 @@ module ContractDifftestWorker
     }
   end
 
+  # `schema_hex` carries bytes that a JSON string cannot (invalid UTF-8) and
+  # replaces `schema`.
+  def schema_of(request)
+    return request.fetch('schema') unless request['schema_hex']
+
+    [request['schema_hex']].pack('H*').force_encoding(Encoding::UTF_8)
+  end
+
   def target_of(request)
     request['target'] == 'next' ? Contract::ValidationTarget::NEXT : Contract::ValidationTarget::CURRENT
   end
 
   def handle(request)
-    document = Contract::Parser.new(request.fetch('schema')).parse_file_with_diff
+    document = Contract::Parser.new(schema_of(request)).parse_file_with_diff
     return { 'ok' => true, 'document' => document_json(document) } unless request.key?('data')
 
     Contract.validate_with_target(document, request['data'], target: target_of(request))

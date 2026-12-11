@@ -3,7 +3,7 @@
 ## 文法定義
 
 ```bnf
-subaru            ::= type_section root_section
+contract_file     ::= type_section root_section
 type_section      ::= (type_def | comment | separator)*
 root_section      ::= (field | comment | separator)*
 type_def          ::= add_remove_marker? "type" type_name "{" field_list "}"

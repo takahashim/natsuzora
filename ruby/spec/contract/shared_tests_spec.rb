@@ -46,7 +46,8 @@ RSpec.describe Natsuzora::Contract do
 
       suite['tests'].each do |tc|
         it tc['name'] do
-          parse = -> { Natsuzora::Contract::Parser.new(tc['schema']).parse_file_with_diff }
+          schema = tc['schema_hex'] ? [tc['schema_hex']].pack('H*').force_encoding(Encoding::UTF_8) : tc['schema']
+          parse = -> { Natsuzora::Contract::Parser.new(schema).parse_file_with_diff }
           if tc.key?('should_parse')
             if tc['should_parse']
               expect { parse.call }.not_to raise_error

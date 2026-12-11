@@ -20,6 +20,9 @@ Rust 実装と Ruby 実装が、同じスキーマとデータから、同じ結
 
 `data` を持つ要求は `validate`、持たない要求は `parse` である。
 
+無効な UTF-8 のように、JSON の文字列で書けないスキーマのために、要求は `schema` の代わりに `schema_hex`（バイト列を 2 桁ずつの 16 進で書いた文字列）を持てる。
+`schema_hex` があれば、`schema` より優先する。ワーカーは、バイト列をそのまま実装に渡し、無効な UTF-8 ならパースエラー（`ParseError`）を返す（`spec/contract.md`）。
+
 ## ワーカープロトコル（JSONL）
 
 Natsuzora 本体と同じく、ワーカーは起動したまま、stdin から 1 行 1 要求を読み、stdout に 1 行 1 応答を書く。順序は一致させる。

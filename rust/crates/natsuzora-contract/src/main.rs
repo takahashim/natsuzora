@@ -1,4 +1,4 @@
-//! CLI for Subaru schema language.
+//! CLI for the Natsuzora Contract schema language.
 //!
 //! Validate data and extract schemas from Natsuzora templates.
 

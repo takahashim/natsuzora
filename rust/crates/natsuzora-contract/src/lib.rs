@@ -1,6 +1,6 @@
-//! Subaru - Schema language for data structure validation.
+//! Natsuzora Contract - Schema language for data structure validation.
 //!
-//! Subaru describes the data structure that JSON data must conform to.
+//! Natsuzora Contract describes the data structure that JSON data must conform to.
 //!
 //! This crate provides:
 //! - **Types**: Core schema types ([`Contract`], [`ScalarType`], [`ContractModifier`])
@@ -49,7 +49,8 @@ pub use validator::{validate, validate_with_target, ValidationError};
 
 // Re-export parser
 pub use parser::{
-    parse, parse_file, parse_file_with_diff, ContractFile, ContractFileWithDiff, ParseError,
+    parse, parse_file, parse_file_with_diff, parse_file_with_diff_bytes, ContractFile,
+    ContractFileWithDiff, ParseError,
 };
 
 // Re-export writer

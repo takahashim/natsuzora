@@ -14,7 +14,7 @@ require_relative 'contract/parser'
 require_relative 'contract/validator'
 
 module Natsuzora
-  # Contract notation (formerly the standalone `subaru` gem).
+  # Contract notation.
   # Parses `.ntzc` files into a {Contract} tree, validates JSON data against
   # contracts, and supports two-generation diff markers (`+`, `-`, `*`).
   module Contract

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use natsuzora_contract::{
-    parse, parse_file_with_diff, validate, validate_with_target, ValidationTarget,
+    parse, parse_file_with_diff_bytes, validate, validate_with_target, ValidationTarget,
 };
 
 #[derive(Debug, Deserialize)]
@@ -20,7 +20,10 @@ struct TestSuite {
 #[derive(Debug, Deserialize)]
 struct TestCase {
     name: String,
+    #[serde(default)]
     schema: String,
+    #[serde(default)]
+    schema_hex: Option<String>,
     #[serde(default)]
     data: Option<serde_json::Value>,
     #[serde(default)]
@@ -132,7 +135,14 @@ fn semantics_shared_tests() {
     let mut failures: Vec<String> = Vec::new();
 
     for tc in &suite.tests {
-        let parsed = parse_file_with_diff(&tc.schema);
+        let bytes: Vec<u8> = match &tc.schema_hex {
+            Some(hex) => (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("invalid hex"))
+                .collect(),
+            None => tc.schema.clone().into_bytes(),
+        };
+        let parsed = parse_file_with_diff_bytes(&bytes);
         if let Some(should_parse) = tc.should_parse {
             if parsed.is_ok() != should_parse {
                 failures.push(format!("{}: should_parse={should_parse}", tc.name));

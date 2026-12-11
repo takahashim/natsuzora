@@ -1,5 +1,5 @@
 {
-  "description": "Subaru validator: 基本型・修飾子・構造の validation 結果が両言語で一致するかを検証",
+  "description": "Natsuzora Contract validator: 基本型・修飾子・構造の validation 結果が両言語で一致するかを検証",
   "tests": [
     {
       "name": "string field present",

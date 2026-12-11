@@ -61,15 +61,18 @@ fn shared_tests_agree_and_match_expectations() {
         for test in file["tests"].as_array().unwrap() {
             total += 1;
             let name = test["name"].as_str().unwrap();
-            let schema = test["schema"].as_str().unwrap();
             let target = test["target"].as_str().unwrap_or("current");
-            let (case, expect_ok) = if test.get("data").is_some() {
+            let (case, expect_ok) = if let Some(hex) = test["schema_hex"].as_str() {
+                let mut case = ContractCase::parse("");
+                case.schema_hex = Some(hex.to_string());
+                (case, test["should_parse"].as_bool().unwrap())
+            } else if test.get("data").is_some() {
                 (
-                    ContractCase::validate(schema, test["data"].clone(), target),
+                    ContractCase::validate(test["schema"].as_str().unwrap(), test["data"].clone(), target),
                     test["valid"].as_bool().unwrap(),
                 )
             } else {
-                (ContractCase::parse(schema), test["should_parse"].as_bool().unwrap())
+                (ContractCase::parse(test["schema"].as_str().unwrap()), test["should_parse"].as_bool().unwrap())
             };
             match check(&case, true) {
                 Err(e) => failures.push(format!("{name}: {e}")),
