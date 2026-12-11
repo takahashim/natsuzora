@@ -325,6 +325,13 @@ impl<'a> Parser<'a> {
 
         // Parse root contract
         let root = self.parse_object_body()?;
+        if !matches!(self.current, Token::Eof) {
+            return Err(ParseError {
+                message: "unexpected token after fields".into(),
+                line: self.line,
+                column: self.column,
+            });
+        }
 
         Ok(ContractFile {
             types: std::mem::take(&mut self.types),
@@ -470,7 +477,11 @@ impl<'a> Parser<'a> {
                     column: self.column,
                 });
             } else {
-                break;
+                return Err(ParseError {
+                    message: "unexpected token after fields".into(),
+                    line: self.line,
+                    column: self.column,
+                });
             }
         }
 

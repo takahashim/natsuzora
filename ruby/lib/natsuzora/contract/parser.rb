@@ -46,6 +46,7 @@ module Natsuzora
         end
 
         root = parse_object_body
+        raise_current_parse_error('unexpected token after fields') unless eof?
 
         Document.new(
           types: types,
@@ -79,7 +80,7 @@ module Natsuzora
           elsif marker
             raise_current_parse_error("expected field name or 'type' after diff marker")
           else
-            break
+            raise_current_parse_error('unexpected token after fields')
           end
 
           skip_separators

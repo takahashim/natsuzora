@@ -652,6 +652,21 @@
       },
       "valid": true,
       "target": "current"
+    },
+    {
+      "name": "stray close brace after the last field",
+      "schema": "a: string\n}\n",
+      "should_parse": false
+    },
+    {
+      "name": "stray close bracket after the last field",
+      "schema": "a: string\n]\n",
+      "should_parse": false
+    },
+    {
+      "name": "stray colon after the last field",
+      "schema": "a: string\n: x\n",
+      "should_parse": false
     }
   ]
 }
