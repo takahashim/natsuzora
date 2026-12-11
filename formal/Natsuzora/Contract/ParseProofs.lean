@@ -255,4 +255,259 @@ theorem sound_all : ∀ n, SoundAll n := by
     exact ⟨typePair_sound_step n ih, fieldTypes_sound_step n ih, bracedBody_sound_step n ih,
       field_sound_step n ih, lines_sound_step n ih⟩
 
+
+/-- 型の直後に来てよいトークン：行末、ファイルの終わり、矢印。 -/
+def FollowT (r : List Tok) : Prop :=
+  r = [] ∨ (∃ r', r = .newline :: r') ∨ (∃ r', r = .comment :: r') ∨ (∃ r', r = .arrow :: r')
+
+/-- フィールドの直後に来てよいトークン：行末か、ファイルの終わり。 -/
+def FollowF (r : List Tok) : Prop :=
+  r = [] ∨ (∃ r', r = .newline :: r') ∨ (∃ r', r = .comment :: r')
+
+theorem FollowF.toT {r : List Tok} (h : FollowF r) : FollowT r := by
+  rcases h with h | h | h
+  · exact .inl h
+  · exact .inr (.inl h)
+  · exact .inr (.inr (.inl h))
+
+theorem builtin_complete (n : String) (s : Scalar) (h : Builtin n s) : builtinOf n = some s := by
+  cases h <;> rfl
+
+theorem modifier_complete (mt r : List Tok) (m : Modifier) (hm : ModToks mt m) (hr : FollowT r) :
+    parseModifier (mt ++ r) = (m, r) := by
+  cases hm with
+  | none =>
+    rcases hr with rfl | ⟨r', rfl⟩ | ⟨r', rfl⟩ | ⟨r', rfl⟩ <;> rfl
+  | nullable => rfl
+  | required => rfl
+
+theorem scalar_complete (pre r : List Tok) (t : Ty) (h : ScalarP pre t) (hr : FollowT r) :
+    parseScalar (pre ++ r) = some (t, r) := by
+  cases h with
+  | mk n s mt m hb hm =>
+    have := modifier_complete mt r m hm hr
+    simp only [List.cons_append, parseScalar, builtin_complete n s hb, this]
+
+theorem markerOf_mark (m : Option Marker) (n : String) (ts : List Tok) :
+    markerOf (markToks m ++ .ident n :: ts) = (m, .ident n :: ts) := by
+  cases m with
+  | none => rfl
+  | some m => cases m <;> rfl
+
+theorem foldEntries_complete : ∀ (es : List Entry) (c x : Props), Fold es c x → foldEntries es = some (c, x)
+  | _, _, _, .nil => rfl
+  | _, _, _, .cons m n a b es c x hf hn => by
+    unfold foldEntries
+    have hd : ¬ (es.any (·.2.1 == n) = true) := by
+      intro h
+      simp only [List.any_eq_true, beq_iff_eq] at h
+      obtain ⟨e, he, hen⟩ := h
+      exact hn (List.mem_map.mpr ⟨e, he, hen⟩)
+    rw [if_neg hd, foldEntries_complete es c x hf]
+    simp
+
+
+/-- `lines` が止まる位置：ファイルの終わり、コメントだけ、`}`、または、行末のない最後のフィールド。 -/
+def LinesStop (r : List Tok) : Prop :=
+  r = [] ∨ r = [.comment] ∨ (∃ r', r = .rbrace :: r') ∨
+    (∃ f e r0, FieldP f e ∧ (r0 = [] ∨ r0 = [.comment]) ∧ r = f ++ r0)
+
+theorem fieldP_head : ∀ {f : List Tok} {e : Entry}, FieldP f e →
+    ∃ t f', f = t :: f' ∧ (t = .plus ∨ t = .minus ∨ t = .star ∨ ∃ s, t = .ident s)
+  | _, _, .typ m nm ts c x _ _ => by
+    cases m with
+    | none => exact ⟨.ident nm, _, rfl, .inr (.inr (.inr ⟨nm, rfl⟩))⟩
+    | some m => cases m <;> simp [markToks]
+  | _, _, .change nm t1 t2 c c' x x' _ _ => ⟨.star, _, rfl, .inr (.inr (.inl rfl))⟩
+  | _, _, .block m nm ts es c x _ _ _ => by
+    cases m with
+    | none => exact ⟨.ident nm, _, rfl, .inr (.inr (.inr ⟨nm, rfl⟩))⟩
+    | some m => cases m <;> simp [markToks]
+
+theorem blockP_head : ∀ {pre : List Tok} {es : List Entry}, BlockP pre es → ∃ t, pre = .lbrace :: t
+  | _, _, .empty => ⟨_, rfl⟩
+  | _, _, .body _ _ _ _ _ => ⟨_, rfl⟩
+
+theorem lineEnd_head {le : List Tok} (h : LineEnd le) : ∃ t le', le = t :: le' ∧ (t = .newline ∨ t = .comment) := by
+  cases h
+  · exact ⟨.newline, [], rfl, .inl rfl⟩
+  · exact ⟨.comment, [.newline], rfl, .inr rfl⟩
+
+theorem followF_of_lineEnd {le : List Tok} (h : LineEnd le) (r : List Tok) : FollowF (le ++ r) := by
+  cases h
+  · exact .inr (.inl ⟨r, rfl⟩)
+  · exact .inr (.inr ⟨_, rfl⟩)
+
+theorem markToks_len (m : Option Marker) : (markToks m).length ≤ 1 := by
+  cases m with
+  | none => simp [markToks]
+  | some m => cases m <;> simp [markToks]
+
+theorem ft_typ (j : Nat) (m : Option Marker) (ts r : List Tok) (c x : Ty) (hm : m ≠ some .changed)
+    (hr : FollowF r) (h : typePair j (ts ++ r) = some ((c, x), r)) :
+    fieldTypes (j + 1) m (.colon :: (ts ++ r)) = some ((c, x), r) := by
+  have hm' : (m == some Marker.changed) = false := by simpa using hm
+  rcases hr with rfl | ⟨r', rfl⟩ | ⟨r', rfl⟩ <;> (try simp only [List.append_nil] at h) <;> simp [fieldTypes, h, hm']
+
+theorem ft_change (j : Nat) (t1 t2 r : List Tok) (c c' x x' : Ty)
+    (h1 : typePair j (t1 ++ .arrow :: (t2 ++ r)) = some ((c, c'), .arrow :: (t2 ++ r)))
+    (h2 : typePair j (t2 ++ r) = some ((x', x), r)) :
+    fieldTypes (j + 1) (some .changed) (.colon :: (t1 ++ .arrow :: (t2 ++ r))) = some ((c, x), r) := by
+  simp [fieldTypes, h1, h2]
+
+theorem ft_block (j : Nat) (m : Option Marker) (ts r : List Tok) (c x : Props) (hm : m ≠ some .changed)
+    (t : List Tok) (hts : ts = .lbrace :: t) (h : bracedBody j (ts ++ r) = some ((c, x), r)) :
+    fieldTypes (j + 1) m (ts ++ r) = some ((.obj c, .obj x), r) := by
+  subst hts
+  have hm' : (m == some Marker.changed) = false := by simpa using hm
+  simp only [List.cons_append] at h ⊢
+  simp [fieldTypes, hm', h]
+
+theorem field_of_ft (k : Nat) (m : Option Marker) (nm : String) (ts' r : List Tok) (c x : Ty)
+    (h : fieldTypes k m ts' = some ((c, x), r)) :
+    field (k + 1) (markToks m ++ .ident nm :: ts') = some ((m, nm, c, x), r) := by
+  unfold field
+  rw [markerOf_mark]
+  simp [h]
+
+theorem lines_stop_rbrace (r : List Tok) (n : Nat) (hs : ∃ r', r = .rbrace :: r') (hn : 3 * r.length + 4 ≤ n) :
+    lines n r = some ([], r) := by
+  obtain ⟨r', rfl⟩ := hs
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
+  simp [lines, lineEnd]
+
+mutual
+  theorem typeP_complete : ∀ {pre : List Tok} {c x : Ty}, TypeP pre c x → ∀ (r : List Tok) (n : Nat),
+      FollowT r → 3 * (pre ++ r).length + 3 ≤ n → typePair n (pre ++ r) = some ((c, x), r)
+    | _, _, _, .scalar ts t hs, r, n, hr, hn => by
+      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+      have := scalar_complete ts r t hs hr
+      cases hs with
+      | mk nm s mt md hb hm =>
+        simp only [List.cons_append] at this ⊢
+        simp [typePair, this]
+    | _, _, _, .ref nn, r, n, hr, hn => by
+      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+      simp [typePair]
+    | _, _, _, .arrScalar ts t hs, r, n, hr, hn => by
+      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+      have := scalar_complete ts r t hs hr
+      cases hs with
+      | mk nm s mt md hb hm =>
+        simp only [List.cons_append] at this ⊢
+        simp [typePair, this]
+    | _, _, _, .arrRef nn, r, n, hr, hn => by
+      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+      simp [typePair]
+    | _, _, _, .arrBlock ts es c x hblk hf, r, n, hr, hn => by
+      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+      have hb := blockP_complete hblk r m c x hf (by simp at hn ⊢; omega)
+      obtain ⟨t, rfl⟩ := blockP_head hblk
+      simp only [List.cons_append] at hb ⊢
+      simp [typePair, hb]
+
+  theorem blockP_complete : ∀ {pre : List Tok} {es : List Entry}, BlockP pre es → ∀ (r : List Tok) (n : Nat)
+      (c x : Props), Fold es c x → 3 * (pre ++ r).length + 2 ≤ n → bracedBody n (pre ++ r) = some ((c, x), r)
+    | _, _, .empty, r, n, c, x, hf, hn => by
+      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
+      cases hf
+      simp [bracedBody]
+    | _, _, .body le ts es hle hL, r, n, c, x, hf, hn => by
+      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
+      have hl := linesP_complete (fun r => ∃ r', r = .rbrace :: r') lines_stop_rbrace hL (.rbrace :: r) m ⟨r, rfl⟩
+        (by cases hle <;> simp at hn ⊢ <;> omega)
+      have hfe := foldEntries_complete es c x hf
+      cases hle <;> simp [bracedBody, lineEnd] at hl ⊢ <;> simp [hl, hfe]
+
+  theorem fieldP_complete : ∀ {f : List Tok} {e : Entry}, FieldP f e → ∀ (r : List Tok) (n : Nat),
+      FollowF r → 3 * (f ++ r).length + 3 ≤ n → field n (f ++ r) = some (e, r)
+    | _, _, .typ m nm ts c x hm hT, r, n, hr, hn => by
+      have hml := markToks_len m
+      simp only [List.length_append, List.length_cons] at hn
+      obtain ⟨j, rfl⟩ : ∃ j, n = j + 1 + 1 := ⟨n - 2, by omega⟩
+      have hT' := typeP_complete hT r j hr.toT (by
+        simp only [List.length_append]; omega)
+      have e : (markToks m ++ .ident nm :: .colon :: ts) ++ r = markToks m ++ .ident nm :: (.colon :: (ts ++ r)) := by simp
+      rw [e]
+      exact field_of_ft _ m nm _ r c x (ft_typ j m ts r c x hm hr hT')
+    | _, _, .change nm t1 t2 c c' x x' hT1 hT2, r, n, hr, hn => by
+      simp only [List.length_append, List.length_cons, markToks] at hn
+      obtain ⟨j, rfl⟩ : ∃ j, n = j + 1 + 1 := ⟨n - 2, by omega⟩
+      have h1 := typeP_complete hT1 (.arrow :: (t2 ++ r)) j (.inr (.inr (.inr ⟨_, rfl⟩))) (by
+        simp only [List.length_append, List.length_cons]; omega)
+      have h2 := typeP_complete hT2 r j hr.toT (by
+        simp only [List.length_append]; omega)
+      have e' : (.star :: .ident nm :: .colon :: t1 ++ .arrow :: t2) ++ r =
+          markToks (some .changed) ++ .ident nm :: (.colon :: (t1 ++ .arrow :: (t2 ++ r))) := by simp [markToks]
+      rw [e']
+      exact field_of_ft _ _ nm _ r c x (ft_change j t1 t2 r c c' x x' (by simpa using h1) h2)
+    | _, _, .block m nm ts es c x hm hB hf, r, n, hr, hn => by
+      have hml := markToks_len m
+      simp only [List.length_append, List.length_cons] at hn
+      obtain ⟨j, rfl⟩ : ∃ j, n = j + 1 + 1 := ⟨n - 2, by
+        obtain ⟨t0, h0⟩ := blockP_head hB
+        subst h0
+        simp only [List.length_cons] at hn
+        omega⟩
+      have hb := blockP_complete hB r j c x hf (by
+        obtain ⟨t0, h0⟩ := blockP_head hB
+        subst h0
+        simp only [List.length_append, List.length_cons] at hn ⊢; omega)
+      obtain ⟨t, rfl⟩ := blockP_head hB
+      have e : (markToks m ++ .ident nm :: .lbrace :: t) ++ r = markToks m ++ .ident nm :: ((.lbrace :: t) ++ r) := by simp
+      rw [e]
+      exact field_of_ft _ m nm _ r _ _ (ft_block j m (.lbrace :: t) r c x hm t rfl hb)
+
+  theorem linesP_complete (Stop : List Tok → Prop)
+      (hStop : ∀ r n, Stop r → 3 * r.length + 4 ≤ n → lines n r = some ([], r)) :
+      ∀ {pre : List Tok} {es : List Entry}, LinesP pre es → ∀ (r : List Tok) (n : Nat),
+      Stop r → 3 * (pre ++ r).length + 4 ≤ n → lines n (pre ++ r) = some (es, r)
+    | _, _, .nil, r, n, hs, hn => hStop r n hs (by simpa using hn)
+    | _, _, .blank le rest es hle hL, r, n, hs, hn => by
+      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+      have hlen : 1 ≤ le.length := by
+        obtain ⟨t, le', rfl, _⟩ := lineEnd_head hle; simp
+      have ih := linesP_complete Stop hStop hL r m hs (by
+        simp only [List.length_append] at hn ⊢; omega)
+      have e1 := lineEnd_complete _ (rest ++ r) hle
+      cases hle <;> simp [lines, lineEnd] at ih e1 ⊢ <;> exact ih
+    | _, _, .field f le rest e es hF hle hL, r, n, hs, hn => by
+      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+      have hlen : 1 ≤ le.length := by
+        obtain ⟨t, le', rfl, _⟩ := lineEnd_head hle; simp
+      have hfld := fieldP_complete hF (le ++ (rest ++ r)) m (followF_of_lineEnd hle _) (by
+        simp only [List.append_assoc, List.length_append] at hn ⊢; omega)
+      have ihL := linesP_complete Stop hStop hL r m hs (by
+        have := fieldP_head hF
+        obtain ⟨t, f', hf', _⟩ := this
+        subst hf'
+        simp only [List.cons_append, List.length_append, List.length_cons] at hn ⊢; omega)
+      have e1 := lineEnd_complete _ (rest ++ r) hle
+      obtain ⟨t, f', hf', ht⟩ := fieldP_head hF
+      subst hf'
+      cases hle <;> simp only [List.cons_append, List.nil_append, List.append_assoc] at hfld e1 ihL ⊢ <;>
+        rcases ht with rfl | rfl | rfl | ⟨s, rfl⟩ <;> simp [lines, lineEnd, hfld, e1, ihL]
+end
+
+theorem lines_stop (r : List Tok) (n : Nat) (hs : LinesStop r) (hn : 3 * r.length + 4 ≤ n) :
+    lines n r = some ([], r) := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+  rcases hs with rfl | rfl | ⟨r', rfl⟩ | ⟨f, e, r0, hF, hr0, rfl⟩
+  · simp [lines, lineEnd]
+  · simp [lines, lineEnd]
+  · simp [lines, lineEnd]
+  · obtain ⟨t, f', rfl, ht⟩ := fieldP_head hF
+    have hfld := fieldP_complete hF r0 m (by rcases hr0 with rfl | rfl <;> simp [FollowF]) (by
+      simp only [List.length_append, List.length_cons] at hn ⊢; omega)
+    simp only [List.cons_append] at hfld
+    rcases hr0 with rfl | rfl <;>
+      rcases ht with rfl | rfl | rfl | ⟨s, rfl⟩ <;>
+      (try simp only [List.append_nil] at hfld) <;>
+      simp [lines, lineEnd, hfld]
+
+/-- 行の並びの完全性：`LinesP` の導出があれば、`lines` は、それを読み切り、止まる位置で止まる。 -/
+theorem lines_complete {pre : List Tok} {es : List Entry} (h : LinesP pre es) (r : List Tok) (n : Nat)
+    (hs : LinesStop r) (hn : 3 * (pre ++ r).length + 4 ≤ n) : lines n (pre ++ r) = some (es, r) :=
+  linesP_complete LinesStop lines_stop h r n hs hn
+
 end Natsuzora.Contract
