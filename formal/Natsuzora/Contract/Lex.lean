@@ -1,13 +1,8 @@
-/-! Natsuzora Contract の字句解析（`spec/contract-bnf.md`、「字句規則」）。 -/
+import Natsuzora.Contract.Ast
+
+/-! Natsuzora Contract の字句解析（`spec/contract-bnf.md`、「字句規則」）。仕様は `Spec/ContractLex.lean`。 -/
 
 namespace Natsuzora.Contract
-
-inductive Tok where
-  | arrow | colon | lbrace | rbrace | lbracket | rbracket | question | excl
-  | plus | minus | star | comment | newline
-  | typeName (s : String)
-  | ident (s : String)
-  deriving DecidableEq
 
 def isUpper (c : Char) : Bool := 'A' ≤ c && c ≤ 'Z'
 def isLower (c : Char) : Bool := 'a' ≤ c && c ≤ 'z'
@@ -31,15 +26,12 @@ def lexGo : Nat → List Char → Option (List Tok)
     else if c == '+' then (Tok.plus :: ·) <$> lexGo n cs
     else if c == '*' then (Tok.star :: ·) <$> lexGo n cs
     else if c == '-' then
-      match cs with
-      | '>' :: r => (Tok.arrow :: ·) <$> lexGo n r
-      | _ => (Tok.minus :: ·) <$> lexGo n cs
+      if cs.head? == some '>' then (Tok.arrow :: ·) <$> lexGo n cs.tail
+      else (Tok.minus :: ·) <$> lexGo n cs
     else if isUpper c then
-      let (w, r) := cs.span isIdChar
-      (Tok.typeName (String.ofList (c :: w)) :: ·) <$> lexGo n r
+      (Tok.typeName (String.ofList (c :: cs.takeWhile isIdChar)) :: ·) <$> lexGo n (cs.dropWhile isIdChar)
     else if isLower c then
-      let (w, r) := cs.span isIdChar
-      (Tok.ident (String.ofList (c :: w)) :: ·) <$> lexGo n r
+      (Tok.ident (String.ofList (c :: cs.takeWhile isIdChar)) :: ·) <$> lexGo n (cs.dropWhile isIdChar)
     else none
 
 /-- 字句解析。許されない文字があれば `none`（パースエラー）。 -/

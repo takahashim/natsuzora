@@ -3,7 +3,7 @@
 ## 文法定義
 
 ```bnf
-contract_file     ::= type_section root_section
+contract_file     ::= type_section root_section | type_section type_def comment?
 type_section      ::= (type_def? line_end)*
 root_section      ::= (field? line_end)* (field? comment?)
 type_def          ::= add_remove_marker? "type" type_name block

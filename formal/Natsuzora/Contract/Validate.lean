@@ -1,4 +1,5 @@
 import Natsuzora.Contract.Parse
+import Natsuzora.Spec.ContractValidate
 import Natsuzora.Value
 
 /-! Natsuzora Contract の検証（`spec/contract.md`、「検証」、「型の解決」、「2世代記法」）。 -/
@@ -9,49 +10,6 @@ namespace Natsuzora.Contract
 inductive VResult where
   | ok
   | error (path : String)
-
-/-- マーカーのない型と、世代で使える型。 -/
-def TypeDoc.available (t : TypeDoc) (g : Target) : Bool :=
-  match t.marker, g with
-  | none, _ => true
-  | some .added, .current => false
-  | some .added, .next => true
-  | some .removed, .current => true
-  | some .removed, .next => false
-  | some .changed, _ => false
-
-/-- 世代の型定義の本体。 -/
-def TypeDoc.bodyFor (t : TypeDoc) (g : Target) : Props :=
-  match t.marker, g, t.nxt with
-  | none, .next, some x => x
-  | _, _, _ => t.body
-
-/-- 世代でのフィールドの型。そのフィールドがない世代では `none`。 -/
-def FieldDoc.forTarget (f : FieldDoc) (g : Target) : Option Ty :=
-  match f.marker, g with
-  | none, .current => some f.cur
-  | none, .next => some (f.nxt.getD f.cur)
-  | some .added, .current => none
-  | some .added, .next => some f.cur
-  | some .removed, .current => some f.cur
-  | some .removed, .next => none
-  | some .changed, .current => some f.cur
-  | some .changed, .next => f.nxt
-
-def propsOfFields (g : Target) : List (String × FieldDoc) → Props
-  | [] => .nil
-  | (k, f) :: r =>
-    match f.forTarget g with
-    | some t => .cons k t (propsOfFields g r)
-    | none => propsOfFields g r
-
-/-- 世代で使える型定義：`(名前, 本体)`。 -/
-def availableTypes (d : Doc) (g : Target) : List (String × Props) :=
-  d.types.filterMap fun (k, t) => if t.available g then some (k, t.bodyFor g) else none
-
-def lookupType (k : String) : List (String × Props) → Option Props
-  | [] => none
-  | (k', ps) :: r => if k == k' then some ps else lookupType k r
 
 mutual
   def Ty.size : Ty → Nat

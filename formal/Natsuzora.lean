@@ -8,6 +8,10 @@ import Natsuzora.Spec.Prim
 import Natsuzora.Spec.Eval
 import Natsuzora.Spec.Render
 import Natsuzora.Spec.Bnf
+import Natsuzora.Spec.ContractTypes
+import Natsuzora.Spec.ContractLex
+import Natsuzora.Spec.ContractParse
+import Natsuzora.Spec.ContractValidate
 import Natsuzora.Error
 import Natsuzora.Value
 import Natsuzora.Lexer
@@ -49,3 +53,4 @@ import Natsuzora.Contract.Lex
 import Natsuzora.Contract.Parse
 import Natsuzora.Contract.Validate
 import Natsuzora.Contract.Run
+import Natsuzora.Contract.LexProofs
