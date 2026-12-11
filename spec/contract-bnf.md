@@ -2,6 +2,8 @@
 
 ## 文法定義
 
+<!-- rule: grammar -->
+
 <!-- bnf: * -->
 ```bnf
 contract_file ::= type_section root_section | type_section type_def comment?

@@ -15,12 +15,14 @@
 |  | `Spec/ContractLex.lean` | 字句規則：`Lexes cs ts`（最長一致） |
 |  | `Spec/ContractParse.lean` | 文法：`DocP ts d`。行の規則と、差分マーカーの 2 世代への畳み込み（`Fold`） |
 |  | `Spec/ContractBnf.lean` | `contract-bnf.md` の文法の値（`Ex`、`Rule`）。`gen_bnf.rb` が、文法ブロックを書き出す |
+|  | `Spec/ContractSyntax.lean` | 構文の形だけ（`TypeS`、`DocS` など）：`ContractParse.lean` の関係から、型と項目の畳み込み、重複と未定義の型の制約を除いたもの |
 |  | `Spec/ContractValidate.lean` | 検証：`Valid`（合う）、`Bad`（誤りの位置）、`ValidDoc`、世代の表（`available`、`bodyFor`、`forTarget`） |
 | 実装 | `Contract/Lex.lean`、`Parse.lean`、`Validate.lean`、`Run.lean` | 実行できる参照実装（Rust、Ruby と同じ振る舞い）。`Worker/ContractMain.lean` が JSONL ワーカー |
 | 証明 | `Contract/LexProofs.lean` | `lex_iff`：`lex cs = some ts ↔ Lexes cs ts` |
 |  | `Contract/ParseProofs.lean` | `parse_iff`：`parseTokens ts = some d ↔ DocP ts d` |
 |  | `Contract/ValidateProofs.lean` | `validate_correct`：検証が成功するのは `Valid` のときだけで、誤りの位置は `Bad` が許す位置 |
 |  | `Contract/RefsProofs.lean` | `refsCheck_iff`：型参照の到達性の確認が、`RefsAvailable` と一致。`validateDoc_correct`：文書の検証が `ValidDoc` と一致 |
+|  | `ContractBnfProofs.lean` | `contract_grammar_iff`：文法の値の言語は `DocS`。`docP_in_grammar`：仕様（`DocP`）の文は、すべて文法に合う |
 |  | `Contract/Theorems.lean` | `contract_parse_correct`：スキーマ（文字の列）のパースは、字句規則と文法のとおり |
 
 `Spec/` は、Natsuzora 本体と同じく、定義だけを置く（`check_spec.rb` が検査する）。
@@ -33,7 +35,7 @@
 | パース（文字の列から文書まで） | 証明（`parse_iff`、`contract_parse_correct`） | 済み |
 | 検証（`Valid`、`Bad`、`RefsAvailable`） | 証明（`validate_correct`、`refsCheck_iff`、`validateDoc_correct`） | 済み |
 | Lean の参照実装と Rust、Ruby | 差分テスト（`spec/contract-difftest.md`） | 共有テストと生成した入力で一致 |
-| 文法の値（`ContractBnf`） | 文法から導出した文と、それを壊した文を、Lean ワーカーと照合（`check_contract_bnf.rb`）。証明はしていない | 一致（9,000 件） |
+| 文法の値（`ContractBnf`） | 証明（`contract_grammar_iff`、`docP_in_grammar`）。文法の言語は、仕様（`DocP`）から、重複と未定義の型の制約を除いた言語（`DocS`）。さらに、文法から導出した文と、それを壊した文を、Lean ワーカーと照合（`check_contract_bnf.rb`） | 済み（照合は 9,000 件で一致） |
 | 共有テストの強さ | 変異検査（`formal/mutation_contract.rb`）。実装の 1 か所を書き換えた Lean ワーカーを、共有テストが検出する | 62 件のうち 61 件を検出。1 件は到達できない（等価） |
 | `spec/contract.md` と `Spec/`、共有テスト | 規則 ID の対応表（`gen_contract_rules.rb`） | 済み（20 件）。文法ブロックは、文法の値から生成する |
 
@@ -67,6 +69,7 @@ Rust と Ruby の実装は、差分テストで、この参照実装と突き合
 <!-- rules:begin -->
 | 規則 ID | 規則 | 仕様の定義 | 共有テスト（名前の一部） |
 |---------|------|------------|--------------------------|
+| `grammar` | 構文は、`contract-bnf.md` の文法（`Spec/ContractBnf.lean` の値）。文法の言語は、仕様から、重複と未定義の型の制約を除いたもの | `isTokRule` `TokRule` `litToks` `lookupRule` `MatchesT` `TypeS` `FieldS` `BlockS` `LinesS` `TypeDefS` `TypesS` `RootS` `DocS` | `two fields on one line`、`block on one line`、`an empty block`、`marked fields on their own lines` |
 | `lex.encoding` | スキーマは有効な UTF-8。無効なら、パースエラー | （入口 `parseBytes`、証明の対象外） | `invalid UTF-8`、`valid UTF-8`、`byte order mark` |
 | `lex.whitespace` | スペース、タブ、CR は読み飛ばす。改行は行の区切り | `Lexes` | `carriage returns` |
 | `lex.identifier` | フィールド名は小文字、型名は大文字で始まる。続けて英数字とアンダースコア | `IsUpper` `IsLower` `IsIdChar` `Punct` | `identifier with an underscore`、`identifier with a zero`、`identifiers starting with z`、`type name starting with Z` |

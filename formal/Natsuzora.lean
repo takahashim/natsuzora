@@ -9,6 +9,7 @@ import Natsuzora.Spec.Eval
 import Natsuzora.Spec.Render
 import Natsuzora.Spec.Bnf
 import Natsuzora.Spec.ContractBnf
+import Natsuzora.Spec.ContractSyntax
 import Natsuzora.Spec.ContractTypes
 import Natsuzora.Spec.ContractLex
 import Natsuzora.Spec.ContractParse
@@ -59,3 +60,4 @@ import Natsuzora.Contract.ValidateProofs
 import Natsuzora.Contract.ParseProofs
 import Natsuzora.Contract.Theorems
 import Natsuzora.Contract.RefsProofs
+import Natsuzora.ContractBnfProofs

@@ -6,6 +6,9 @@
 
 # [id, 規則, 仕様の定義, テスト名の一部]
 CONTRACT_RULES = [
+  ['grammar', '構文は、`contract-bnf.md` の文法（`Spec/ContractBnf.lean` の値）。文法の言語は、仕様から、重複と未定義の型の制約を除いたもの',
+   %w[isTokRule TokRule litToks lookupRule MatchesT TypeS FieldS BlockS LinesS TypeDefS TypesS RootS DocS],
+   ['two fields on one line', 'block on one line', 'an empty block', 'marked fields on their own lines']],
   ['lex.encoding', 'スキーマは有効な UTF-8。無効なら、パースエラー', %w[], ['invalid UTF-8', 'valid UTF-8', 'byte order mark']],
   ['lex.whitespace', 'スペース、タブ、CR は読み飛ばす。改行は行の区切り', %w[Lexes], ['carriage returns']],
   ['lex.identifier', 'フィールド名は小文字、型名は大文字で始まる。続けて英数字とアンダースコア', %w[IsUpper IsLower IsIdChar Punct],

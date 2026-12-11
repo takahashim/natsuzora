@@ -1,4 +1,5 @@
 import Natsuzora.Spec.Bnf
+import Natsuzora.Spec.ContractTypes
 
 /-! `spec/contract-bnf.md` の文法を、Lean の値として書く。
 
@@ -39,5 +40,55 @@ def contractRules : List Rule := [
   ⟨"letter", a [r "upper_letter", r "lower_letter"], ""⟩,
   ⟨"digit", .range '0' '9', ""⟩
 ]
+
+end Natsuzora.Contract.Bnf
+
+namespace Natsuzora.Contract.Bnf
+
+open Natsuzora Natsuzora.Bnf
+
+/-- トークンの規則：文法の中で、1 つのトークンとして読む規則。字句規則は `Spec/ContractLex.lean`。 -/
+def isTokRule (n : String) : Bool :=
+  n == "type_name" || n == "field_name" || n == "comment" || n == "newline"
+
+/-- トークンの規則が読むトークン。 -/
+inductive TokRule : String → Tok → Prop where
+  | typeName (s : String) : TokRule "type_name" (.typeName s)
+  | fieldName (s : String) : TokRule "field_name" (.ident s)
+  | comment : TokRule "comment" .comment
+  | newline : TokRule "newline" .newline
+
+/-- 文字列の終端記号が表すトークンの列。`type` と組み込み型の名前は、識別子のトークン。 -/
+def litToks : String → List Tok
+  | "{" => [.lbrace]
+  | "}" => [.rbrace]
+  | "[]" => [.lbracket, .rbracket]
+  | "->" => [.arrow]
+  | ":" => [.colon]
+  | "+" => [.plus]
+  | "-" => [.minus]
+  | "*" => [.star]
+  | "?" => [.question]
+  | "!" => [.excl]
+  | w => [.ident w]
+
+/-- 文法の値の、トークンの列についての意味。規則 `n` は、トークンの規則なら 1 つのトークン、そうでなければ本体。 -/
+def lookupRule (n : String) : Option Ex :=
+  (contractRules.find? (fun x => x.name == n)).map Rule.body
+
+inductive MatchesT : Ex → List Tok → Prop where
+  | lit (w : String) : MatchesT (.lit w) (litToks w)
+  | tok (n : String) (t : Tok) : TokRule n t → MatchesT (.ref n) [t]
+  | ref (n : String) (e : Ex) (w : List Tok) :
+      isTokRule n = false → lookupRule n = some e → MatchesT e w → MatchesT (.ref n) w
+  | seq_nil : MatchesT (.seq []) []
+  | seq_cons (e : Ex) (es : List Ex) (w1 w2 : List Tok) :
+      MatchesT e w1 → MatchesT (.seq es) w2 → MatchesT (.seq (e :: es)) (w1 ++ w2)
+  | alt (es : List Ex) (e : Ex) (w : List Tok) : e ∈ es → MatchesT e w → MatchesT (.alt es) w
+  | opt_none (e : Ex) : MatchesT (.opt e) []
+  | opt_some (e : Ex) (w : List Tok) : MatchesT e w → MatchesT (.opt e) w
+  | star_nil (e : Ex) : MatchesT (.star e) []
+  | star_cons (e : Ex) (w1 w2 : List Tok) : MatchesT e w1 → MatchesT (.star e) w2 → MatchesT (.star e) (w1 ++ w2)
+  | plus (e : Ex) (w1 w2 : List Tok) : MatchesT e w1 → MatchesT (.star e) w2 → MatchesT (.plus e) (w1 ++ w2)
 
 end Natsuzora.Contract.Bnf
