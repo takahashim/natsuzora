@@ -471,6 +471,187 @@
       "name": "a byte order mark is an unexpected character",
       "schema_hex": "efbbbf613a20737472696e670a",
       "should_parse": false
+    },
+    {
+      "name": "marker inside a type: current ignores an added field",
+      "schema": "type User {\n  name: string\n  + email: string\n  - legacy: integer\n  * age: integer -> scalar\n}\nu: User\n",
+      "data": {
+        "u": {
+          "name": "a",
+          "legacy": 1,
+          "age": 1
+        }
+      },
+      "valid": true,
+      "target": "current"
+    },
+    {
+      "name": "marker inside a type: next requires an added field",
+      "schema": "type User {\n  name: string\n  + email: string\n  - legacy: integer\n  * age: integer -> scalar\n}\nu: User\n",
+      "data": {
+        "u": {
+          "name": "a",
+          "age": 1
+        }
+      },
+      "valid": false,
+      "target": "next",
+      "error_path": "$.u.email"
+    },
+    {
+      "name": "marker inside a type: current requires a removed field",
+      "schema": "type User {\n  name: string\n  + email: string\n  - legacy: integer\n  * age: integer -> scalar\n}\nu: User\n",
+      "data": {
+        "u": {
+          "name": "a",
+          "age": 1
+        }
+      },
+      "valid": false,
+      "target": "current",
+      "error_path": "$.u.legacy"
+    },
+    {
+      "name": "marker inside a type: next ignores a removed field",
+      "schema": "type User {\n  name: string\n  + email: string\n  - legacy: integer\n  * age: integer -> scalar\n}\nu: User\n",
+      "data": {
+        "u": {
+          "name": "a",
+          "email": "e",
+          "age": "x"
+        }
+      },
+      "valid": true,
+      "target": "next"
+    },
+    {
+      "name": "marker inside a type: current uses the old type",
+      "schema": "type User {\n  name: string\n  + email: string\n  - legacy: integer\n  * age: integer -> scalar\n}\nu: User\n",
+      "data": {
+        "u": {
+          "name": "a",
+          "legacy": 1,
+          "age": "x"
+        }
+      },
+      "valid": false,
+      "target": "current",
+      "error_path": "$.u.age"
+    },
+    {
+      "name": "marker inside a type: next uses the new type",
+      "schema": "type User {\n  name: string\n  + email: string\n  - legacy: integer\n  * age: integer -> scalar\n}\nu: User\n",
+      "data": {
+        "u": {
+          "name": "a",
+          "email": "e",
+          "age": "x"
+        }
+      },
+      "valid": true,
+      "target": "next"
+    },
+    {
+      "name": "marker inside a block: current",
+      "schema": "a {\n  x: string\n  + y: integer\n}\n",
+      "data": {
+        "a": {
+          "x": "s"
+        }
+      },
+      "valid": true,
+      "target": "current"
+    },
+    {
+      "name": "marker inside a block: next",
+      "schema": "a {\n  x: string\n  + y: integer\n}\n",
+      "data": {
+        "a": {
+          "x": "s"
+        }
+      },
+      "valid": false,
+      "target": "next",
+      "error_path": "$.a.y"
+    },
+    {
+      "name": "marker inside an array block: current",
+      "schema": "items: []{\n  name: string\n  + price: integer\n}\n",
+      "data": {
+        "items": [
+          {
+            "name": "n"
+          }
+        ]
+      },
+      "valid": true,
+      "target": "current"
+    },
+    {
+      "name": "marker inside an array block: next",
+      "schema": "items: []{\n  name: string\n  + price: integer\n}\n",
+      "data": {
+        "items": [
+          {
+            "name": "n"
+          }
+        ]
+      },
+      "valid": false,
+      "target": "next",
+      "error_path": "$.items[0].price"
+    },
+    {
+      "name": "marker inside a changed array block",
+      "schema": "* items: []{\n  name: string\n} -> []{\n  title: string\n}\n",
+      "data": {
+        "items": [
+          {
+            "title": "t"
+          }
+        ]
+      },
+      "valid": true,
+      "target": "next"
+    },
+    {
+      "name": "marker inside a block of an added field",
+      "schema": "+ a {\n  - x: string\n  y: string\n}\n",
+      "should_parse": true
+    },
+    {
+      "name": "double marker inside a block",
+      "schema": "a {\n  + + x: string\n}\n",
+      "should_parse": false
+    },
+    {
+      "name": "changed marker without arrow inside a block",
+      "schema": "a {\n  * x: string\n}\n",
+      "should_parse": false
+    },
+    {
+      "name": "changed marker on a nested object",
+      "schema": "a {\n  * x {\n    y: string\n  }\n}\n",
+      "should_parse": false
+    },
+    {
+      "name": "arrow without a marker inside a type",
+      "schema": "type T {\n  x: string -> integer\n}\nt: T\n",
+      "should_parse": false
+    },
+    {
+      "name": "duplicate field with markers inside a type",
+      "schema": "type T {\n  x: string\n  + x: integer\n}\nt: T\n",
+      "should_parse": false
+    },
+    {
+      "name": "unmarked type with a changed block is used by both generations",
+      "schema": "type T {\n  + x: string\n}\nt: T\n",
+      "data": {
+        "t": {}
+      },
+      "valid": true,
+      "target": "current"
     }
   ]
 }

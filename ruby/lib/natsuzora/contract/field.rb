@@ -40,8 +40,10 @@ module Natsuzora
       def for_target(target)
         # rubocop:disable Lint/DuplicateBranch
         case [@marker, target]
-        in [nil, _]
+        in [nil, ValidationTarget::CURRENT]
           @current_type
+        in [nil, ValidationTarget::NEXT]
+          @next_type || @current_type
         in [DiffMarker::ADDED, ValidationTarget::CURRENT]
           nil
         in [DiffMarker::ADDED, ValidationTarget::NEXT]

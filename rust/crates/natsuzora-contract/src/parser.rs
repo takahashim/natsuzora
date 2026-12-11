@@ -421,7 +421,7 @@ impl<'a> Parser<'a> {
                 }
                 self.advance()?;
 
-                let contract = self.parse_object_body()?;
+                let (cur_body, next_body) = self.parse_object_body_pair(true)?;
 
                 if !matches!(self.current, Token::CloseBrace) {
                     return Err(ParseError {
@@ -432,6 +432,12 @@ impl<'a> Parser<'a> {
                 }
                 self.advance()?;
 
+                let (contract, next_contract) = match marker {
+                    Some(DiffMarker::Added) => (next_body, None),
+                    None if next_body != cur_body => (cur_body, Some(next_body)),
+                    _ => (cur_body, None),
+                };
+
                 if seen_field {
                     return Err(ParseError {
                         message: "type definitions must come before fields".into(),
@@ -439,7 +445,7 @@ impl<'a> Parser<'a> {
                         column: self.column,
                     });
                 }
-                if types.insert(type_name.clone(), TypeDef { marker, contract }).is_some() {
+                if types.insert(type_name.clone(), TypeDef { marker, contract, next_contract }).is_some() {
                     return Err(ParseError {
                         message: format!("duplicate type '{type_name}'"),
                         line: self.line,
@@ -471,17 +477,19 @@ impl<'a> Parser<'a> {
         Ok(ContractFileWithDiff { types, fields })
     }
 
-    /// Parse a single field with diff marker
-    fn parse_field_with_diff(
+    /// Parses the types of one field and returns them for the two generations:
+    /// `(current, next)`. A `*` field names the two types (`A -> B`); for the
+    /// other fields the two generations differ only inside blocks that carry
+    /// diff markers of their own.
+    fn parse_field_types(
         &mut self,
         marker: Option<DiffMarker>,
-    ) -> Result<(String, ContractField), ParseError> {
-        let name = self.expect_identifier()?;
-
-        let (current_type, next_type) = match &self.current {
+        diff: bool,
+    ) -> Result<(Contract, Contract), ParseError> {
+        match &self.current {
             Token::Colon => {
                 self.advance()?;
-                let first_type = self.parse_type()?;
+                let first = self.parse_type_pair(diff)?;
 
                 // Check for type change (->)
                 if matches!(self.current, Token::Arrow) {
@@ -493,8 +501,8 @@ impl<'a> Parser<'a> {
                         });
                     }
                     self.advance()?;
-                    let second_type = self.parse_type()?;
-                    (first_type, Some(second_type))
+                    let second = self.parse_type_pair(diff)?;
+                    Ok((first.0, second.1))
                 } else {
                     if matches!(marker, Some(DiffMarker::Changed)) {
                         return Err(ParseError {
@@ -503,7 +511,7 @@ impl<'a> Parser<'a> {
                             column: self.column,
                         });
                     }
-                    (first_type, None)
+                    Ok(first)
                 }
             }
             Token::OpenBrace => {
@@ -515,7 +523,7 @@ impl<'a> Parser<'a> {
                     });
                 }
                 self.advance()?;
-                let inner = self.parse_object_body()?;
+                let inner = self.parse_object_body_pair(diff)?;
                 if !matches!(self.current, Token::CloseBrace) {
                     return Err(ParseError {
                         message: "expected '}'".into(),
@@ -524,30 +532,52 @@ impl<'a> Parser<'a> {
                     });
                 }
                 self.advance()?;
-                (inner, None)
+                Ok(inner)
             }
-            _ => {
-                return Err(ParseError {
-                    message: "expected ':' or '{'".into(),
-                    line: self.line,
-                    column: self.column,
-                });
+            _ => Err(ParseError {
+                message: "expected ':' or '{'".into(),
+                line: self.line,
+                column: self.column,
+            }),
+        }
+    }
+
+    /// Parse a single root field with diff marker
+    fn parse_field_with_diff(
+        &mut self,
+        marker: Option<DiffMarker>,
+    ) -> Result<(String, ContractField), ParseError> {
+        let name = self.expect_identifier()?;
+        let (current, next) = self.parse_field_types(marker, true)?;
+        let field = match marker {
+            None => {
+                let next_type = if next != current { Some(next) } else { None };
+                ContractField { marker, current_type: current, next_type }
             }
+            // An added field exists only in the next generation.
+            Some(DiffMarker::Added) => ContractField { marker, current_type: next, next_type: None },
+            Some(DiffMarker::Removed) => ContractField { marker, current_type: current, next_type: None },
+            Some(DiffMarker::Changed) => ContractField { marker, current_type: current, next_type: Some(next) },
         };
-
-        let field = ContractField {
-            marker,
-            current_type,
-            next_type,
-        };
-
         Ok((name, field))
     }
 
     /// Parse object body (fields without enclosing braces)
     fn parse_object_body(&mut self) -> Result<Contract, ParseError> {
-        let mut properties = BTreeMap::new();
-        let mut required = Vec::new();
+        Ok(self.parse_object_body_pair(false)?.0)
+    }
+
+    /// Parse object body as a pair, the object of the current generation and
+    /// the object of the next generation. With `diff`, fields may carry
+    /// markers: `+` fields exist only in the next object, `-` fields only in
+    /// the current one, `*` fields have the left type in the current object and
+    /// the right type in the next.
+    fn parse_object_body_pair(&mut self, diff: bool) -> Result<(Contract, Contract), ParseError> {
+        let mut cur = BTreeMap::new();
+        let mut next = BTreeMap::new();
+        let mut cur_required = Vec::new();
+        let mut next_required = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
 
         self.skip_separators()?;
 
@@ -557,54 +587,35 @@ impl<'a> Parser<'a> {
                 break;
             }
 
+            let marker = if diff { self.try_parse_diff_marker()? } else { None };
             let name = self.expect_identifier()?;
-            required.push(name.clone());
-
-            let contract = match &self.current {
-                Token::Colon => {
-                    self.advance()?;
-                    self.parse_type()?
-                }
-                Token::OpenBrace => {
-                    self.advance()?;
-                    let inner = self.parse_object_body()?;
-                    if !matches!(self.current, Token::CloseBrace) {
-                        return Err(ParseError {
-                            message: "expected '}'".into(),
-                            line: self.line,
-                            column: self.column,
-                        });
-                    }
-                    self.advance()?;
-                    inner
-                }
-                _ => {
-                    return Err(ParseError {
-                        message: "expected ':' or '{'".into(),
-                        line: self.line,
-                        column: self.column,
-                    });
-                }
-            };
-
-            if properties.insert(name.clone(), contract).is_some() {
+            if !seen.insert(name.clone()) {
                 return Err(ParseError {
                     message: format!("duplicate field '{name}'"),
                     line: self.line,
                     column: self.column,
                 });
             }
+            let (c, n) = self.parse_field_types(marker, diff)?;
+            if !matches!(marker, Some(DiffMarker::Added)) {
+                cur_required.push(name.clone());
+                cur.insert(name.clone(), c);
+            }
+            if !matches!(marker, Some(DiffMarker::Removed)) {
+                next_required.push(name.clone());
+                next.insert(name, n);
+            }
             self.skip_separators()?;
         }
 
-        Ok(Contract::Object {
-            required,
-            properties,
-        })
+        Ok((
+            Contract::Object { required: cur_required, properties: cur },
+            Contract::Object { required: next_required, properties: next },
+        ))
     }
 
-    /// Parse a type (scalar, array, or type reference)
-    fn parse_type(&mut self) -> Result<Contract, ParseError> {
+    /// Parse a type for the two generations (see `parse_object_body_pair`).
+    fn parse_type_pair(&mut self, diff: bool) -> Result<(Contract, Contract), ParseError> {
         // Check for array type: []type or []{...}
         if matches!(self.current, Token::OpenBracket) {
             self.advance()?;
@@ -618,9 +629,9 @@ impl<'a> Parser<'a> {
             self.advance()?;
 
             // Parse array item type
-            let items = if matches!(self.current, Token::OpenBrace) {
+            let (cur, next) = if matches!(self.current, Token::OpenBrace) {
                 self.advance()?;
-                let inner = self.parse_object_body()?;
+                let inner = self.parse_object_body_pair(diff)?;
                 if !matches!(self.current, Token::CloseBrace) {
                     return Err(ParseError {
                         message: "expected '}'".into(),
@@ -631,22 +642,27 @@ impl<'a> Parser<'a> {
                 self.advance()?;
                 inner
             } else if matches!(self.current, Token::TypeName(_)) {
-                self.parse_type_reference()?
+                let t = self.parse_type_reference()?;
+                (t.clone(), t)
             } else {
-                self.parse_scalar_type()?
+                let t = self.parse_scalar_type()?;
+                (t.clone(), t)
             };
 
-            return Ok(Contract::Array {
-                items: Box::new(items),
-            });
+            return Ok((
+                Contract::Array { items: Box::new(cur) },
+                Contract::Array { items: Box::new(next) },
+            ));
         }
 
         // Check for type reference (uppercase)
         if matches!(self.current, Token::TypeName(_)) {
-            return self.parse_type_reference();
+            let t = self.parse_type_reference()?;
+            return Ok((t.clone(), t));
         }
 
-        self.parse_scalar_type()
+        let t = self.parse_scalar_type()?;
+        Ok((t.clone(), t))
     }
 
     /// Parse a type reference (e.g., `Author`, `Comment`)

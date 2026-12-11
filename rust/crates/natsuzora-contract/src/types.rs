@@ -56,7 +56,7 @@ pub enum ContractModifier {
 }
 
 /// Contract type representing data structure constraints.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Contract {
     /// Any value (unconstrained)
@@ -136,8 +136,12 @@ impl ContractField {
     /// Get the contract for the specified target generation.
     pub fn for_target(&self, target: ValidationTarget) -> Option<&Contract> {
         match (self.marker, target) {
-            // No marker: same for both
-            (None, _) => Some(&self.current_type),
+            // No marker: the same for both generations, unless a block inside
+            // carries markers of its own (then `next_type` is the next one)
+            (None, ValidationTarget::Current) => Some(&self.current_type),
+            (None, ValidationTarget::Next) => {
+                Some(self.next_type.as_ref().unwrap_or(&self.current_type))
+            }
             // Added: only in next
             (Some(DiffMarker::Added), ValidationTarget::Current) => None,
             (Some(DiffMarker::Added), ValidationTarget::Next) => Some(&self.current_type),
@@ -156,8 +160,12 @@ impl ContractField {
 pub struct TypeDef {
     /// Diff marker (+ or -)
     pub marker: Option<DiffMarker>,
-    /// The type's contract
+    /// The type's contract (the current generation's, or the next generation's
+    /// for an added type)
     pub contract: Contract,
+    /// The next generation's contract, when a block inside carries markers
+    /// of its own (only for a type without a marker)
+    pub next_contract: Option<Contract>,
 }
 
 impl TypeDef {
@@ -166,6 +174,15 @@ impl TypeDef {
         Self {
             marker: None,
             contract,
+            next_contract: None,
+        }
+    }
+
+    /// The contract for the specified target generation.
+    pub fn contract_for(&self, target: ValidationTarget) -> &Contract {
+        match (self.marker, target) {
+            (None, ValidationTarget::Next) => self.next_contract.as_ref().unwrap_or(&self.contract),
+            _ => &self.contract,
         }
     }
 

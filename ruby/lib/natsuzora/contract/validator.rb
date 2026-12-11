@@ -158,7 +158,7 @@ module Natsuzora
         def build_contract_for_target(document, target)
           type_defs = {}
           document.types.each do |name, type_def|
-            type_defs[name] = type_def.contract if type_def.available?(target)
+            type_defs[name] = type_def.contract_for(target) if type_def.available?(target)
           end
 
           properties = {}

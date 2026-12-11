@@ -182,13 +182,28 @@ module Natsuzora
       def parse_type_def_with_diff(marker)
         raise_current_parse_error('* marker is not allowed for type definitions') if marker == DiffMarker::CHANGED
 
-        type_name, contract = parse_type_def
-        [type_name, TypeDef.new(contract, marker: marker)]
+        advance # consume 'type'
+        type_name = expect_type_name
+        expect_token(:OPEN_BRACE, "expected '{' after type name")
+        current_body, next_body = parse_braced_object_body_pair(true)
+        contract = marker == DiffMarker::ADDED ? next_body : current_body
+        next_contract = marker.nil? && next_body != current_body ? next_body : nil
+        [type_name, TypeDef.new(contract, marker: marker, next_contract: next_contract)]
       end
 
       def parse_object_body
-        properties = {}
-        required = []
+        parse_object_body_pair(false).first
+      end
+
+      # Parses an object body for the two generations: `[current, next]`. With
+      # +diff+, fields may carry markers: `+` fields exist only in the next
+      # object, `-` fields only in the current one, `*` fields have the left
+      # type in the current object and the right type in the next.
+      def parse_object_body_pair(diff)
+        current = {}
+        following = {}
+        current_required = []
+        following_required = []
 
         skip_separators
 
@@ -196,71 +211,72 @@ module Natsuzora
           skip_separators
           break if eof? || current_type == :CLOSE_BRACE
 
+          marker = diff ? try_parse_diff_marker : nil
           name = expect_identifier
-          required << name
+          raise_current_parse_error("duplicate field '#{name}'") if current.key?(name) || following.key?(name)
 
-          raise_at_current_or_last("expected ':' or '{'") if eof?
-          check_error!
-          contract = case current_type
-                     when :COLON
-                       advance
-                       parse_type
-                     when :OPEN_BRACE
-                       parse_braced_object_body
-                     else
-                       raise_current_parse_error("expected ':' or '{'")
-                     end
-
-          raise_current_parse_error("duplicate field '#{name}'") if properties.key?(name)
-
-          properties[name] = contract
+          current_contract, next_contract = parse_field_types(marker, diff)
+          unless marker == DiffMarker::ADDED
+            current_required << name
+            current[name] = current_contract
+          end
+          unless marker == DiffMarker::REMOVED
+            following_required << name
+            following[name] = next_contract
+          end
           skip_separators
         end
 
-        AST::Record.new(properties, required)
+        [AST::Record.new(current, current_required), AST::Record.new(following, following_required)]
       end
 
       def parse_field_with_diff(marker)
         name = expect_identifier
-        current_type_contract, next_type = parse_field_contract_with_diff(marker)
-        field = Field.new(current_type_contract, marker: marker, next_type: next_type)
+        current_contract, next_contract = parse_field_types(marker, true)
+        field = case marker
+                when DiffMarker::ADDED then Field.new(next_contract, marker: marker)
+                when DiffMarker::REMOVED then Field.new(current_contract, marker: marker)
+                when DiffMarker::CHANGED then Field.new(current_contract, marker: marker, next_type: next_contract)
+                else
+                  Field.new(current_contract, next_type: next_contract == current_contract ? nil : next_contract)
+                end
         [name, field]
       end
 
-      def parse_field_contract_with_diff(marker)
+      # The types of one field for the two generations: `[current, next]`.
+      def parse_field_types(marker, diff)
         raise_at_current_or_last("expected ':' or '{'") if eof?
 
         check_error!
         case current_type
         when :COLON
-          parse_typed_field_with_diff(marker)
+          advance
+          first = parse_type_pair(diff)
+          if !eof? && current_type == :ARROW
+            raise_current_parse_error("'->' is only allowed with * marker") unless marker == DiffMarker::CHANGED
+
+            advance
+            return [first[0], parse_type_pair(diff)[1]]
+          end
+
+          raise_at_current_or_last("* marker requires '->' for type change") if marker == DiffMarker::CHANGED
+
+          first
         when :OPEN_BRACE
-          parse_nested_object_field_with_diff(marker)
+          raise_current_parse_error('* marker is not allowed for nested objects') if marker == DiffMarker::CHANGED
+
+          parse_braced_object_body_pair(diff)
         else
           raise_current_parse_error("expected ':' or '{'")
         end
       end
 
-      def parse_typed_field_with_diff(marker)
+      def parse_braced_object_body_pair(diff)
+        advance # consume '{'
+        inner = parse_object_body_pair(diff)
+        expect_token(:CLOSE_BRACE, "expected '}'")
         advance
-        first_type = parse_type
-
-        if !eof? && current_type == :ARROW
-          raise_current_parse_error("'->' is only allowed with * marker") unless marker == DiffMarker::CHANGED
-
-          advance
-          return [first_type, parse_type]
-        end
-
-        raise_at_current_or_last("* marker requires '->' for type change") if marker == DiffMarker::CHANGED
-
-        [first_type, nil]
-      end
-
-      def parse_nested_object_field_with_diff(marker)
-        raise_current_parse_error('* marker is not allowed for nested objects') if marker == DiffMarker::CHANGED
-
-        [parse_braced_object_body, nil]
+        inner
       end
 
       def parse_braced_object_body
@@ -282,7 +298,12 @@ module Natsuzora
       end
 
       def parse_type
-        return nil if eof?
+        parse_type_pair(false).first
+      end
+
+      # A type for the two generations: `[current, next]`.
+      def parse_type_pair(diff)
+        return [nil, nil] if eof?
 
         check_error!
         # Check for array type: []type or []{...}
@@ -293,22 +314,29 @@ module Natsuzora
 
           raise_at_current_or_last("expected type after '[]'") if eof?
 
-          items = case current_type
-                  when :OPEN_BRACE
-                    parse_braced_object_body
-                  when :TYPE_NAME
-                    parse_type_reference
-                  else
-                    parse_scalar_type
-                  end
+          current_items, next_items =
+            case current_type
+            when :OPEN_BRACE
+              parse_braced_object_body_pair(diff)
+            when :TYPE_NAME
+              ref = parse_type_reference
+              [ref, ref]
+            else
+              scalar = parse_scalar_type
+              [scalar, scalar]
+            end
 
-          return AST::List.new(items)
+          return [AST::List.new(current_items), AST::List.new(next_items)]
         end
 
         # Check for type reference (uppercase)
-        return parse_type_reference if current_type == :TYPE_NAME
+        if current_type == :TYPE_NAME
+          ref = parse_type_reference
+          return [ref, ref]
+        end
 
-        parse_scalar_type
+        scalar = parse_scalar_type
+        [scalar, scalar]
       end
 
       def parse_type_reference

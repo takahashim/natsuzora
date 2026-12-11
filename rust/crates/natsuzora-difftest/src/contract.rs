@@ -112,6 +112,7 @@ fn document_json(file: &nc::ContractFileWithDiff) -> Value {
                 json!({
                     "marker": serde_json::to_value(t.marker).unwrap(),
                     "contract": serde_json::to_value(&t.contract).unwrap(),
+                    "next": serde_json::to_value(&t.next_contract).unwrap(),
                 }),
             )
         })

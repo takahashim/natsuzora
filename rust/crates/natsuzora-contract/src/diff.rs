@@ -97,11 +97,13 @@ pub fn diff_contract_files(
             // Type only in new (added)
             (None, Some(new_c)) => TypeDef {
                 marker: Some(DiffMarker::Added),
+                next_contract: None,
                 contract: new_c.clone(),
             },
             // Type only in old (removed)
             (Some(old_c), None) => TypeDef {
                 marker: Some(DiffMarker::Removed),
+                next_contract: None,
                 contract: old_c.clone(),
             },
             // Neither (shouldn't happen)

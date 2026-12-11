@@ -46,7 +46,7 @@ module Natsuzora
 
         @visiting.add(name)
         begin
-          resolve(type_def.contract)
+          resolve(type_def.contract_for(@target))
         ensure
           @visiting.delete(name)
         end

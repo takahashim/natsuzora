@@ -7,11 +7,22 @@ module Natsuzora
   module Contract
     # A type definition with optional diff marker.
     class TypeDef
-      attr_reader :marker, :contract
+      attr_reader :marker, :contract, :next_contract
 
-      def initialize(contract, marker: nil)
+      # +contract+ is the current generation's contract (the next generation's for
+      # an added type); +next_contract+ is the next generation's when a block
+      # inside carries markers of its own (only for a type without a marker).
+      def initialize(contract, marker: nil, next_contract: nil)
         @marker = marker
         @contract = contract
+        @next_contract = next_contract
+      end
+
+      # The contract for the specified target generation.
+      def contract_for(target)
+        return @next_contract || @contract if @marker.nil? && target == ValidationTarget::NEXT
+
+        @contract
       end
 
       # Check if this type is available for the specified target.

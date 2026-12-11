@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use crate::parser::{ContractFile, ContractFileWithDiff};
-use crate::types::{Contract, DiffMarker};
+use crate::types::{Contract, DiffMarker, ValidationTarget};
 
 /// Apply diff markers to transition from current to next generation.
 ///
@@ -34,9 +34,12 @@ pub fn apply_diff(file: &ContractFileWithDiff) -> ContractFile {
             Some(DiffMarker::Changed) => {
                 types.insert(name.clone(), type_def.contract.clone());
             }
-            // No marker: include as-is
+            // No marker: include as-is (a block inside may carry markers of its own)
             None => {
-                types.insert(name.clone(), type_def.contract.clone());
+                types.insert(
+                    name.clone(),
+                    type_def.contract_for(ValidationTarget::Next).clone(),
+                );
             }
         }
     }
@@ -61,9 +64,12 @@ pub fn apply_diff(file: &ContractFileWithDiff) -> ContractFile {
                     root_properties.insert(name.clone(), field.current_type.clone());
                 }
             }
-            // No marker: include as-is
+            // No marker: include as-is (a block inside may carry markers of its own)
             None => {
-                root_properties.insert(name.clone(), field.current_type.clone());
+                root_properties.insert(
+                    name.clone(),
+                    field.next_type.as_ref().unwrap_or(&field.current_type).clone(),
+                );
             }
         }
     }
@@ -333,6 +339,7 @@ mod tests {
                 "NewType".into(),
                 TypeDef {
                     marker: Some(DiffMarker::Added),
+                    next_contract: None,
                     contract: Contract::Object {
                         required: vec![],
                         properties: BTreeMap::from([("value".into(), make_string_field())]),
@@ -354,6 +361,7 @@ mod tests {
                 "OldType".into(),
                 TypeDef {
                     marker: Some(DiffMarker::Removed),
+                    next_contract: None,
                     contract: Contract::Object {
                         required: vec![],
                         properties: BTreeMap::from([("old".into(), make_string_field())]),
@@ -375,6 +383,7 @@ mod tests {
                 "NewType".into(),
                 TypeDef {
                     marker: Some(DiffMarker::Added),
+                    next_contract: None,
                     contract: Contract::Object {
                         required: vec![],
                         properties: BTreeMap::from([("value".into(), make_string_field())]),
@@ -396,6 +405,7 @@ mod tests {
                 "OldType".into(),
                 TypeDef {
                     marker: Some(DiffMarker::Removed),
+                    next_contract: None,
                     contract: Contract::Object {
                         required: vec![],
                         properties: BTreeMap::from([("old".into(), make_string_field())]),
@@ -425,6 +435,7 @@ mod tests {
                 "WeirdType".into(),
                 TypeDef {
                     marker: Some(DiffMarker::Changed),
+                    next_contract: None,
                     contract: original_contract.clone(),
                 },
             )]),

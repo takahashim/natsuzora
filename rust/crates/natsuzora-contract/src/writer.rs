@@ -849,6 +849,7 @@ site {
                 "NewType".into(),
                 TypeDef {
                     marker: Some(DiffMarker::Added),
+                    next_contract: None,
                     contract: Contract::Object {
                         required: vec![],
                         properties: BTreeMap::from([(
@@ -876,6 +877,7 @@ site {
                 "OldType".into(),
                 TypeDef {
                     marker: Some(DiffMarker::Removed),
+                    next_contract: None,
                     contract: Contract::Object {
                         required: vec![],
                         properties: BTreeMap::from([(

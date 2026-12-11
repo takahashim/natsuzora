@@ -50,7 +50,7 @@ Natsuzora 本体と同じく、ワーカーは起動したまま、stdin から 
 ## 正規化した文書（`document`）
 
 ```
-document ::= {"types": {型名: {"marker": M, "contract": C}}, "fields": {フィールド名: {"marker": M, "current": C, "next": C | null}}}
+document ::= {"types": {型名: {"marker": M, "contract": C, "next": C | null}}, "fields": {フィールド名: {"marker": M, "current": C, "next": C | null}}}
 M        ::= null | "added" | "removed" | "changed"
 C        ::= {"kind": "scalar", "type": "string" | "integer" | "bool" | "scalar", "modifier": "nullable" | "required"}   （修飾子なしは "modifier" を省く）
            | {"kind": "object", "properties": {名前: C}, "required": [名前...]}                                   （空なら "required" を省く）
@@ -58,7 +58,13 @@ C        ::= {"kind": "scalar", "type": "string" | "integer" | "bool" | "scalar"
            | {"kind": "ref", "name": 型名}
 ```
 
-比較では、オブジェクトのキーの順序を無視し、`required` は集合として（並べ替えて）扱う。`next` は `marker` が `changed` のときだけ値を持つ。
+比較では、オブジェクトのキーの順序を無視し、`required` は集合として（並べ替えて）扱う。
+
+文書は、2 つの世代への射影で表す。型定義やブロックの中の差分マーカーは、パース時に世代ごとに畳み込み、文書には残らない（`spec/contract.md`、「差分マーカー」）。
+
+- フィールドの `current` は、現行世代の型。ただし `marker` が `added` のフィールドは、存在するのは次期世代だけで、`current` に次期世代の型を持つ。
+- フィールドの `next` は、`marker` が `changed` のときの、次期世代の型。`marker` がなく、ブロックの中のマーカーのために世代で型が違うときも、次期世代の型を持つ。ほかは `null`。
+- 型定義の `contract` は、現行世代の本体（`added` の型は、次期世代の本体）。`next` は、`marker` がなく、本体の中のマーカーのために世代で本体が違うときの、次期世代の本体。ほかは `null`。
 
 ## 比較規則
 

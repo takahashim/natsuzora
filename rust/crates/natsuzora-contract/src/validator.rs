@@ -85,7 +85,7 @@ fn build_contract_for_target(
     let mut type_defs: BTreeMap<String, Contract> = BTreeMap::new();
     for (name, type_def) in &file.types {
         if type_def.is_available(target) {
-            type_defs.insert(name.clone(), type_def.contract.clone());
+            type_defs.insert(name.clone(), type_def.contract_for(target).clone());
         }
     }
 
@@ -669,6 +669,7 @@ mod tests {
                 "NewType".into(),
                 TypeDef {
                     marker: Some(DiffMarker::Added),
+                    next_contract: None,
                     contract: Contract::Object {
                         required: vec!["value".into()],
                         properties: BTreeMap::from([(
@@ -702,6 +703,7 @@ mod tests {
                 "NewType".into(),
                 TypeDef {
                     marker: Some(DiffMarker::Added),
+                    next_contract: None,
                     contract: Contract::Object {
                         required: vec!["value".into()],
                         properties: BTreeMap::from([(

@@ -30,7 +30,8 @@ module ContractDifftestWorker
   def document_json(document)
     {
       'types' => document.types.transform_values do |type_def|
-        { 'marker' => type_def.marker&.to_s, 'contract' => contract_json(type_def.contract) }
+        { 'marker' => type_def.marker&.to_s, 'contract' => contract_json(type_def.contract),
+          'next' => contract_json(type_def.next_contract) }
       end,
       'fields' => document.fields.transform_values do |field|
         {
