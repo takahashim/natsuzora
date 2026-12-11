@@ -187,47 +187,94 @@ Natsuzoraテンプレートは、以下の種類のタグをサポートする�
 
 ### 4.2 構文規則 (EBNF)
 
-```ebnf
-TEMPLATE      := NODE*
-NODE          := TEXT | VAR | IF_BLOCK | UNLESS_BLOCK | EACH_BLOCK | UNSECURE | INCLUDE
-
-TAG_OPEN      := "{[" ["-"]
-TAG_CLOSE     := ["-"] "]}"
-WS            := (" " | "\t" | "\r" | "\n")+
-IDENT         := /[A-Za-z][A-Za-z0-9_]*/
-PATH          := IDENT ("." IDENT)*
-MODIFIER      := "?" | "!"
-EXPR          := PATH
-
-VAR           := TAG_OPEN WS? PATH MODIFIER? WS? TAG_CLOSE
-
-IF_BLOCK      := IF_OPEN NODE* (ELSE_OPEN NODE*)? IF_CLOSE
-IF_OPEN       := TAG_OPEN "#" WS? "if" WS+ EXPR WS? TAG_CLOSE
-ELSE_OPEN     := TAG_OPEN "#" WS? "else" WS? TAG_CLOSE
-IF_CLOSE      := TAG_OPEN "/" WS? "if" WS? TAG_CLOSE
-
-UNLESS_BLOCK  := UNLESS_OPEN NODE* UNLESS_CLOSE
-UNLESS_OPEN   := TAG_OPEN "#" WS? "unless" WS+ EXPR WS? TAG_CLOSE
-UNLESS_CLOSE  := TAG_OPEN "/" WS? "unless" WS? TAG_CLOSE
-
-EACH_BLOCK    := EACH_OPEN NODE* EACH_CLOSE
-EACH_OPEN     := TAG_OPEN "#" WS? "each" WS+ EXPR WS+ "as" WS+ IDENT WS? TAG_CLOSE
-EACH_CLOSE    := TAG_OPEN "/" WS? "each" WS? TAG_CLOSE
-
-UNSECURE      := TAG_OPEN "!unsecure" WS+ PATH WS? TAG_CLOSE
-
-INCLUDE       := TAG_OPEN "!include" WS+ NAME (WS+ INCLUDE_ARG)* WS? TAG_CLOSE
-INCLUDE_ARG   := IDENT WS? "=" WS? PATH
-NAME_SEGMENT  := /[A-Za-z][A-Za-z0-9_]*/
-NAME          := "/" NAME_SEGMENT ("/" NAME_SEGMENT)*
-
-COMMENT       := "{[%" COMMENT_TEXT TAG_CLOSE
-              | "{[-%" COMMENT_TEXT TAG_CLOSE
+<!-- bnf: * -->
+```bnf
+OPEN ::= "{["
+CLOSE ::= "]}"
+HASH ::= "#"
+SLASH ::= "/"
+EQUAL ::= "="
+EXCLAIM ::= "!"
+PERCENT ::= "%"
+DASH ::= "-"
+DOT ::= "."
+QUESTION ::= "?"
+LBRACE ::= "{"
+KW_IF ::= "if"
+KW_UNLESS ::= "unless"
+KW_EACH ::= "each"
+KW_AS ::= "as"
+KW_IN ::= "in"
+KW_OF ::= "of"
+KW_ELSE ::= "else"
+KW_TRUE ::= "true"
+KW_FALSE ::= "false"
+KW_NULL ::= "null"
+KW_UNSECURE ::= "unsecure"
+KW_INCLUDE ::= "include"
+RESERVED ::= KW_IF
+  | KW_UNLESS
+  | KW_ELSE
+  | KW_EACH
+  | KW_AS
+  | KW_IN
+  | KW_OF
+  | KW_UNSECURE
+  | KW_TRUE
+  | KW_FALSE
+  | KW_NULL
+  | KW_INCLUDE  (* 予約語。識別子にできない *)
+WS ::= (" " | "\t" | "\r" | "\n")+
+IDENT_START ::= "A".."Z" | "a".."z"
+IDENT_CONT ::= IDENT_START | "0".."9" | "_"
+IDENT ::= (IDENT_START IDENT_CONT*) - RESERVED  (* 予約語は識別子にできない *)
+PATH ::= IDENT (DOT IDENT)*
+MODIFIER ::= QUESTION | EXCLAIM
+NAME_SEGMENT ::= IDENT_START IDENT_CONT*  (* 予約語でもよい *)
+NAME ::= SLASH NAME_SEGMENT (SLASH NAME_SEGMENT)*
+TEXT ::= NOT_CONTAINING("{[")  (* `{[` は、デリミタエスケープとしてだけ現れる *)
+TAG_OPEN ::= OPEN DASH?
+TAG_CLOSE ::= DASH? CLOSE
+TEMPLATE ::= NODES
+NODES ::= TEXT? (TAG_NODE TEXT?)*  (* テキストは続けて並ばない *)
+TAG_NODE ::= VAR_NODE
+  | IF_BLOCK
+  | UNLESS_BLOCK
+  | EACH_BLOCK
+  | UNSECURE_OUTPUT
+  | INCLUDE_NODE
+  | COMMENT
+  | DELIMITER_ESCAPE
+VAR_NODE ::= TAG_OPEN VAR TAG_CLOSE
+VAR ::= WS? PATH MODIFIER? WS?
+IF_BLOCK ::= IF_OPEN NODES IF_ELSE_PART? IF_CLOSE
+IF_OPEN ::= TAG_OPEN HASH WS? KW_IF WS+ EXPR WS? TAG_CLOSE
+IF_CLOSE ::= TAG_OPEN SLASH WS? KW_IF WS? TAG_CLOSE
+IF_ELSE_PART ::= ELSE_OPEN NODES
+ELSE_OPEN ::= TAG_OPEN HASH WS? KW_ELSE WS? TAG_CLOSE
+UNLESS_BLOCK ::= UNLESS_OPEN NODES UNLESS_CLOSE
+UNLESS_OPEN ::= TAG_OPEN HASH WS? KW_UNLESS WS+ EXPR WS? TAG_CLOSE
+UNLESS_CLOSE ::= TAG_OPEN SLASH WS? KW_UNLESS WS? TAG_CLOSE
+EACH_BLOCK ::= EACH_OPEN NODES EACH_CLOSE
+EACH_OPEN ::= TAG_OPEN HASH WS? KW_EACH WS+ EXPR WS+ KW_AS WS+ IDENT WS? TAG_CLOSE
+EACH_CLOSE ::= TAG_OPEN SLASH WS? KW_EACH WS? TAG_CLOSE
+UNSECURE_OUTPUT ::= TAG_OPEN UNSECURE_EXPR TAG_CLOSE
+UNSECURE_EXPR ::= EXCLAIM KW_UNSECURE WS+ PATH WS?
+INCLUDE_NODE ::= TAG_OPEN INCLUDE TAG_CLOSE
+INCLUDE ::= EXCLAIM KW_INCLUDE WS+ NAME INCLUDE_ARGS? WS?
+INCLUDE_ARGS ::= (WS+ INCLUDE_ARG)+  (* 引数名は重複できない（`constraints`） *)
+INCLUDE_ARG ::= IDENT WS? EQUAL WS? PATH
+COMMENT ::= TAG_OPEN PERCENT COMMENT_CONTENT TAG_CLOSE
+COMMENT_CONTENT ::= NOT_CONTAINING("]}")  (* `]}` の直前の `-` は、内容でなく TAG_CLOSE の一部として読む *)
+DELIMITER_ESCAPE ::= OPEN LBRACE CLOSE
+EXPR ::= PATH
 ```
 
 ##### 注
-- `TAG_OPEN` の `["-"]` はオプションの空白制御フラグ（trim）を表す。`TAG_CLOSE` も同様。`bnf.md` の `TAG_OPEN`、`TAG_CLOSE` と同じ。
-- `COMMENT` および `DELIMITER_ESCAPE`（`{[{]}`）はLexerレベルで処理され、ASTには出現しない。
+- この文法ブロックは、`bnf.md` の文法ブロックと同じもので、`formal/Natsuzora/Spec/Bnf.lean` の値から `formal/gen_bnf.rb` が書き出す。手で直さない。表記は `bnf.md` の「表記」を参照。
+- `TAG_OPEN` の `DASH?` はオプションの空白制御フラグ（trim）を表す。`TAG_CLOSE` も同様。
+- `COMMENT` および `DELIMITER_ESCAPE`（`{[{]}`）はLexerレベルで処理され、ASTには出現しない（文法上は `TAG_NODE` の 1 つ）。
+- 引数名の重複の禁止（4.6.2.1）は、文脈自由文法では書けないので、文法の外の制約とする（`bnf.md` の追加制約 (3)）。
 
 ### 4.3 テキストと空白制御
 
@@ -292,9 +339,11 @@ trim の対象になるテキストは、タグ（コメントを含む）で区
 
 ### 4.4 変数展開 (Interpolation)
 
+<!-- bnf: VAR_NODE VAR MODIFIER -->
 ```bnf
-VAR_NODE ::= TAG_OPEN WS? PATH MODIFIER? WS? TAG_CLOSE
-MODIFIER ::= "?" | "!"
+VAR_NODE ::= TAG_OPEN VAR TAG_CLOSE
+VAR ::= WS? PATH MODIFIER? WS?
+MODIFIER ::= QUESTION | EXCLAIM
 ```
 - `path`で指定された値をコンテキストから解決し、文字列化して出力する。 <!-- rule: var.unresolved -->
 - 出力はデフォルトでHTMLエスケープされる (`&`, `<`, `>`, `"`, `'`)。 <!-- rule: escape.html -->
@@ -336,9 +385,11 @@ MODIFIER ::= "?" | "!"
 
 #### 4.5.1 if / unless ブロック
 
+<!-- bnf: IF_BLOCK IF_ELSE_PART UNLESS_BLOCK -->
 ```bnf
-IF_BLOCK ::= IF_OPEN NODE* (ELSE_OPEN NODE*)? IF_CLOSE
-UNLESS_BLOCK ::= UNLESS_OPEN NODE* UNLESS_CLOSE
+IF_BLOCK ::= IF_OPEN NODES IF_ELSE_PART? IF_CLOSE
+IF_ELSE_PART ::= ELSE_OPEN NODES
+UNLESS_BLOCK ::= UNLESS_OPEN NODES UNLESS_CLOSE
 ```
 - `if`: パスがTruthyならthen節を、Falsyならelse節（存在すれば）を評価する。 <!-- rule: if.branch -->
 - `unless`: パスがFalsyの場合のみ内部を評価する。`else`節は持てない。 <!-- rule: unless.body -->
@@ -357,9 +408,10 @@ UNLESS_BLOCK ::= UNLESS_OPEN NODE* UNLESS_CLOSE
 
 #### 4.5.2 each ブロック
 
+<!-- bnf: EACH_BLOCK EACH_OPEN -->
 ```bnf
-EACH_BLOCK ::= EACH_OPEN NODE* EACH_CLOSE
-EACH_OPEN  ::= TAG_OPEN HASH WS? "each" WS+ PATH WS+ "as" WS+ IDENT WS? TAG_CLOSE
+EACH_BLOCK ::= EACH_OPEN NODES EACH_CLOSE
+EACH_OPEN ::= TAG_OPEN HASH WS? KW_EACH WS+ EXPR WS+ KW_AS WS+ IDENT WS? TAG_CLOSE
 ```
 - パスの評価結果はArrayでなければならない。 <!-- rule: each.array-only -->
 - ループごとに新しいローカルスコープを作成し、要素を `as` で指定された変数名に束縛する。 <!-- rule: each.order -->
@@ -376,8 +428,10 @@ Mapにはパスによるアクセスが可能だが、Arrayのインデックス
 
 #### 4.5.3 unsecure (エスケープなし出力)
 
+<!-- bnf: UNSECURE_OUTPUT UNSECURE_EXPR -->
 ```bnf
-UNSECURE_OUTPUT ::= TAG_OPEN "!" "unsecure" WS+ PATH WS? TAG_CLOSE
+UNSECURE_OUTPUT ::= TAG_OPEN UNSECURE_EXPR TAG_CLOSE
+UNSECURE_EXPR ::= EXCLAIM KW_UNSECURE WS+ PATH WS?
 ```
 - `path`の値をHTMLエスケープせずに出力する。`path`で示すテキストファイルの内容が適切ではない場合、生成結果はHTMLとして正しい文書にならない危険性がある。使用には注意が必要である。 <!-- rule: unsecure.raw -->
 - `unsecure` は通常の安全境界を外す構文であるため、テンプレート作成者は信頼済みHTMLにだけ使用し、ユーザー入力由来の値を渡す場合は呼び出し側でサニタイズ済みでなければならない。 <!-- rule: unsecure.no-raw-data -->
@@ -393,8 +447,10 @@ HTMLのフラグメントを直接埋め込む際に使用する。
 
 #### 4.5.4 コメント
 
+<!-- bnf: COMMENT COMMENT_CONTENT -->
 ```bnf
-COMMENT ::= TAG_OPEN "%"COMMENT_CONTENT TAG_CLOSE
+COMMENT ::= TAG_OPEN PERCENT COMMENT_CONTENT TAG_CLOSE
+COMMENT_CONTENT ::= NOT_CONTAINING("]}")  (* `]}` の直前の `-` は、内容でなく TAG_CLOSE の一部として読む *)
 ```
 - `{[%` から `]}` までの内容は完全に無視され、出力に含まれない。 <!-- rule: lex.comment-skipped -->
 - コメント開始記号 `%` の前に空白を置くことはできない（`{[ %` は不正）。
@@ -413,9 +469,12 @@ COMMENT ::= TAG_OPEN "%"COMMENT_CONTENT TAG_CLOSE
 
 #### 4.5.5 include (構文)
 
+<!-- bnf: INCLUDE_NODE INCLUDE INCLUDE_ARGS INCLUDE_ARG -->
 ```bnf
-INCLUDE_NODE ::= TAG_OPEN "!" "include" WS+ NAME (WS+ INCLUDE_ARG)* WS? TAG_CLOSE
-INCLUDE_ARG  ::= IDENT WS? "=" WS? PATH
+INCLUDE_NODE ::= TAG_OPEN INCLUDE TAG_CLOSE
+INCLUDE ::= EXCLAIM KW_INCLUDE WS+ NAME INCLUDE_ARGS? WS?
+INCLUDE_ARGS ::= (WS+ INCLUDE_ARG)+  (* 引数名は重複できない（`constraints`） *)
+INCLUDE_ARG ::= IDENT WS? EQUAL WS? PATH
 ```
 - `NAME`: `/`で始まるパーシャルの論理名。`NAME_SEGMENT` をセグメントとして `/` で連結したもの（`bnf.md`）。セグメントは `[A-Za-z][A-Za-z0-9_]*` で、予約語（2.2）も使える（`/layout/each` など）。`_` で始まるセグメント、`.` `..` `\` `//` などは禁止。引数名（`INCLUDE_ARG` の `IDENT`）には予約語を使えない。 <!-- rule: include.name --> <!-- rule: include.name-segment --> <!-- rule: include.arg-name -->
 - `INCLUDE_ARG`: `key=value` 形式でパーシャルに渡す引数。`key`は識別子、`value`はパス参照のみ。

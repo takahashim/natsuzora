@@ -31,79 +31,79 @@ example : Accepts "{[% This is a comment ]}" :=
 example : Accepts "{[{]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:332 -/
+/-- spec.md:381 -/
 example : Accepts "{[ user.name ]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:332 -/
+/-- spec.md:381 -/
 example : Accepts "{[ value? ]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:332 -/
+/-- spec.md:381 -/
 example : Accepts "{[ value! ]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:333 -/
+/-- spec.md:382 -/
 example : ¬ Accepts "{[ .name ]}" :=
   not_accepts_of_front (by decide)
 
-/-- spec.md:333 -/
+/-- spec.md:382 -/
 example : ¬ Accepts "{[ value!? ]}" :=
   not_accepts_of_front (by decide)
 
-/-- spec.md:355 -/
+/-- spec.md:406 -/
 example : Accepts "{[#if x]}A{[#else]}B{[/if]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:356 -/
+/-- spec.md:407 -/
 example : ¬ Accepts "{[#else]}A{[/if]}" :=
   not_accepts_of_front (by decide)
 
-/-- spec.md:374 -/
+/-- spec.md:426 -/
 example : Accepts "{[#each items as item]}{[ item ]}{[/each]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:375 -/
+/-- spec.md:427 -/
 example : ¬ Accepts "{[#each items]}{[/each]}" :=
   not_accepts_of_front (by decide)
 
-/-- spec.md:391 -/
+/-- spec.md:445 -/
 example : Accepts "{[!unsecure html ]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:392 -/
+/-- spec.md:446 -/
 example : ¬ Accepts "{[ !unsecure html ]}" :=
   not_accepts_of_front (by decide)
 
-/-- spec.md:411 -/
+/-- spec.md:467 -/
 example : Accepts "{[% comment ]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:411 -/
+/-- spec.md:467 -/
 example : Accepts "{[-% c -]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:411 -/
+/-- spec.md:467 -/
 example : Accepts "{[% <div class=\"x\">, {y: [1]}. ]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:412 -/
+/-- spec.md:468 -/
 example : ¬ Accepts "{[ % comment ]}" :=
   not_accepts_of_front (by decide)
 
-/-- spec.md:412 -/
+/-- spec.md:468 -/
 example : ¬ Accepts "{[% comment" :=
   not_accepts_of_front (by decide)
 
-/-- spec.md:430 -/
+/-- spec.md:489 -/
 example : Accepts "{[!include /card title=item.title ]}" :=
   accepts_of_front (by decide)
 
-/-- spec.md:431 -/
+/-- spec.md:490 -/
 example : ¬ Accepts "{[!include / ]}" :=
   not_accepts_of_front (by decide)
 
-/-- spec.md:431 -/
+/-- spec.md:490 -/
 example : ¬ Accepts "{[ !include /card ]}" :=
   not_accepts_of_front (by decide)
 

@@ -232,7 +232,7 @@ def unmarked_groups
         groups << cur
       end
       cur[:marked] ||= l.match?(MARK)
-    elsif l.match?(/\A\s+- /) || l.match?(/\A\s*\(例/) || l.include?('機械が読める例') || l.match?(/\A\|[-| ]+\|\s*$/)
+    elsif l.start_with?('<!-- bnf:') || l.match?(/\A\s+- /) || l.match?(/\A\s*\(例/) || l.include?('機械が読める例') || l.match?(/\A\|[-| ]+\|\s*$/)
       next
     else
       cur = nil

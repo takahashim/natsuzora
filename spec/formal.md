@@ -533,7 +533,7 @@ Natsuzora/Theorems.lean   実装との一致と、主な性質の主張
 
 ### 文法の値と `bnf.md`
 
-`bnf.md` の文法ブロックは、手で書かない。文法を Lean の値（`Spec/Bnf.lean` の `Bnf.rules`）として持ち、`gen_bnf.rb` が、`bnfdoc`（実行ファイル）の出力を、`<!-- bnf: 規則名... -->` のあとのブロックに書き出す。CI は `gen_bnf.rb --check` で、書き出した結果に差がないこと、すべての規則がちょうど 1 つのブロックに現れることを確かめる。
+`bnf.md` と `spec.md` の文法ブロックは、手で書かない。文法を Lean の値（`Spec/Bnf.lean` の `Bnf.rules`）として持ち、`gen_bnf.rb` が、`bnfdoc`（実行ファイル）の出力を、`<!-- bnf: 規則名... -->` のあとのブロックに書き出す。CI は `gen_bnf.rb --check` で、書き出した結果に差がないこと、すべての規則がちょうど 1 つのブロックに現れることを確かめる。
 
 - 文法は、文字の列についての文脈自由文法で、演算子は連接、選択、`?`、`*`、`+`、除外（`A - RESERVED`）、`NOT_CONTAINING("s")` である。最長一致や「`]}` を含まない」は、注ではなく演算子で書く。`TEXT` は `{[` を含まない文字列、`COMMENT_CONTENT` は `]}` を含まない文字列である。
 - コメントとデリミタエスケープは、`TAG_NODE` の 1 つとして文法に入った（`NODES ::= TEXT? (TAG_NODE TEXT?)*`）。ブロックの対応は、ブロックが `NODES` を内側に持つ形で、文法が強制する。
@@ -551,7 +551,7 @@ Natsuzora/Theorems.lean   実装との一致と、主な性質の主張
 - `loads_argsDistinct`：字句規則と文法に合う入力は、`ArgsDistinct` を満たす（`include` のタグの読み方は、構文解析器 `parseTag` が 1 通りに決める）。
 - `bnf_valid_iff`（`Theorems.lean` の `bnf_language_eq`）：`BnfValid`（文法の値に合い、`ArgsDistinct`）は、`Loads` と同値である。
 
-これで、`bnf.md` の文法ブロックと、文法の外の制約（引数名の重複の禁止、`ArgsDistinct`）は、字句規則と文法（`Spec/`）に合う入力と、ちょうど一致する。全列挙の照合（`check_bnf.rb`）は、引数名の重複を、入力から数えて例外にしている。`spec.md` §4.2 などの文法の断片は、`bnf.md` と名前も形も違うので、まだ書き出していない。
+これで、`bnf.md` の文法ブロックと、文法の外の制約（引数名の重複の禁止、`ArgsDistinct`）は、字句規則と文法（`Spec/`）に合う入力と、ちょうど一致する。全列挙の照合（`check_bnf.rb`）は、引数名の重複を、入力から数えて例外にしている。`spec.md` の文法ブロック（§4.2 の全体と、§4.4〜§4.5.5 の部分）も、同じ値から書き出す（`gen_bnf.rb`）ので、`bnf.md` と `spec.md` と Lean の文法は、1 か所の定義に集まる。
 
 ## 変異検査
 
