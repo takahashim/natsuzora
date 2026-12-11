@@ -38,5 +38,33 @@ RSpec.describe Natsuzora::Contract do
         end
       end
     end
+
+    # semantics.json: type resolution, validation paths, integer bounds and diff
+    # markers, through the diff-aware API.
+    describe 'semantics.json' do
+      suite = JSON.parse(File.read(File.join(shared_dir, 'semantics.json')))
+
+      suite['tests'].each do |tc|
+        it tc['name'] do
+          parse = -> { Natsuzora::Contract::Parser.new(tc['schema']).parse_file_with_diff }
+          if tc.key?('should_parse')
+            if tc['should_parse']
+              expect { parse.call }.not_to raise_error
+            else
+              expect { parse.call }.to raise_error(Natsuzora::Contract::ParseError)
+            end
+          else
+            document = parse.call
+            target = tc['target'] == 'next' ? Natsuzora::Contract::ValidationTarget::NEXT : Natsuzora::Contract::ValidationTarget::CURRENT
+            run = -> { Natsuzora::Contract.validate_with_target(document, tc['data'], target: target) }
+            if tc['valid']
+              expect { run.call }.not_to raise_error
+            else
+              expect { run.call }.to raise_error(Natsuzora::Contract::ValidationError) { |e| expect(e.path).to eq(tc['error_path']) if tc['error_path'] }
+            end
+          end
+        end
+      end
+    end
   end
 end

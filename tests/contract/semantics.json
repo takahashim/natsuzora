@@ -1,0 +1,436 @@
+{
+  "description": "Semantics of type resolution, validation paths, integer bounds and diff markers",
+  "tests": [
+    {
+      "name": "undefined type reference is a parse error",
+      "schema": "a: Missing",
+      "should_parse": false
+    },
+    {
+      "name": "type defined after its use",
+      "schema": "a: User\ntype User {\n  name: string\n}\n",
+      "should_parse": false
+    },
+    {
+      "name": "type reference to a defined type",
+      "schema": "type User {\n  name: string\n}\na: User\n",
+      "should_parse": true
+    },
+    {
+      "name": "cyclic types through an array",
+      "schema": "type Node {\n  children: []Node\n}\nroot: Node\n",
+      "should_parse": true
+    },
+    {
+      "name": "two types referring to each other through arrays",
+      "schema": "type A {\n  bs: []B\n}\ntype B {\n  as: []A\n}\nx: A\n",
+      "should_parse": true
+    },
+    {
+      "name": "reference to an added type",
+      "schema": "+ type New {\n  x: string\n}\na: New\n",
+      "should_parse": true
+    },
+    {
+      "name": "reference to an undefined type inside a type",
+      "schema": "type A {\n  b: B\n}\nx: A\n",
+      "should_parse": false
+    },
+    {
+      "name": "double marker",
+      "schema": "+ + a: string\n",
+      "should_parse": false
+    },
+    {
+      "name": "changed marker without arrow",
+      "schema": "* a: string\n",
+      "should_parse": false
+    },
+    {
+      "name": "arrow without a marker",
+      "schema": "a: string -> integer\n",
+      "should_parse": false
+    },
+    {
+      "name": "changed marker on a type",
+      "schema": "* type A {\n  x: string\n}\n",
+      "should_parse": false
+    },
+    {
+      "name": "added marker with arrow",
+      "schema": "+ a: string -> integer\n",
+      "should_parse": false
+    },
+    {
+      "name": "context keywords as field names",
+      "schema": "type: string\nstring: string\ninteger: integer\nbool: bool\nscalar: scalar\n",
+      "should_parse": true
+    },
+    {
+      "name": "nested type references are followed",
+      "schema": "type A {\n  b: B\n}\ntype B {\n  x: integer\n}\na: A\n",
+      "data": {
+        "a": {
+          "b": {
+            "x": 1
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "nested type reference with a wrong value",
+      "schema": "type A {\n  b: B\n}\ntype B {\n  x: integer\n}\na: A\n",
+      "data": {
+        "a": {
+          "b": {
+            "x": "s"
+          }
+        }
+      },
+      "valid": false,
+      "error_path": "$.a.b.x"
+    },
+    {
+      "name": "recursive type with an empty array",
+      "schema": "type Node {\n  value: string\n  children: []Node\n}\nroot: Node\n",
+      "data": {
+        "root": {
+          "value": "a",
+          "children": []
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "recursive type with nested children",
+      "schema": "type Node {\n  value: string\n  children: []Node\n}\nroot: Node\n",
+      "data": {
+        "root": {
+          "value": "a",
+          "children": [
+            {
+              "value": "b",
+              "children": [
+                {
+                  "value": "c",
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "recursive type with a wrong deep value",
+      "schema": "type Node {\n  value: string\n  children: []Node\n}\nroot: Node\n",
+      "data": {
+        "root": {
+          "value": "a",
+          "children": [
+            {
+              "value": "b",
+              "children": [
+                {
+                  "value": 3,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "valid": false,
+      "error_path": "$.root.children[0].children[0].value"
+    },
+    {
+      "name": "integer at the upper bound",
+      "schema": "n: integer\n",
+      "data": {
+        "n": 9007199254740991
+      },
+      "valid": true
+    },
+    {
+      "name": "integer above the bound",
+      "schema": "n: integer\n",
+      "data": {
+        "n": 9007199254740992
+      },
+      "valid": false,
+      "error_path": "$.n"
+    },
+    {
+      "name": "integer at the lower bound",
+      "schema": "n: integer\n",
+      "data": {
+        "n": -9007199254740991
+      },
+      "valid": true
+    },
+    {
+      "name": "integer below the bound",
+      "schema": "n: integer\n",
+      "data": {
+        "n": -9007199254740992
+      },
+      "valid": false,
+      "error_path": "$.n"
+    },
+    {
+      "name": "float is not an integer",
+      "schema": "n: integer\n",
+      "data": {
+        "n": 1.5
+      },
+      "valid": false,
+      "error_path": "$.n"
+    },
+    {
+      "name": "whole float is not an integer",
+      "schema": "n: integer\n",
+      "data": {
+        "n": 3.0
+      },
+      "valid": false,
+      "error_path": "$.n"
+    },
+    {
+      "name": "scalar rejects a float",
+      "schema": "n: scalar\n",
+      "data": {
+        "n": 1.5
+      },
+      "valid": false,
+      "error_path": "$.n"
+    },
+    {
+      "name": "scalar rejects a bool",
+      "schema": "n: scalar\n",
+      "data": {
+        "n": true
+      },
+      "valid": false,
+      "error_path": "$.n"
+    },
+    {
+      "name": "extra keys are ignored",
+      "schema": "a: string\n",
+      "data": {
+        "a": "x",
+        "b": 1
+      },
+      "valid": true
+    },
+    {
+      "name": "missing field path",
+      "schema": "user {\n  name: string\n}\n",
+      "data": {
+        "user": {}
+      },
+      "valid": false,
+      "error_path": "$.user.name"
+    },
+    {
+      "name": "array element path",
+      "schema": "items: []{\n  x: integer\n}\n",
+      "data": {
+        "items": [
+          {
+            "x": 1
+          },
+          {
+            "x": "s"
+          }
+        ]
+      },
+      "valid": false,
+      "error_path": "$.items[1].x"
+    },
+    {
+      "name": "object field given null",
+      "schema": "a {\n  x: string\n}\n",
+      "data": {
+        "a": null
+      },
+      "valid": false,
+      "error_path": "$.a"
+    },
+    {
+      "name": "array field given null",
+      "schema": "a: []string\n",
+      "data": {
+        "a": null
+      },
+      "valid": false,
+      "error_path": "$.a"
+    },
+    {
+      "name": "root must be an object",
+      "schema": "a: string\n",
+      "data": [],
+      "valid": false,
+      "error_path": "$"
+    },
+    {
+      "name": "added field is ignored in current",
+      "schema": "+ a: string\nb: string\n",
+      "data": {
+        "b": "x"
+      },
+      "valid": true,
+      "target": "current"
+    },
+    {
+      "name": "added field is required in next",
+      "schema": "+ a: string\nb: string\n",
+      "data": {
+        "b": "x"
+      },
+      "valid": false,
+      "target": "next",
+      "error_path": "$.a"
+    },
+    {
+      "name": "removed field is required in current",
+      "schema": "- a: string\nb: string\n",
+      "data": {
+        "b": "x"
+      },
+      "valid": false,
+      "target": "current",
+      "error_path": "$.a"
+    },
+    {
+      "name": "removed field is ignored in next",
+      "schema": "- a: string\nb: string\n",
+      "data": {
+        "b": "x"
+      },
+      "valid": true,
+      "target": "next"
+    },
+    {
+      "name": "changed field uses the old type in current",
+      "schema": "* a: integer -> string\n",
+      "data": {
+        "a": 1
+      },
+      "valid": true,
+      "target": "current"
+    },
+    {
+      "name": "changed field uses the new type in next",
+      "schema": "* a: integer -> string\n",
+      "data": {
+        "a": "s"
+      },
+      "valid": true,
+      "target": "next"
+    },
+    {
+      "name": "changed field rejects the old type in next",
+      "schema": "* a: integer -> string\n",
+      "data": {
+        "a": 1
+      },
+      "valid": false,
+      "target": "next",
+      "error_path": "$.a"
+    },
+    {
+      "name": "removed type used by a kept field in next",
+      "schema": "- type Old {\n  x: string\n}\na: Old\n",
+      "data": {
+        "a": {
+          "x": "s"
+        }
+      },
+      "valid": false,
+      "target": "next",
+      "error_path": "$"
+    },
+    {
+      "name": "removed type used by a kept field in current",
+      "schema": "- type Old {\n  x: string\n}\na: Old\n",
+      "data": {
+        "a": {
+          "x": "s"
+        }
+      },
+      "valid": true,
+      "target": "current"
+    },
+    {
+      "name": "added type used by a kept field in current",
+      "schema": "+ type New {\n  x: string\n}\na: New\n",
+      "data": {
+        "a": {
+          "x": "s"
+        }
+      },
+      "valid": false,
+      "target": "current",
+      "error_path": "$"
+    },
+    {
+      "name": "unavailable type that is not referenced",
+      "schema": "- type Old {\n  x: string\n}\na: string\n",
+      "data": {
+        "a": "s"
+      },
+      "valid": true,
+      "target": "next"
+    },
+    {
+      "name": "required string rejects empty in an array",
+      "schema": "a: []string!\n",
+      "data": {
+        "a": [
+          "x",
+          ""
+        ]
+      },
+      "valid": false,
+      "error_path": "$.a[1]"
+    },
+    {
+      "name": "nullable inside an array",
+      "schema": "a: []string?\n",
+      "data": {
+        "a": [
+          "x",
+          null
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "duplicate root field",
+      "schema": "a: string\na: integer\n",
+      "should_parse": false
+    },
+    {
+      "name": "duplicate field in a block",
+      "schema": "x {\n  a: string\n  a: string\n}\n",
+      "should_parse": false
+    },
+    {
+      "name": "duplicate field with different markers",
+      "schema": "a: string\n+ a: integer\n",
+      "should_parse": false
+    },
+    {
+      "name": "duplicate type",
+      "schema": "type A {\n  x: string\n}\ntype A {\n  y: string\n}\n",
+      "should_parse": false
+    },
+    {
+      "name": "type definition after a field",
+      "schema": "a: string\ntype B {\n  x: string\n}\n",
+      "should_parse": false
+    }
+  ]
+}

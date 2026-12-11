@@ -25,6 +25,8 @@ module Natsuzora
     # Validator for JSON data against contracts.
     class Validator
       MAX_VALIDATE_DEPTH = 64
+      # `-(2^53-1)` to `2^53-1` (`spec/contract.md`, "検証")
+      SAFE_INTEGERS = (-9_007_199_254_740_991..9_007_199_254_740_991)
 
       # Validate JSON data against a contract.
       def self.validate(contract, data)
@@ -32,9 +34,15 @@ module Natsuzora
       end
 
       # Validate JSON data against a contract file with diff markers.
+      # Type references stay unresolved: they are followed lazily while the data
+      # is walked, so type definitions may be cyclic (`spec/contract.md`, "型の解決").
       def self.validate_with_target(document, data, target: ValidationTarget::CURRENT)
-        contract = build_contract_for_target(document, target)
-        validate(contract, data)
+        contract, type_defs = build_contract_for_target(document, target)
+        new(type_defs).validate_node(contract, data, [])
+      end
+
+      def initialize(type_defs = {})
+        @type_defs = type_defs
       end
 
       def validate_node(contract, data, path)
@@ -50,7 +58,10 @@ module Natsuzora
         when AST::List
           validate_array(contract, data, path)
         when AST::Ref
-          raise ValidationError.new("unresolved type reference '#{contract.name}'", render_path(path))
+          type_def = @type_defs[contract.name]
+          raise ValidationError.new("unresolved type reference '#{contract.name}'", render_path(path)) unless type_def
+
+          validate_node(type_def, data, path)
         else
           raise ArgumentError, "Unknown contract type: #{contract.class}"
         end
@@ -73,6 +84,7 @@ module Natsuzora
 
       def scalar_value_valid?(contract, data, path)
         return false unless contract.accepts?(data)
+        return false if data.is_a?(Integer) && !SAFE_INTEGERS.cover?(data) && contract.scalar_type != :bool
 
         ensure_not_empty!(contract, data, path) if data.is_a?(String)
         true
@@ -139,27 +151,45 @@ module Natsuzora
       class << self
         private
 
+        # The root contract and the available type definitions for the target.
+        # Every type reference reachable from the root must name a type that is
+        # available in the target generation; otherwise the contract is invalid
+        # for that generation whatever the data is (position `$`).
         def build_contract_for_target(document, target)
-          resolver = TypeRefResolver.new(
-            document.types,
-            target: target,
-            on_missing: ->(name) { raise ValidationError, "undefined type '#{name}'" },
-            on_unavailable: ->(name) { raise ValidationError, "type '#{name}' is not available for #{target}" },
-            on_cyclic: ->(name) { raise ValidationError, "cyclic type reference '#{name}'" }
-          )
+          type_defs = {}
+          document.types.each do |name, type_def|
+            type_defs[name] = type_def.contract if type_def.available?(target)
+          end
 
           properties = {}
           required = []
-
           document.fields.each do |name, field|
             contract = field.for_target(target)
             next unless contract
 
-            properties[name] = resolver.resolve(contract)
+            properties[name] = contract
             required << name
           end
 
-          AST::Record.new(properties, required)
+          root = AST::Record.new(properties, required)
+          check_refs(root, type_defs, Set.new, target)
+          [root, type_defs]
+        end
+
+        def check_refs(contract, type_defs, visited, target)
+          case contract
+          when AST::Ref
+            return unless visited.add?(contract.name)
+
+            definition = type_defs[contract.name]
+            raise ValidationError.new("type '#{contract.name}' is not available for #{target}", '$') unless definition
+
+            check_refs(definition, type_defs, visited, target)
+          when AST::Record
+            contract.properties.each_value { |c| check_refs(c, type_defs, visited, target) }
+          when AST::List
+            check_refs(contract.items, type_defs, visited, target)
+          end
         end
       end
     end

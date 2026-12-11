@@ -26,6 +26,14 @@ cargo test           # テスト実行
 cargo build --release # リリースビルド
 ```
 
+### Natsuzora Contract の差分テスト
+
+```bash
+cd rust
+cargo test -p natsuzora-difftest --test contract_differential   # Rust と Ruby（と、あれば Lean）の照合。仕様は spec/contract-difftest.md
+cargo run -q -p natsuzora-difftest --example contract_survey 3000  # 乖離の種類ごとの例を一覧する
+```
+
 ### Ruby
 
 ```bash

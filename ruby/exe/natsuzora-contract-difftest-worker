@@ -1,0 +1,73 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# JSONL worker for the Natsuzora Contract differential tests (spec/contract-difftest.md).
+#
+# Reads one request per line from stdin:
+#   {"id": 1, "schema": "name: string"}                                  # parse
+#   {"id": 2, "schema": "...", "data": {...}, "target": "current"}       # validate
+# Writes one response per line to stdout:
+#   {"id": 1, "ok": true, "document": {...}}
+#   {"id": 2, "ok": true}
+#   {"id": 3, "ok": false, "error": "ParseError"}
+#   {"id": 4, "ok": false, "error": "ValidationError", "path": "$.name"}
+#
+# Exceptions other than the contract's own errors are intentionally not rescued:
+# a crash of this worker is a harness error, not a result.
+
+require 'json'
+require 'natsuzora'
+
+module ContractDifftestWorker
+  module_function
+
+  Contract = Natsuzora::Contract
+
+  def contract_json(contract)
+    contract&.to_h
+  end
+
+  def document_json(document)
+    {
+      'types' => document.types.transform_values do |type_def|
+        { 'marker' => type_def.marker&.to_s, 'contract' => contract_json(type_def.contract) }
+      end,
+      'fields' => document.fields.transform_values do |field|
+        {
+          'marker' => field.marker&.to_s,
+          'current' => contract_json(field.current_type),
+          'next' => contract_json(field.next_type)
+        }
+      end
+    }
+  end
+
+  def target_of(request)
+    request['target'] == 'next' ? Contract::ValidationTarget::NEXT : Contract::ValidationTarget::CURRENT
+  end
+
+  def handle(request)
+    document = Contract::Parser.new(request.fetch('schema')).parse_file_with_diff
+    return { 'ok' => true, 'document' => document_json(document) } unless request.key?('data')
+
+    Contract.validate_with_target(document, request['data'], target: target_of(request))
+    { 'ok' => true }
+  rescue Contract::ParseError
+    { 'ok' => false, 'error' => 'ParseError' }
+  rescue Contract::ValidationError => e
+    { 'ok' => false, 'error' => 'ValidationError', 'path' => e.path }
+  end
+
+  def run(input, output)
+    input.each_line do |line|
+      next if line.strip.empty?
+
+      request = JSON.parse(line)
+      response = { 'id' => request['id'] }.merge(handle(request))
+      output.puts(JSON.generate(response))
+      output.flush
+    end
+  end
+end
+
+ContractDifftestWorker.run($stdin, $stdout)

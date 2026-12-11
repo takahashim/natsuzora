@@ -8,6 +8,8 @@
 pub mod ast;
 pub mod case;
 pub mod compare;
+pub mod contract;
+pub mod contract_generator;
 pub mod corpus;
 pub mod env;
 pub mod generator;

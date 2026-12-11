@@ -6,7 +6,9 @@ use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
 
-use natsuzora_contract::{parse, validate};
+use natsuzora_contract::{
+    parse, parse_file_with_diff, validate, validate_with_target, ValidationTarget,
+};
 
 #[derive(Debug, Deserialize)]
 struct TestSuite {
@@ -25,6 +27,10 @@ struct TestCase {
     should_parse: Option<bool>,
     #[serde(default)]
     valid: Option<bool>,
+    #[serde(default)]
+    target: Option<String>,
+    #[serde(default)]
+    error_path: Option<String>,
 }
 
 fn shared_tests_dir() -> PathBuf {
@@ -116,4 +122,49 @@ fn validator_basic_shared_tests() {
         "validator failures:\n{}",
         failures.join("\n")
     );
+}
+
+/// `semantics.json`: type resolution, validation paths, integer bounds and
+/// diff markers, through the diff-aware API.
+#[test]
+fn semantics_shared_tests() {
+    let suite = load_suite("semantics.json");
+    let mut failures: Vec<String> = Vec::new();
+
+    for tc in &suite.tests {
+        let parsed = parse_file_with_diff(&tc.schema);
+        if let Some(should_parse) = tc.should_parse {
+            if parsed.is_ok() != should_parse {
+                failures.push(format!("{}: should_parse={should_parse}", tc.name));
+            }
+            continue;
+        }
+        let valid = tc.valid.expect("valid missing");
+        let file = match parsed {
+            Ok(file) => file,
+            Err(e) => {
+                failures.push(format!("{}: schema did not parse: {e}", tc.name));
+                continue;
+            }
+        };
+        let target = match tc.target.as_deref() {
+            Some("next") => ValidationTarget::Next,
+            _ => ValidationTarget::Current,
+        };
+        let data = tc.data.as_ref().expect("data missing");
+        match (valid, validate_with_target(&file, data, target)) {
+            (true, Ok(())) => {}
+            (false, Err(e)) => {
+                if let Some(path) = &tc.error_path {
+                    if &e.path != path {
+                        failures.push(format!("{}: error path {} != {path}", tc.name, e.path));
+                    }
+                }
+            }
+            (true, Err(e)) => failures.push(format!("{}: expected valid, got {e}", tc.name)),
+            (false, Ok(())) => failures.push(format!("{}: expected invalid", tc.name)),
+        }
+    }
+
+    assert!(failures.is_empty(), "semantics failures:\n{}", failures.join("\n"));
 }

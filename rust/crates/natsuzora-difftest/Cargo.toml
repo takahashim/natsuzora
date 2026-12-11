@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 natsuzora = { path = "../natsuzora" }
+natsuzora-contract = { path = "../natsuzora-contract" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 proptest = "1"

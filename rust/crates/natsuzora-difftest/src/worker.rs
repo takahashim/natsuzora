@@ -32,7 +32,7 @@ struct WorkerResponse {
     error: Option<String>,
 }
 
-fn repo_root() -> &'static Path {
+pub(crate) fn repo_root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(3)
@@ -96,6 +96,31 @@ impl ExternalWorker {
         let mut cmd = Command::new(program);
         cmd.args(parts).current_dir(repo_root());
         Some(Self::spawn("Lean", cmd))
+    }
+
+    /// Sends one raw request (the `id` is assigned here) and reads one raw
+    /// response line. Any I/O failure or protocol violation is a harness
+    /// error and panics. Used by the Contract difftest, whose protocol
+    /// differs from the render protocol (`spec/contract-difftest.md`).
+    pub fn exchange(&mut self, mut request: serde_json::Value) -> serde_json::Value {
+        let label = self.label;
+        self.next_id += 1;
+        request["id"] = serde_json::json!(self.next_id);
+        writeln!(self.stdin, "{request}")
+            .unwrap_or_else(|e| panic!("failed to write to {label} worker: {e}"));
+        let mut line = String::new();
+        self.stdout
+            .read_line(&mut line)
+            .unwrap_or_else(|e| panic!("failed to read from {label} worker: {e}"));
+        assert!(!line.is_empty(), "{label} worker exited unexpectedly");
+        let response: serde_json::Value = serde_json::from_str(&line)
+            .unwrap_or_else(|e| panic!("invalid JSON from {label} worker: {e}: {line}"));
+        assert_eq!(
+            response["id"],
+            serde_json::json!(self.next_id),
+            "{label} worker response id mismatch"
+        );
+        response
     }
 
     /// Sends one case and reads one response. Any I/O failure or

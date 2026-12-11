@@ -1,4 +1,4 @@
-# Subaru BNF
+# Natsuzora Contract BNF
 
 ## 文法定義
 
@@ -59,7 +59,7 @@ digit             ::= "0"-"9"
 
 ### コンテキストキーワード
 
-Subaruには予約語がない。以下の識別子は文脈によって解釈が決まる:
+Natsuzora Contract には予約語がない。以下の識別子は文脈によって解釈が決まる:
 
 - `type` - 大文字始まりの型名が続く場合のみ型定義キーワード
 - `string`, `integer`, `bool`, `scalar` - 型位置では組み込み型、フィールド位置ではフィールド名

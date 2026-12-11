@@ -17,6 +17,15 @@ module Natsuzora
         @fields = fields # Hash<String, Field>
       end
 
+      # A reference to a type that is not defined is a parse error, whatever its
+      # marker (`spec/contract-bnf.md`, "エラー処理").
+      def check_types_defined!
+        contracts = @types.values.map(&:contract) +
+                    @fields.values.flat_map { |f| [f.current_type, f.next_type].compact }
+        contracts.each { |c| check_defined(c) }
+        self
+      end
+
       # Build the resolved root AST::Record for the specified target.
       def to_contract(target = ValidationTarget::CURRENT)
         resolver = TypeRefResolver.new(
@@ -39,6 +48,19 @@ module Natsuzora
         end
 
         AST::Record.new(properties, required)
+      end
+
+      private
+
+      def check_defined(contract)
+        case contract
+        when AST::Ref
+          raise ParseError.new("undefined type '#{contract.name}'", 0, 0) unless @types.key?(contract.name)
+        when AST::Record
+          contract.properties.each_value { |c| check_defined(c) }
+        when AST::List
+          check_defined(contract.items)
+        end
       end
     end
   end

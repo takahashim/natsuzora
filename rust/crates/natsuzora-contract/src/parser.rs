@@ -370,7 +370,13 @@ impl<'a> Parser<'a> {
         }
         self.advance()?;
 
-        self.types.insert(type_name, contract);
+        if self.types.insert(type_name.clone(), contract).is_some() {
+            return Err(ParseError {
+                message: format!("duplicate type '{type_name}'"),
+                line: self.line,
+                column: self.column,
+            });
+        }
         Ok(())
     }
 
@@ -378,6 +384,7 @@ impl<'a> Parser<'a> {
     fn parse_file_with_diff(&mut self) -> Result<ContractFileWithDiff, ParseError> {
         let mut types = BTreeMap::new();
         let mut fields = BTreeMap::new();
+        let mut seen_field = false;
 
         self.skip_separators()?;
 
@@ -425,11 +432,31 @@ impl<'a> Parser<'a> {
                 }
                 self.advance()?;
 
-                types.insert(type_name, TypeDef { marker, contract });
+                if seen_field {
+                    return Err(ParseError {
+                        message: "type definitions must come before fields".into(),
+                        line: self.line,
+                        column: self.column,
+                    });
+                }
+                if types.insert(type_name.clone(), TypeDef { marker, contract }).is_some() {
+                    return Err(ParseError {
+                        message: format!("duplicate type '{type_name}'"),
+                        line: self.line,
+                        column: self.column,
+                    });
+                }
             } else if matches!(self.current, Token::Identifier(_)) {
                 // This is a field (including fields named "type" when followed by : or {)
                 let (name, field) = self.parse_field_with_diff(marker)?;
-                fields.insert(name, field);
+                seen_field = true;
+                if fields.insert(name.clone(), field).is_some() {
+                    return Err(ParseError {
+                        message: format!("duplicate field '{name}'"),
+                        line: self.line,
+                        column: self.column,
+                    });
+                }
             } else if marker.is_some() {
                 return Err(ParseError {
                     message: "expected field name or 'type' after diff marker".into(),
@@ -560,7 +587,13 @@ impl<'a> Parser<'a> {
                 }
             };
 
-            properties.insert(name, contract);
+            if properties.insert(name.clone(), contract).is_some() {
+                return Err(ParseError {
+                    message: format!("duplicate field '{name}'"),
+                    line: self.line,
+                    column: self.column,
+                });
+            }
             self.skip_separators()?;
         }
 
@@ -671,13 +704,50 @@ pub fn parse(input: &str) -> Result<Contract, ParseError> {
 /// Parse contract notation into a ContractFile with type definitions.
 pub fn parse_file(input: &str) -> Result<ContractFile, ParseError> {
     let mut parser = Parser::new(input)?;
-    parser.parse_file()
+    let file = parser.parse_file()?;
+    check_defined(
+        file.types.keys().map(String::as_str).collect(),
+        std::iter::once(&file.root).chain(file.types.values()),
+    )?;
+    Ok(file)
 }
 
 /// Parse contract notation with diff markers (2-generation support).
 pub fn parse_file_with_diff(input: &str) -> Result<ContractFileWithDiff, ParseError> {
     let mut parser = Parser::new(input)?;
-    parser.parse_file_with_diff()
+    let file = parser.parse_file_with_diff()?;
+    let contracts = file
+        .types
+        .values()
+        .map(|t| &t.contract)
+        .chain(file.fields.values().flat_map(|f| {
+            std::iter::once(&f.current_type).chain(f.next_type.as_ref())
+        }));
+    check_defined(file.types.keys().map(String::as_str).collect(), contracts)?;
+    Ok(file)
+}
+
+/// A type reference to a type that is not defined is a parse error
+/// (`spec/contract-bnf.md`, "エラー処理"), whatever its marker.
+fn check_defined<'a>(
+    defined: std::collections::BTreeSet<&str>,
+    contracts: impl Iterator<Item = &'a Contract>,
+) -> Result<(), ParseError> {
+    fn walk(c: &Contract, defined: &std::collections::BTreeSet<&str>) -> Result<(), ParseError> {
+        match c {
+            Contract::TypeRef { name } if !defined.contains(name.as_str()) => Err(ParseError {
+                message: format!("undefined type '{name}'"),
+                line: 0,
+                column: 0,
+            }),
+            Contract::Array { items } => walk(items, defined),
+            Contract::Object { properties, .. } => {
+                properties.values().try_for_each(|p| walk(p, defined))
+            }
+            _ => Ok(()),
+        }
+    }
+    contracts.into_iter().try_for_each(|c| walk(c, &defined))
 }
 
 /// Resolve type references in a contract file.

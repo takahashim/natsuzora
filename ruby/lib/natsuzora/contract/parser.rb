@@ -33,6 +33,8 @@ module Natsuzora
 
         while type_definition?
           type_name, contract = parse_type_def
+          raise_current_parse_error("duplicate type '#{type_name}'") if types.key?(type_name)
+
           types[type_name] = TypeDef.new(contract)
           skip_separators
         end
@@ -42,13 +44,14 @@ module Natsuzora
         Document.new(
           types: types,
           fields: build_fields_from_object(root)
-        )
+        ).check_types_defined!
       end
 
       # Parse with diff markers (2-generation support).
       def parse_file_with_diff
         types = {}
         fields = {}
+        seen_field = false
 
         skip_separators
 
@@ -57,9 +60,15 @@ module Natsuzora
 
           if type_definition?
             type_name, type_def = parse_type_def_with_diff(marker)
+            raise_current_parse_error('type definitions must come before fields') if seen_field
+            raise_current_parse_error("duplicate type '#{type_name}'") if types.key?(type_name)
+
             types[type_name] = type_def
           elsif current_type == :IDENTIFIER
             name, field = parse_field_with_diff(marker)
+            seen_field = true
+            raise_current_parse_error("duplicate field '#{name}'") if fields.key?(name)
+
             fields[name] = field
           elsif marker
             raise_current_parse_error("expected field name or 'type' after diff marker")
@@ -70,7 +79,7 @@ module Natsuzora
           skip_separators
         end
 
-        Document.new(types: types, fields: fields)
+        Document.new(types: types, fields: fields).check_types_defined!
       end
 
       private
@@ -195,6 +204,8 @@ module Natsuzora
                      else
                        raise_current_parse_error("expected ':' or '{'")
                      end
+
+          raise_current_parse_error("duplicate field '#{name}'") if properties.key?(name)
 
           properties[name] = contract
           skip_separators

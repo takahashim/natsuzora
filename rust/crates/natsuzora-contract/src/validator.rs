@@ -45,7 +45,7 @@ pub struct ValidationError {
 /// ```
 pub fn validate(contract: &Contract, data: &serde_json::Value) -> Result<(), ValidationError> {
     let mut path = Vec::new();
-    validate_node(contract, data, &mut path)
+    validate_node(contract, &BTreeMap::new(), data, &mut path)
 }
 
 /// Validate JSON data against a contract file with diff markers.
@@ -64,17 +64,24 @@ pub fn validate_with_target(
     data: &serde_json::Value,
     target: ValidationTarget,
 ) -> Result<(), ValidationError> {
-    // Build the contract for the specified target
-    let contract = build_contract_for_target(file, target)?;
-    validate(&contract, data)
+    // Build the contract for the specified target. Type references stay
+    // unresolved: they are followed lazily while the data is walked, so that
+    // type definitions may be cyclic (`spec/contract.md`, "型の解決").
+    let (contract, type_defs) = build_contract_for_target(file, target)?;
+    let mut path = Vec::new();
+    validate_node(&contract, &type_defs, data, &mut path)
 }
 
-/// Build a resolved Contract from ContractFileWithDiff for the specified target.
+/// Builds the root contract and the available type definitions for the target.
+///
+/// Every type reference reachable from the root must name a type that is
+/// available in the target generation; otherwise the contract is invalid for
+/// that generation whatever the data is (position `$`).
 fn build_contract_for_target(
     file: &ContractFileWithDiff,
     target: ValidationTarget,
-) -> Result<Contract, ValidationError> {
-    // Build type definitions map for the target (excluding unavailable types)
+) -> Result<(Contract, BTreeMap<String, Contract>), ValidationError> {
+    // Type definitions available in the target generation
     let mut type_defs: BTreeMap<String, Contract> = BTreeMap::new();
     for (name, type_def) in &file.types {
         if type_def.is_available(target) {
@@ -82,54 +89,55 @@ fn build_contract_for_target(
         }
     }
 
-    // Build root object properties for the target
+    // Root object properties for the target
     let mut properties: BTreeMap<String, Contract> = BTreeMap::new();
     let mut required: Vec<String> = Vec::new();
 
     for (name, field) in &file.fields {
         if let Some(contract) = field.for_target(target) {
-            // Resolve type references
-            let resolved = resolve_type_refs(contract, &type_defs)?;
-            properties.insert(name.clone(), resolved);
+            properties.insert(name.clone(), contract.clone());
 
             // All present fields are required (loose validation ignores extra fields)
             required.push(name.clone());
         }
     }
 
-    Ok(Contract::Object {
+    let root = Contract::Object {
         required,
         properties,
-    })
+    };
+    let mut visited = std::collections::BTreeSet::new();
+    check_refs(&root, &type_defs, &mut visited)?;
+    Ok((root, type_defs))
 }
 
-/// Resolve TypeRef in a contract using type definitions.
-fn resolve_type_refs(
+/// Checks that every type reference reachable from `contract` is available.
+fn check_refs(
     contract: &Contract,
     type_defs: &BTreeMap<String, Contract>,
-) -> Result<Contract, ValidationError> {
+    visited: &mut std::collections::BTreeSet<String>,
+) -> Result<(), ValidationError> {
     match contract {
-        Contract::TypeRef { name } => type_defs.get(name).cloned().ok_or_else(|| ValidationError {
-            path: String::new(),
-            message: format!("undefined type '{name}'"),
-        }),
-        Contract::Array { items } => Ok(Contract::Array {
-            items: Box::new(resolve_type_refs(items, type_defs)?),
-        }),
-        Contract::Object {
-            required,
-            properties,
-        } => {
-            let mut resolved_props = BTreeMap::new();
-            for (key, value) in properties {
-                resolved_props.insert(key.clone(), resolve_type_refs(value, type_defs)?);
+        Contract::TypeRef { name } => {
+            if !visited.insert(name.clone()) {
+                return Ok(());
             }
-            Ok(Contract::Object {
-                required: required.clone(),
-                properties: resolved_props,
-            })
+            match type_defs.get(name) {
+                Some(def) => check_refs(def, type_defs, visited),
+                None => Err(ValidationError {
+                    path: "$".into(),
+                    message: format!("type '{name}' is not available"),
+                }),
+            }
         }
-        _ => Ok(contract.clone()),
+        Contract::Array { items } => check_refs(items, type_defs, visited),
+        Contract::Object { properties, .. } => {
+            for child in properties.values() {
+                check_refs(child, type_defs, visited)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
     }
 }
 
@@ -167,6 +175,7 @@ fn render_path(path: &[PathSegment]) -> String {
 
 fn validate_node(
     contract: &Contract,
+    type_defs: &BTreeMap<String, Contract>,
     data: &serde_json::Value,
     path: &mut Vec<PathSegment>,
 ) -> Result<(), ValidationError> {
@@ -179,12 +188,26 @@ fn validate_node(
         Contract::Object {
             required,
             properties,
-        } => validate_object(required, properties, data, path),
-        Contract::Array { items } => validate_array(items, data, path),
-        Contract::TypeRef { name } => Err(ValidationError {
-            path: render_path(path),
-            message: format!("unresolved type reference '{name}'"),
-        }),
+        } => validate_object(required, properties, type_defs, data, path),
+        Contract::Array { items } => validate_array(items, type_defs, data, path),
+        Contract::TypeRef { name } => match type_defs.get(name) {
+            Some(def) => validate_node(def, type_defs, data, path),
+            None => Err(ValidationError {
+                path: render_path(path),
+                message: format!("unresolved type reference '{name}'"),
+            }),
+        },
+    }
+}
+
+/// An integer in `-(2^53-1)..=2^53-1` (`spec/contract.md`, "検証"). A float is
+/// not an integer, even when it is whole.
+fn is_safe_integer(data: &serde_json::Value) -> bool {
+    const MAX: i64 = 9_007_199_254_740_991;
+    match (data.as_i64(), data.as_u64()) {
+        (Some(n), _) => (-MAX..=MAX).contains(&n),
+        (None, Some(n)) => n <= MAX as u64,
+        _ => false,
     }
 }
 
@@ -221,7 +244,7 @@ fn validate_scalar(
                 false
             }
         }
-        ScalarType::Integer => data.is_i64() || data.is_u64(),
+        ScalarType::Integer => is_safe_integer(data),
         ScalarType::Bool => data.is_boolean(),
         ScalarType::Scalar => {
             if let Some(s) = data.as_str() {
@@ -233,7 +256,7 @@ fn validate_scalar(
                 }
                 true
             } else {
-                data.is_i64() || data.is_u64()
+                is_safe_integer(data)
             }
         }
     };
@@ -251,6 +274,7 @@ fn validate_scalar(
 fn validate_object(
     required: &[String],
     properties: &BTreeMap<String, Contract>,
+    type_defs: &BTreeMap<String, Contract>,
     data: &serde_json::Value,
     path: &mut Vec<PathSegment>,
 ) -> Result<(), ValidationError> {
@@ -273,7 +297,7 @@ fn validate_object(
     for (key, child_contract) in properties {
         if let Some(value) = obj.get(key) {
             path.push(PathSegment::Key(key.clone()));
-            validate_node(child_contract, value, path)?;
+            validate_node(child_contract, type_defs, value, path)?;
             path.pop();
         }
     }
@@ -282,6 +306,7 @@ fn validate_object(
 
 fn validate_array(
     items: &Contract,
+    type_defs: &BTreeMap<String, Contract>,
     data: &serde_json::Value,
     path: &mut Vec<PathSegment>,
 ) -> Result<(), ValidationError> {
@@ -291,7 +316,7 @@ fn validate_array(
     })?;
     for (idx, value) in arr.iter().enumerate() {
         path.push(PathSegment::Index(idx));
-        validate_node(items, value, path)?;
+        validate_node(items, type_defs, value, path)?;
         path.pop();
     }
     Ok(())
