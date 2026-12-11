@@ -1,0 +1,4 @@
+# When resolving, prefer the versions of dependencies whose rust-version this
+# workspace supports (Cargo 1.84 and later; older Cargo ignores this setting).
+[resolver]
+incompatible-rust-versions = "fallback"

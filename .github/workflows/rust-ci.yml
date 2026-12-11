@@ -29,11 +29,11 @@ jobs:
           workspaces: rust -> target
 
       - name: Run Rust tests
-        run: cargo test --workspace --exclude natsuzora-difftest
+        run: cargo test --locked --workspace --exclude natsuzora-difftest
 
   msrv:
     # The rust-version in each Cargo.toml: natsuzora 1.77, natsuzora-contract 1.85.
-    # Cargo.lock is not committed, so this checks the newest dependencies, as a user gets them.
+    # With the dependencies of Cargo.lock; nightly.yml checks the newest (latest-deps).
     name: Minimum Rust versions
     runs-on: ubuntu-latest
     defaults:
@@ -54,10 +54,10 @@ jobs:
           toolchain: "1.85"
 
       - name: natsuzora with Rust 1.77
-        run: cargo +1.77 check -p natsuzora
+        run: cargo +1.77 check --locked -p natsuzora
 
       - name: natsuzora-contract with Rust 1.85
-        run: cargo +1.85 check -p natsuzora-contract
+        run: cargo +1.85 check --locked -p natsuzora-contract
 
   difftest:
     name: Differential Tests (Rust vs Ruby)
@@ -84,5 +84,5 @@ jobs:
         working-directory: ruby
 
       - name: Run differential tests
-        run: cargo test -p natsuzora-difftest
+        run: cargo test --locked -p natsuzora-difftest
         working-directory: rust

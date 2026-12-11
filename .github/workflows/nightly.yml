@@ -82,6 +82,42 @@ jobs:
             rust/crates/natsuzora-difftest/tests/*.proptest-regressions
           if-no-files-found: ignore
 
+  latest-deps:
+    # Cargo.lock の依存ではなく、利用者が得る最新の依存で、テストと、宣言した最低の Rust の版
+    # （rust-version）でのビルドを確かめる。失敗しても issue は立てない（report は difftest だけを見る）。
+    name: Latest dependencies
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: rust
+    env:
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: allow
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.77"
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.85"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Update to the newest dependencies
+        run: cargo update --verbose
+
+      - name: Test
+        run: cargo test --workspace --exclude natsuzora-difftest
+
+      - name: natsuzora with Rust 1.77
+        run: cargo +1.77 check -p natsuzora
+
+      - name: natsuzora-contract with Rust 1.85
+        run: cargo +1.85 check -p natsuzora-contract
+
   report:
     name: Open an issue on a divergence
     needs: difftest
