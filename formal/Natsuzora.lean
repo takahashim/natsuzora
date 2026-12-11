@@ -54,3 +54,4 @@ import Natsuzora.Contract.Parse
 import Natsuzora.Contract.Validate
 import Natsuzora.Contract.Run
 import Natsuzora.Contract.LexProofs
+import Natsuzora.Contract.ValidateProofs

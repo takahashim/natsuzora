@@ -104,6 +104,9 @@ mutual
         BadItems defs t xs 0 p q → Bad defs (.arr t) (.arr xs) p q
     | ref (k : String) (ps : Props) (v : Value) (p q : String) :
         lookupType k defs = some ps → Bad defs (.obj ps) v p q → Bad defs (.ref k) v p q
+    /-- 型定義が見つからない参照。型の確認（`RefsAvailable`）が先に誤りにするので、ここには来ない。 -/
+    | refMissing (k : String) (v : Value) (p : String) :
+        lookupType k defs = none → Bad defs (.ref k) v p p
 
   inductive BadItems (defs : List (String × Props)) : Ty → List Value → Nat → String → String → Prop where
     | head (t : Ty) (x : Value) (xs : List Value) (i : Nat) (p q : String) :
