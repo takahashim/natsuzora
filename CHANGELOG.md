@@ -19,6 +19,12 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   longer copies its array, and a partial is parsed once per render and
   shared rather than copied at each include. Long lists render about twice
   as fast (`rust/docs/engine-design.md`).
+- Rust: `render` and the `render*` functions borrow the data
+  (`&serde_json::Value`) instead of taking it by value, and read it as it
+  is instead of converting it to an internal value type first. Callers
+  pass `&data` and no longer clone data they keep. Forbidden values
+  (spec 3.2) are still rejected before evaluation, in one pass over the
+  data.
 
 ### Fixed
 - Rust: the location of a parse error from `Natsuzora::parse` and from a

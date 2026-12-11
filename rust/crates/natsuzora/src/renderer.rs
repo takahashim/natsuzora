@@ -10,7 +10,8 @@ use crate::context::Context;
 use crate::error::{NatsuzoraError, Result};
 use crate::html_escape;
 use crate::template_loader::TemplateLoader;
-use crate::value::{Text, Value};
+use crate::value::{check_data, is_truthy, text, type_name, Text};
+use serde_json::Value;
 use std::fmt::Write as _;
 
 /// Renderer for evaluating Natsuzora AST
@@ -24,8 +25,10 @@ impl Renderer {
         Self { template_loader }
     }
 
-    /// Render a template with the given data
+    /// Render a template with the given data. The data is checked for
+    /// forbidden values (spec 3.2) before anything is evaluated.
     pub fn render(&mut self, template: &Template, data: &Value) -> Result<String> {
+        check_data(data)?;
         let mut context = Context::new(data)?;
         let mut out = String::new();
         self.render_nodes(template.nodes(), &mut context, &mut out)?;
@@ -44,11 +47,11 @@ impl Renderer {
                 AstNode::Variable(n) => render_variable(n, context, out)?,
                 AstNode::Unsecure(n) => {
                     let value = context.resolve(n.path.segments(), n.location)?;
-                    write_text(value.text(Modifier::None)?, out, false);
+                    write_text(text(value, Modifier::None)?, out, false);
                 }
                 AstNode::If(n) => {
                     let value = context.resolve(n.condition.segments(), n.location)?;
-                    let branch = if value.is_truthy() {
+                    let branch = if is_truthy(value) {
                         Some(&n.then_branch)
                     } else {
                         n.else_branch.as_ref()
@@ -59,7 +62,7 @@ impl Renderer {
                 }
                 AstNode::Unless(n) => {
                     let value = context.resolve(n.condition.segments(), n.location)?;
-                    if !value.is_truthy() {
+                    if !is_truthy(value) {
                         self.render_nodes(&n.body, context, out)?;
                     }
                 }
@@ -80,7 +83,7 @@ impl Renderer {
             Value::Array(items) => items,
             other => {
                 return Err(NatsuzoraError::TypeError {
-                    message: format!("Expected array, got {}", other.type_name()),
+                    message: format!("Expected array, got {}", type_name(other)),
                 });
             }
         };
@@ -161,7 +164,7 @@ impl Renderer {
 
 fn render_variable(node: &VariableNode, context: &Context<'_>, out: &mut String) -> Result<()> {
     let value = context.resolve(node.path.segments(), node.location)?;
-    write_text(value.text(node.modifier)?, out, true);
+    write_text(text(value, node.modifier)?, out, true);
     Ok(())
 }
 

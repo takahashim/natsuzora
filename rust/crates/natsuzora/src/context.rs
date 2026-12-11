@@ -2,14 +2,13 @@
 //! of `each` and `include`, borrowed from the data for the whole render.
 
 use crate::error::{Location, NatsuzoraError, Result};
-use crate::value::Value;
-use std::collections::HashMap;
+use serde_json::{Map, Value};
 
 /// The names visible at a point of the template. Bindings are pushed and
 /// popped in a stack; a name is looked up from the innermost binding out,
 /// then in the root data.
 pub struct Context<'d> {
-    root: &'d HashMap<String, Value>,
+    root: &'d Map<String, Value>,
     locals: Vec<(String, &'d Value)>,
 }
 
@@ -110,6 +109,7 @@ fn access_property<'d>(value: &'d Value, key: &str, location: Location) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn loc() -> Location {
         Location::new(1, 1, 0)
@@ -120,14 +120,7 @@ mod tests {
     }
 
     fn root() -> Value {
-        let user = HashMap::from([(
-            "email".to_string(),
-            Value::String("alice@example.com".to_string()),
-        )]);
-        Value::Object(HashMap::from([
-            ("name".to_string(), Value::String("Alice".to_string())),
-            ("user".to_string(), Value::Object(user)),
-        ]))
+        json!({"name": "Alice", "user": {"email": "alice@example.com"}})
     }
 
     #[test]
@@ -135,7 +128,7 @@ mod tests {
         let data = root();
         let ctx = Context::new(&data).unwrap();
         let value = ctx.resolve(&path(&["name"]), loc()).unwrap();
-        assert_eq!(value, &Value::String("Alice".to_string()));
+        assert_eq!(value, "Alice");
     }
 
     #[test]
@@ -143,7 +136,7 @@ mod tests {
         let data = root();
         let ctx = Context::new(&data).unwrap();
         let value = ctx.resolve(&path(&["user", "email"]), loc()).unwrap();
-        assert_eq!(value, &Value::String("alice@example.com".to_string()));
+        assert_eq!(value, "alice@example.com");
     }
 
     #[test]
@@ -155,7 +148,7 @@ mod tests {
 
     #[test]
     fn test_root_must_be_object() {
-        let data = Value::Array(vec![]);
+        let data = json!([]);
         assert!(matches!(
             Context::new(&data),
             Err(NatsuzoraError::TypeError { .. })
@@ -165,7 +158,7 @@ mod tests {
     #[test]
     fn test_bindings() {
         let data = root();
-        let (one, two) = (Value::Integer(1), Value::Integer(2));
+        let (one, two) = (json!(1), json!(2));
         let mut ctx = Context::new(&data).unwrap();
 
         ctx.push("item", &one);
@@ -180,7 +173,7 @@ mod tests {
     #[test]
     fn test_shadowing() {
         let data = root();
-        let one = Value::Integer(1);
+        let one = json!(1);
         let mut ctx = Context::new(&data).unwrap();
 
         assert!(matches!(
@@ -199,7 +192,7 @@ mod tests {
     fn test_binding_hides_root() {
         // Include arguments are bound without the shadowing check.
         let data = root();
-        let bob = Value::String("Bob".to_string());
+        let bob = json!("Bob");
         let mut ctx = Context::new(&data).unwrap();
         ctx.push("name", &bob);
         assert_eq!(ctx.resolve(&path(&["name"]), loc()).unwrap(), &bob);

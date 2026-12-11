@@ -4,7 +4,7 @@
 //! tests check against the templates' contracts (`fixtures/contexts/`). Rendering takes the data
 //! by value, so each iteration gets a fresh copy made outside the timing.
 
-use criterion::{criterion_group, criterion_main, BatchSize, Criterion, Throughput};
+use criterion::{criterion_group, criterion_main, Criterion, Throughput};
 use natsuzora::Natsuzora;
 use serde_json::{json, Value};
 use std::hint::black_box;
@@ -95,17 +95,9 @@ fn render(c: &mut Criterion) {
     for (label, name, data) in pages {
         let source = read(&templates_dir().join(format!("{name}.ntzr")));
         let tpl = Natsuzora::parse_with_includes(&source, templates_dir()).unwrap();
-        let out = tpl
-            .render(data.clone())
-            .unwrap_or_else(|e| panic!("{label}: {e}"));
+        let out = tpl.render(&data).unwrap_or_else(|e| panic!("{label}: {e}"));
         group.throughput(Throughput::Bytes(out.len() as u64));
-        group.bench_function(label, |b| {
-            b.iter_batched(
-                || data.clone(),
-                |d| tpl.render(d).unwrap(),
-                BatchSize::SmallInput,
-            )
-        });
+        group.bench_function(label, |b| b.iter(|| tpl.render(&data).unwrap()));
     }
 
     // A long list: 10,000 rows of three variables and an `if`.
@@ -116,15 +108,9 @@ fn render(c: &mut Criterion) {
         .collect();
     let data = json!({ "works": rows });
     let tpl = Natsuzora::parse(source).unwrap();
-    let out = tpl.render(data.clone()).unwrap();
+    let out = tpl.render(&data).unwrap();
     group.throughput(Throughput::Bytes(out.len() as u64));
-    group.bench_function("list_10000_rows", |b| {
-        b.iter_batched(
-            || data.clone(),
-            |d| tpl.render(d).unwrap(),
-            BatchSize::LargeInput,
-        )
-    });
+    group.bench_function("list_10000_rows", |b| b.iter(|| tpl.render(&data).unwrap()));
     group.finish();
 }
 

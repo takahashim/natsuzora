@@ -17,7 +17,7 @@ use serde_json::json;
 
 let html = natsuzora::render(
     "Hello, {[ name ]}!",
-    json!({"name": "World"}),
+    &json!({"name": "World"}),
 ).unwrap();
 assert_eq!(html, "Hello, World!");
 ```
@@ -29,7 +29,7 @@ use serde_json::json;
 
 let html = natsuzora::render(
     "{[!unsecure trusted_html ]}",
-    json!({"trusted_html": "<strong>OK</strong>"}),
+    &json!({"trusted_html": "<strong>OK</strong>"}),
 ).unwrap();
 assert_eq!(html, "<strong>OK</strong>");
 ```
@@ -41,7 +41,7 @@ use serde_json::json;
 
 let html = natsuzora::render_with_includes(
     "{[!include /components/header ]}",
-    json!({}),
+    &json!({}),
     "templates/shared",
 ).unwrap();
 ```

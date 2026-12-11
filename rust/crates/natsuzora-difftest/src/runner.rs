@@ -13,11 +13,11 @@ pub fn run_rust(case: &TestCase) -> Outcome {
     let template = case.template_bytes();
     let partials = case.partial_bytes();
     let result = if partials.is_empty() {
-        natsuzora::render_bytes(&template, case.data.clone())
+        natsuzora::render_bytes(&template, &case.data)
     } else {
         let dir = tempfile::tempdir().expect("failed to create tempdir for partials");
         materialize_partials(dir.path(), &partials);
-        natsuzora::render_bytes_with_includes(&template, case.data.clone(), dir.path())
+        natsuzora::render_bytes_with_includes(&template, &case.data, dir.path())
     };
 
     match result {

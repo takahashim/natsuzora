@@ -12,7 +12,7 @@
 //!
 //! let result = natsuzora::render(
 //!     "Hello, {[ name ]}!",
-//!     json!({"name": "World"}),
+//!     &json!({"name": "World"}),
 //! ).unwrap();
 //!
 //! assert_eq!(result, "Hello, World!");
@@ -36,7 +36,6 @@ pub use error::{NatsuzoraError, Result};
 
 use renderer::Renderer;
 use template_loader::TemplateLoader;
-use value::Value;
 
 use std::path::Path;
 
@@ -55,7 +54,7 @@ impl Natsuzora {
     /// use serde_json::json;
     ///
     /// let tmpl = natsuzora::Natsuzora::parse("Hello, {[ name ]}!").unwrap();
-    /// let result = tmpl.render(json!({"name": "Alice"})).unwrap();
+    /// let result = tmpl.render(&json!({"name": "Alice"})).unwrap();
     /// assert_eq!(result, "Hello, Alice!");
     /// ```
     pub fn parse(source: &str) -> Result<Self> {
@@ -99,15 +98,14 @@ impl Natsuzora {
     }
 
     /// Render the template with the given JSON data
-    pub fn render(&self, data: serde_json::Value) -> Result<String> {
-        let value = Value::from_json(data)?;
+    pub fn render(&self, data: &serde_json::Value) -> Result<String> {
         let loader = self
             .include_root
             .as_ref()
             .map(TemplateLoader::new)
             .transpose()?;
         let mut renderer = Renderer::new(loader);
-        renderer.render(&self.template, &value)
+        renderer.render(&self.template, data)
     }
 
     /// Get a reference to the parsed template
@@ -136,14 +134,14 @@ pub(crate) fn decode_utf8(bytes: &[u8]) -> Result<&str> {
 
 /// Convenience function: parse and render bytes in one call.
 /// Bytes that are not valid UTF-8 are a parse error (spec 2.0).
-pub fn render_bytes(source: &[u8], data: serde_json::Value) -> Result<String> {
+pub fn render_bytes(source: &[u8], data: &serde_json::Value) -> Result<String> {
     Natsuzora::parse_bytes(source)?.render(data)
 }
 
 /// Convenience function: parse and render bytes with include support.
 pub fn render_bytes_with_includes(
     source: &[u8],
-    data: serde_json::Value,
+    data: &serde_json::Value,
     include_root: impl AsRef<Path>,
 ) -> Result<String> {
     Natsuzora::parse_bytes_with_includes(source, include_root)?.render(data)
@@ -158,12 +156,12 @@ pub fn render_bytes_with_includes(
 ///
 /// let result = natsuzora::render(
 ///     "Hello, {[ name ]}!",
-///     json!({"name": "World"}),
+///     &json!({"name": "World"}),
 /// ).unwrap();
 ///
 /// assert_eq!(result, "Hello, World!");
 /// ```
-pub fn render(source: &str, data: serde_json::Value) -> Result<String> {
+pub fn render(source: &str, data: &serde_json::Value) -> Result<String> {
     Natsuzora::parse(source)?.render(data)
 }
 
@@ -176,13 +174,13 @@ pub fn render(source: &str, data: serde_json::Value) -> Result<String> {
 ///
 /// let result = natsuzora::render_with_includes(
 ///     "{[!include /components/header]}",
-///     json!({}),
+///     &json!({}),
 ///     "templates/shared",
 /// ).unwrap();
 /// ```
 pub fn render_with_includes(
     source: &str,
-    data: serde_json::Value,
+    data: &serde_json::Value,
     include_root: impl AsRef<Path>,
 ) -> Result<String> {
     Natsuzora::parse_with_includes(source, include_root)?.render(data)
@@ -197,10 +195,10 @@ mod tests {
     fn test_template_reuse() {
         let tmpl = Natsuzora::parse("Hello, {[ name ]}!").unwrap();
 
-        let result1 = tmpl.render(json!({"name": "Alice"})).unwrap();
+        let result1 = tmpl.render(&json!({"name": "Alice"})).unwrap();
         assert_eq!(result1, "Hello, Alice!");
 
-        let result2 = tmpl.render(json!({"name": "Bob"})).unwrap();
+        let result2 = tmpl.render(&json!({"name": "Bob"})).unwrap();
         assert_eq!(result2, "Hello, Bob!");
     }
 

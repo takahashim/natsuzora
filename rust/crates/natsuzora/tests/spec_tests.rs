@@ -109,9 +109,9 @@ fn run_test_case(case: &TestCase) {
     let template = template_bytes(case);
     let result = if let Some(partials) = partial_bytes(case) {
         let dir = setup_partials(&partials);
-        render_bytes_with_includes(&template, case.data.clone(), dir.path())
+        render_bytes_with_includes(&template, &case.data, dir.path())
     } else {
-        render_bytes(&template, case.data.clone())
+        render_bytes(&template, &case.data)
     };
 
     if let Some(expected) = &case.expected {
