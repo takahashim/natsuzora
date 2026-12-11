@@ -76,8 +76,8 @@ type PostMeta {
 # post {
 #   author: Author
 #   body: []{
-#     paragraph: scalar
-#     quote: scalar
+#     paragraph: scalar?
+#     quote: scalar?
 #   }
 #   categories: []scalar
 #   published_at: scalar

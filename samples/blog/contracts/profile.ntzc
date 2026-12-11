@@ -1,9 +1,26 @@
 # profile.ntzr のコントラクト
 
-type Navigation { label: scalar, url: scalar }
-type Category { count: scalar, name: scalar, slug: scalar }
-type Copyright { owner: scalar, year: scalar }
-type Featured { excerpt: scalar, title: scalar, url: scalar }
+type Navigation {
+  label: scalar
+  url: scalar
+}
+
+type Category {
+  count: scalar
+  name: scalar
+  slug: scalar
+}
+
+type Copyright {
+  owner: scalar
+  year: scalar
+}
+
+type Featured {
+  excerpt: scalar
+  title: scalar
+  url: scalar
+}
 
 site {
   categories: []Category
