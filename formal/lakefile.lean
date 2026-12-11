@@ -16,6 +16,10 @@ lean_exe worker where
   root := `Worker.Main
   moreLeanArgs := #["-M", "3072", "-j", "1"]
 
+lean_exe contract_worker where
+  root := `Worker.ContractMain
+  moreLeanArgs := #["-M", "3072", "-j", "1"]
+
 lean_exe enum where
   root := `Enum.Main
   moreLeanArgs := #["-M", "3072", "-j", "1"]

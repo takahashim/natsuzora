@@ -89,7 +89,8 @@ cd rust
 cargo test -p natsuzora-difftest --test contract_differential
 # 環境変数
 #   NATSUZORA_CONTRACT_DIFFTEST_RUBY_CMD   Ruby ワーカーの起動コマンド（空白区切り、リポジトリのルートで実行）
-#   NATSUZORA_CONTRACT_DIFFTEST_LEAN_CMD   Lean ワーカー（あれば、第 3 の実装として比べる）
+#   NATSUZORA_CONTRACT_DIFFTEST_LEAN_CMD   Lean ワーカー（あれば、第 3 の実装として比べる）。
+#                                          cd formal && lake build contract_worker のあと、formal/.lake/build/bin/contract_worker
 #   NATSUZORA_CONTRACT_DIFFTEST_CASES      JSONL のケース
 #   PROPTEST_CASES                          生成器のケース数
 ```

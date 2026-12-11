@@ -32,6 +32,8 @@ cargo build --release # リリースビルド
 cd rust
 cargo test -p natsuzora-difftest --test contract_differential   # Rust と Ruby（と、あれば Lean）の照合。仕様は spec/contract-difftest.md
 cargo run -q -p natsuzora-difftest --example contract_survey 3000  # 乖離の種類ごとの例を一覧する
+# Lean ワーカー（formal/ で lake build contract_worker）を第 3 の実装に加える
+NATSUZORA_CONTRACT_DIFFTEST_LEAN_CMD=formal/.lake/build/bin/contract_worker cargo test -p natsuzora-difftest --test contract_differential
 ```
 
 ### Ruby
