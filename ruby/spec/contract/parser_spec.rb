@@ -106,8 +106,12 @@ RSpec.describe Natsuzora::Contract::Parser do
 
     it 'raises error for cyclic type reference' do
       schema = <<~SCHEMA
-        type A { ref: B }
-        type B { ref: A }
+        type A {
+          ref: B
+        }
+        type B {
+          ref: A
+        }
         root: A
       SCHEMA
       expect { Natsuzora::Contract.parse(schema) }.to raise_error(

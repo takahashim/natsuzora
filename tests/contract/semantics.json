@@ -677,6 +677,23 @@
       "name": "an undefined type only the next generation of a type refers to",
       "schema": "type T {\n  + x: Missing\n}\nt: T\n",
       "should_parse": false
-    }
+    },
+    {"name": "two fields on one line", "schema": "a: string b: string\n", "should_parse": false},
+    {"name": "two fields on one line inside a block", "schema": "a {\n  b: string c: string\n}\n", "should_parse": false},
+    {"name": "a block on one line", "schema": "a { b: string }\n", "should_parse": false},
+    {"name": "the first field of a block on the line of the brace", "schema": "a { b: string\n}\n", "should_parse": false},
+    {"name": "a closing brace on the line of the last field", "schema": "a {\n  b: string }\n", "should_parse": false},
+    {"name": "a type definition on one line", "schema": "type T { x: string }\nt: T\n", "should_parse": false},
+    {"name": "an array block on one line", "schema": "a: []{ b: string }\n", "should_parse": false},
+    {"name": "an empty type definition on two lines", "schema": "type T {\n}\n", "should_parse": true},
+    {"name": "an empty block", "schema": "a {}\nb { }\n", "should_parse": true},
+    {"name": "an empty block on two lines", "schema": "a {\n}\n", "should_parse": true},
+    {"name": "a comment after a field", "schema": "a: string # c\nb: string\n", "should_parse": true},
+    {"name": "a comment after the brace", "schema": "a { # c\n  b: string\n}\n", "should_parse": true},
+    {"name": "a comment line inside a block", "schema": "a {\n  # c\n  b: string\n}\n", "should_parse": true},
+    {"name": "no newline at the end of the file", "schema": "a: string", "should_parse": true},
+    {"name": "carriage returns", "schema": "a {\r\n  b: string\r\n}\r\n", "should_parse": true},
+    {"name": "marked fields on their own lines", "schema": "+ a: string\n- b: string\n* c: integer -> scalar\n", "should_parse": true},
+    {"name": "a marker and its field on separate lines", "schema": "+\na: string\n", "should_parse": false}
   ]
 }

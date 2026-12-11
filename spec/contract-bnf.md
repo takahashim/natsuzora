@@ -4,12 +4,12 @@
 
 ```bnf
 contract_file     ::= type_section root_section
-type_section      ::= (type_def | comment | separator)*
-root_section      ::= (field | comment | separator)*
-type_def          ::= add_remove_marker? "type" type_name "{" field_list "}"
-field_list        ::= (field | comment | separator)*
+type_section      ::= (type_def? line_end)*
+root_section      ::= (field? line_end)* (field? comment?)
+type_def          ::= add_remove_marker? "type" type_name block
+field_list        ::= (field? line_end)*
 field             ::= diff_marker? field_name (block | ":" type_expr)
-block             ::= "{" field_list "}"
+block             ::= "{" (line_end field_list)? "}"
 type_expr         ::= type_change | type
 type_change       ::= type "->" type
 type              ::= array_type | scalar_type | type_name
@@ -21,8 +21,8 @@ diff_marker       ::= "+" | "-" | "*"
 add_remove_marker ::= "+" | "-"
 type_name         ::= upper_letter (letter | digit | "_")*
 field_name        ::= lower_letter (letter | digit | "_")*
-separator         ::= newline
-comment           ::= "#" (any character except newline)* newline?
+line_end          ::= comment? newline
+comment           ::= "#" (any character except newline)*
 newline           ::= LF | CR LF
 upper_letter      ::= "A"-"Z"
 lower_letter      ::= "a"-"z"
@@ -39,8 +39,10 @@ digit             ::= "0"-"9"
 
 ### フィールド区切り
 
-- **改行**がフィールド区切りとして機能
-- 連続した改行（空行）は無視
+- フィールドと型定義は、1 行に 1 つ。行の先頭から始め（`line_end` のあとに続ける）、行の終わり（`line_end`）で終える
+- ブロックの `}` は、行の先頭に置く。中身のないブロックは `{}` か `{ }`
+- 空行は無視
+- 文法のうえでは、ファイルの最後の行の改行は省ける（`root_section` の最後の `field? comment?`）
 
 ### コメント
 
@@ -215,6 +217,7 @@ field_name ":" array_type
 6. 予期しない文字がある
 7. 型名がフィールド名の位置に使用されている（大文字始まり）
 8. フィールド名が型名の位置に使用されている（小文字始まりの型参照）
+9. フィールドが行の先頭から始まっていない、または `}` が行の先頭にない（「フィールド区切り」）
 
 **注意**: `type` はコンテキストキーワードであり、`type: string` や `type { }` のようにフィールド名として使用できる。`type User { }` のパターンのみが型定義として認識される。
 

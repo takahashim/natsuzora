@@ -68,7 +68,7 @@ RSpec.describe Natsuzora::Contract::Validator do
     end
 
     it 'reports correct path in error' do
-      contract = Natsuzora::Contract.parse('items: []{ title: string }')
+      contract = Natsuzora::Contract.parse("items: []{\n  title: string\n}\n")
       expect { Natsuzora::Contract.validate(contract, { 'items' => [{ 'title' => 123 }] }) }
         .to raise_error(Natsuzora::Contract::ValidationError) do |error|
           expect(error.path).to eq('$.items[0].title')
@@ -77,7 +77,7 @@ RSpec.describe Natsuzora::Contract::Validator do
 
     it 'rejects data nested deeper than MAX_VALIDATE_DEPTH' do
       depth = Natsuzora::Contract::Validator::MAX_VALIDATE_DEPTH + 5
-      schema = "#{'x { ' * depth}leaf: string#{' }' * depth}"
+      schema = "#{"x {\n" * depth}leaf: string\n#{"}\n" * depth}"
       contract = Natsuzora::Contract.parse(schema)
       data = depth.times.inject({ 'leaf' => 'ok' }) { |acc, _| { 'x' => acc } }
       expect { Natsuzora::Contract.validate(contract, data) }

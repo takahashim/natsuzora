@@ -29,6 +29,8 @@ module Natsuzora
         # and for errors that point back at the just-read identifier (e.g. unknown scalar type).
         @last_line = 1
         @last_col = 1
+        # Type of the most recently consumed token (nil before the first one)
+        @prev_type = nil
       end
 
       # Parse the entire contract file.
@@ -38,6 +40,7 @@ module Natsuzora
         skip_separators
 
         while type_definition?
+          check_line_start
           type_name, contract = parse_type_def
           raise_current_parse_error("duplicate type '#{type_name}'") if types.key?(type_name)
 
@@ -63,6 +66,7 @@ module Natsuzora
         skip_separators
 
         until eof?
+          check_line_start
           marker = try_parse_diff_marker
 
           if type_definition?
@@ -109,6 +113,7 @@ module Natsuzora
 
       def advance
         @last_line, @last_col = @stream.line_col unless eof?
+        @prev_type = current_type unless eof?
         text = @stream.text
         @stream.advance
         text
@@ -119,6 +124,21 @@ module Natsuzora
 
         line, col = @stream.line_col
         raise ParseError.new("unexpected character '#{@stream.text}'", line, col)
+      end
+
+      # A field (or type definition) starts on a new line (`spec/contract.md`, "フィールド区切り").
+      def check_line_start
+        return if @prev_type.nil? || @prev_type == :NEWLINE
+
+        raise_current_parse_error('a field must start on a new line')
+      end
+
+      # A `}` that closes a block is on its own line, or follows the `{` of an empty block.
+      def check_block_end
+        return unless !eof? && current_type == :CLOSE_BRACE
+        return if @prev_type == :NEWLINE || @prev_type == :OPEN_BRACE
+
+        raise_current_parse_error("'}' must be on its own line")
       end
 
       def skip_separators
@@ -212,6 +232,7 @@ module Natsuzora
           skip_separators
           break if eof? || current_type == :CLOSE_BRACE
 
+          check_line_start
           marker = diff ? try_parse_diff_marker : nil
           name = expect_identifier
           raise_current_parse_error("duplicate field '#{name}'") if current.key?(name) || following.key?(name)
@@ -227,6 +248,7 @@ module Natsuzora
           end
           skip_separators
         end
+        check_block_end
 
         [AST::Record.new(current, current_required), AST::Record.new(following, following_required)]
       end

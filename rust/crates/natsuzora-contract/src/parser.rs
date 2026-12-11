@@ -213,6 +213,10 @@ struct Parser<'a> {
     peeked: Option<Token>,
     line: usize,
     column: usize,
+    /// The last consumed token was a newline (or nothing was consumed yet)
+    prev_newline: bool,
+    /// The last consumed token was `{`
+    prev_open_brace: bool,
     /// Type definitions collected during parsing
     types: BTreeMap<String, Contract>,
 }
@@ -229,6 +233,8 @@ impl<'a> Parser<'a> {
             peeked: None,
             line,
             column,
+            prev_newline: true,
+            prev_open_brace: false,
             types: BTreeMap::new(),
         })
     }
@@ -250,7 +256,34 @@ impl<'a> Parser<'a> {
             self.lexer.next_token()?
         };
         let prev = std::mem::replace(&mut self.current, next);
+        self.prev_newline = matches!(prev, Token::Newline);
+        self.prev_open_brace = matches!(prev, Token::OpenBrace);
         Ok(prev)
+    }
+
+    /// A field (or type definition) starts on a new line
+    /// (`spec/contract.md`, "フィールド区切り").
+    fn check_line_start(&self) -> Result<(), ParseError> {
+        if self.prev_newline {
+            return Ok(());
+        }
+        Err(ParseError {
+            message: "a field must start on a new line".into(),
+            line: self.line,
+            column: self.column,
+        })
+    }
+
+    /// A `}` that closes a block is on its own line, or follows `{` of an empty block.
+    fn check_block_end(&self) -> Result<(), ParseError> {
+        if !matches!(self.current, Token::CloseBrace) || self.prev_newline || self.prev_open_brace {
+            return Ok(());
+        }
+        Err(ParseError {
+            message: "'}' must be on its own line".into(),
+            line: self.line,
+            column: self.column,
+        })
     }
 
     fn skip_separators(&mut self) -> Result<(), ParseError> {
@@ -319,6 +352,7 @@ impl<'a> Parser<'a> {
 
         // Parse type definitions
         while self.is_type_definition()? {
+            self.check_line_start()?;
             self.parse_type_def()?;
             self.skip_separators()?;
         }
@@ -401,6 +435,7 @@ impl<'a> Parser<'a> {
             if matches!(self.current, Token::Eof) {
                 break;
             }
+            self.check_line_start()?;
 
             // Check for diff marker
             let marker = self.try_parse_diff_marker()?;
@@ -598,6 +633,7 @@ impl<'a> Parser<'a> {
                 break;
             }
 
+            self.check_line_start()?;
             let marker = if diff { self.try_parse_diff_marker()? } else { None };
             let name = self.expect_identifier()?;
             if !seen.insert(name.clone()) {
@@ -618,6 +654,7 @@ impl<'a> Parser<'a> {
             }
             self.skip_separators()?;
         }
+        self.check_block_end()?;
 
         Ok((
             Contract::Object { required: cur_required, properties: cur },
@@ -1279,7 +1316,9 @@ mod tests {
     fn parses_multiple_type_definitions() {
         let contract = parse(
             r#"
-            type Author { name: string }
+            type Author {
+                name: string
+            }
             type Comment {
                 body: string
                 author: Author
@@ -1446,7 +1485,7 @@ name: string
     #[test]
     fn parses_type_as_field_name_object() {
         // "type" followed by "{" should be parsed as a field with inline object
-        let contract = parse("type { name: string }").unwrap();
+        let contract = parse("type {\n  name: string\n}\n").unwrap();
         match contract {
             Contract::Object { properties, .. } => {
                 assert!(properties.contains_key("type"));

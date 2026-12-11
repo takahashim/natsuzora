@@ -9,15 +9,41 @@ import Natsuzora.Contract.Lex
 
 namespace Natsuzora.Contract
 
-abbrev PM := StateT (List Tok) Option
+/-- パースの状態：残りのトークンと、直前に消費したトークンの種類（改行か、`{` か）。 -/
+structure PS where
+  prevNl : Bool
+  prevLb : Bool
+  rest : List Tok
+
+abbrev PM := StateT PS Option
 
 def fail : PM α := fun _ => none
 
-def peek : PM (Option Tok) := do return (← get).head?
+def peek : PM (Option Tok) := do return (← get).rest.head?
 
-def adv : PM Unit := modify List.tail
+def adv : PM Unit :=
+  modify fun s => match s.rest with
+    | [] => s
+    | t :: r => ⟨t == .newline, t == .lbrace, r⟩
 
-def skipSeps : PM Unit := modify (List.dropWhile fun t => t == .newline || t == .comment)
+/-- 改行とコメントを読み飛ばす。 -/
+def skipGo : Bool → Bool → List Tok → PS
+  | pn, pl, [] => ⟨pn, pl, []⟩
+  | pn, pl, t :: r =>
+    if t == .newline then skipGo true false r
+    else if t == .comment then skipGo false false r
+    else ⟨pn, pl, t :: r⟩
+
+def skipSeps : PM Unit := modify fun s => skipGo s.prevNl s.prevLb s.rest
+
+/-- フィールド（と型定義）は、新しい行で始まる（`spec/contract.md`、「フィールド区切り」）。 -/
+def checkLineStart : PM Unit := do
+  if (← get).prevNl then pure () else fail
+
+/-- ブロックを閉じる `}` は、行の先頭にあるか、空のブロックの `{` の直後にある。 -/
+def checkBlockEnd : PM Unit := do
+  let s ← get
+  if s.prevNl || s.prevLb then pure () else fail
 
 def expectTok (t : Tok) : PM Unit := do
   if (← peek) == some t then adv else fail
@@ -41,7 +67,7 @@ def tryMarker : PM (Option Marker) := do
 
 /-- `type` に型名が続く。 -/
 def isTypeDef : PM Bool := do
-  match ← get with
+  match (← get).rest with
   | .ident "type" :: .typeName _ :: _ => return true
   | _ => return false
 
@@ -117,8 +143,9 @@ mutual
       skipSeps
       match ← peek with
       | none => return (cur, nxt)
-      | some .rbrace => return (cur, nxt)
+      | some .rbrace => checkBlockEnd; return (cur, nxt)
       | _ =>
+        checkLineStart
         let marker ← tryMarker
         let name ← expectIdent
         if cur.has name || nxt.has name then fail
@@ -150,6 +177,7 @@ def fileLoop : Nat → Bool → List (String × TypeDoc) → List (String × Fie
     match ← peek with
     | none => return (types, fields)
     | _ =>
+      checkLineStart
       let marker ← tryMarker
       if (← isTypeDef) then
         let (name, td) ← typeDef n marker
@@ -188,7 +216,7 @@ def Doc.refsDefined (d : Doc) : Bool :=
 
 /-- 字句列のパース。 -/
 def parseTokens (ts : List Tok) : Option Doc := do
-  let ((types, fields), _) ← (fileLoop (4 * ts.length + 4) false [] []).run ts
+  let ((types, fields), _) ← (fileLoop (4 * ts.length + 4) false [] []).run ⟨true, false, ts⟩
   let d : Doc := ⟨types, fields⟩
   if d.refsDefined then some d else none
 
