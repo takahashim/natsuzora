@@ -2,7 +2,7 @@
 name = "natsuzora-contract"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.85" # clap (the default `cli` feature) needs 1.85; the library alone builds with 1.74
 description = "Natsuzora Contract notation parser and validator"
 license.workspace = true
 repository.workspace = true

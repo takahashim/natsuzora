@@ -48,6 +48,9 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 - Ruby: error columns count characters, not bytes (spec 6.1), as in Rust.
   Parsing is faster: the line and column are found only for an error.
 - Ruby: needs `lexer_kit` 0.9 and Ruby 3.3 or later.
+- Rust: `natsuzora-contract` declares Rust 1.85, which clap (its default
+  `cli` feature) needs; it declared 1.74 and did not build with it.
+  `natsuzora` still builds with 1.74. CI checks both.
 
 ### Fixed
 - Rust, Ruby: a `-` inside a tag other than right after `{[` or right
