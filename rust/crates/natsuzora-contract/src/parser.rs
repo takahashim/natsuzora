@@ -746,7 +746,7 @@ pub fn parse_file_with_diff(input: &str) -> Result<ContractFileWithDiff, ParseEr
     let contracts = file
         .types
         .values()
-        .map(|t| &t.contract)
+        .flat_map(|t| std::iter::once(&t.contract).chain(t.next_contract.as_ref()))
         .chain(file.fields.values().flat_map(|f| {
             std::iter::once(&f.current_type).chain(f.next_type.as_ref())
         }));

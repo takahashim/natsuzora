@@ -672,6 +672,11 @@
       "name": "a field without a type at the end of the file",
       "schema": "a:",
       "should_parse": false
+    },
+    {
+      "name": "an undefined type only the next generation of a type refers to",
+      "schema": "type T {\n  + x: Missing\n}\nt: T\n",
+      "should_parse": false
     }
   ]
 }

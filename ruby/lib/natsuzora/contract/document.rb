@@ -20,7 +20,7 @@ module Natsuzora
       # A reference to a type that is not defined is a parse error, whatever its
       # marker (`spec/contract-bnf.md`, "エラー処理").
       def check_types_defined!
-        contracts = @types.values.map(&:contract) +
+        contracts = @types.values.flat_map { |t| [t.contract, t.next_contract].compact } +
                     @fields.values.flat_map { |f| [f.current_type, f.next_type].compact }
         contracts.each { |c| check_defined(c) }
         self
