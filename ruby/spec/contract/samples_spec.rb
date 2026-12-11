@@ -4,7 +4,7 @@ require 'json'
 require 'natsuzora/contract'
 
 # サンプル（samples/blog）のコントラクトが、パースでき、サンプルのデータが検証を通る
-RSpec.describe Natsuzora::Contract, 'blog sample contracts' do
+RSpec.describe Natsuzora::Contract, '.parse_file_with_diff' do
   # rubocop:disable RSpec/LeakyLocalVariable
   dir = File.expand_path('../../../samples/blog', __dir__)
   data_files = {
