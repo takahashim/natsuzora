@@ -144,5 +144,13 @@ RSpec.describe Natsuzora::Contract::Parser do
     it 'raises error for arrow without * marker' do
       expect { Natsuzora::Contract.parse_file_with_diff('age: integer -> scalar') }.to raise_error(Natsuzora::Contract::ParseError)
     end
+
+    it 'accepts blocks nested up to the limit and rejects deeper ones' do
+      nest = ->(n) { "#{"x {\n" * n}leaf: string\n#{"}\n" * n}" }
+      expect { Natsuzora::Contract.parse(nest.call(100)) }.not_to raise_error
+      expect { Natsuzora::Contract.parse(nest.call(101)) }.to raise_error(Natsuzora::Contract::ParseError)
+      expect { Natsuzora::Contract.parse_file_with_diff(nest.call(100)) }.not_to raise_error
+      expect { Natsuzora::Contract.parse_file_with_diff(nest.call(101)) }.to raise_error(Natsuzora::Contract::ParseError)
+    end
   end
 end

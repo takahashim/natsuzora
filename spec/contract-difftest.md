@@ -74,6 +74,8 @@ C        ::= {"kind": "scalar", "type": "string" | "integer" | "bool" | "scalar"
 - `document` は、正規化した JSON の等価。
 - `ValidationError` は、`path` の等価。
 
+共有テストの `"lean": false` は、Lean ワーカーでは実行しない印である（リソースの上限を試すもの。`contract.md`、「リソースの上限」）。
+
 ## 入力の出どころ
 
 | 出どころ | 内容 | 目的 |

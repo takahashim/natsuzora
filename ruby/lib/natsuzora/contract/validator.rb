@@ -24,7 +24,7 @@ module Natsuzora
 
     # Validator for JSON data against contracts.
     class Validator
-      MAX_VALIDATE_DEPTH = 64
+      MAX_VALIDATE_DEPTH = 100
       # `-(2^53-1)` to `2^53-1` (`spec/contract.md`, "検証")
       SAFE_INTEGERS = (-9_007_199_254_740_991..9_007_199_254_740_991)
 
@@ -46,7 +46,9 @@ module Natsuzora
       end
 
       def validate_node(contract, data, path)
-        raise ValidationError.new('validation depth exceeded', render_path(path)) if path.length > MAX_VALIDATE_DEPTH
+        if (data.is_a?(Hash) || data.is_a?(Array)) && path.length >= MAX_VALIDATE_DEPTH
+          raise ValidationError.new('validation depth exceeded', render_path(path))
+        end
 
         case contract
         when AST::Any

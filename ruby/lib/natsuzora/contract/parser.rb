@@ -17,6 +17,9 @@ module Natsuzora
     # Parser for contract notation.
     # Uses LexerKit stream directly without creating Token objects.
     class Parser
+      # The most levels of nested blocks a schema may have.
+      MAX_NESTING = 100
+
       def initialize(input)
         # Valid UTF-8 is checked first, whatever the declared encoding of the
         # string (`spec/contract.md`, "文字エンコーディング").
@@ -31,6 +34,8 @@ module Natsuzora
         @last_col = 1
         # Type of the most recently consumed token (nil before the first one)
         @prev_type = nil
+        # Nesting depth of the blocks being parsed (`spec/contract.md`, "リソースの上限")
+        @depth = 0
       end
 
       # Parse the entire contract file.
@@ -296,15 +301,24 @@ module Natsuzora
 
       def parse_braced_object_body_pair(diff)
         advance # consume '{'
-        inner = parse_object_body_pair(diff)
+        inner = within_block { parse_object_body_pair(diff) }
         expect_token(:CLOSE_BRACE, "expected '}'")
         advance
         inner
       end
 
+      # Runs the block of a `{ ... }` against the nesting limit.
+      def within_block
+        @depth += 1
+        raise_current_parse_error("blocks are nested deeper than #{MAX_NESTING} levels") if @depth > MAX_NESTING
+        yield
+      ensure
+        @depth -= 1
+      end
+
       def parse_braced_object_body
         advance # consume '{'
-        inner = parse_object_body
+        inner = within_block { parse_object_body }
         expect_token(:CLOSE_BRACE, "expected '}'")
         advance
         inner

@@ -173,12 +173,21 @@ fn render_path(path: &[PathSegment]) -> String {
 // Internal: Validation Logic
 // ============================================================================
 
+/// The most levels of nested arrays and objects the validator follows (`spec/contract.md`, "リソースの上限").
+const MAX_DATA_DEPTH: usize = 100;
+
 fn validate_node(
     contract: &Contract,
     type_defs: &BTreeMap<String, Contract>,
     data: &serde_json::Value,
     path: &mut Vec<PathSegment>,
 ) -> Result<(), ValidationError> {
+    if matches!(data, serde_json::Value::Object(_) | serde_json::Value::Array(_)) && path.len() >= MAX_DATA_DEPTH {
+        return Err(ValidationError {
+            path: render_path(path),
+            message: format!("data is nested deeper than {MAX_DATA_DEPTH} levels"),
+        });
+    }
     match contract {
         Contract::Any => Ok(()),
         Contract::Scalar {
@@ -327,6 +336,24 @@ mod tests {
     use super::*;
     use crate::types::{ContractField, TypeDef};
     use serde_json::json;
+
+    #[test]
+    fn data_nested_deeper_than_the_limit_is_an_error() {
+        // `type N { n: []N }`: each level is an object holding an array.
+        let file = crate::parse_file_with_diff("type N {\n  n: []N\n}\nr: N\n").unwrap();
+        let build = |objects: usize| {
+            let mut node = serde_json::json!({ "n": [] });
+            for _ in 1..objects {
+                node = serde_json::json!({ "n": [node] });
+            }
+            serde_json::json!({ "r": node })
+        };
+        // The deepest array is at depth 2 * objects + 1; the root is at depth 1.
+        assert!(validate_with_target(&file, &build(49), crate::ValidationTarget::Current).is_ok());
+        let err = validate_with_target(&file, &build(50), crate::ValidationTarget::Current).unwrap_err();
+        assert!(err.message.contains("deeper than"), "{err}");
+        assert!(err.path.ends_with(".n"), "{}", err.path);
+    }
 
     #[test]
     fn validates_simple_object() {

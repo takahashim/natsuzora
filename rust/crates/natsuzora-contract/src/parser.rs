@@ -206,6 +206,9 @@ pub struct ContractFileWithDiff {
     pub fields: BTreeMap<String, ContractField>,
 }
 
+/// The most levels of nested blocks a schema may have.
+const MAX_NESTING: usize = 100;
+
 struct Parser<'a> {
     lexer: Lexer<'a>,
     current: Token,
@@ -217,6 +220,8 @@ struct Parser<'a> {
     prev_newline: bool,
     /// The last consumed token was `{`
     prev_open_brace: bool,
+    /// Nesting depth of the blocks being parsed (`spec/contract.md`, "リソースの上限")
+    depth: usize,
     /// Type definitions collected during parsing
     types: BTreeMap<String, Contract>,
 }
@@ -235,6 +240,7 @@ impl<'a> Parser<'a> {
             column,
             prev_newline: true,
             prev_open_brace: false,
+            depth: 0,
             types: BTreeMap::new(),
         })
     }
@@ -399,7 +405,7 @@ impl<'a> Parser<'a> {
         self.advance()?;
 
         // Parse body
-        let contract = self.parse_object_body()?;
+        let contract = self.block_body_pair(false)?.0;
 
         // Expect '}'
         if !matches!(self.current, Token::CloseBrace) {
@@ -463,7 +469,7 @@ impl<'a> Parser<'a> {
                 }
                 self.advance()?;
 
-                let (cur_body, next_body) = self.parse_object_body_pair(true)?;
+                let (cur_body, next_body) = self.block_body_pair(true)?;
 
                 if !matches!(self.current, Token::CloseBrace) {
                     return Err(ParseError {
@@ -569,7 +575,7 @@ impl<'a> Parser<'a> {
                     });
                 }
                 self.advance()?;
-                let inner = self.parse_object_body_pair(diff)?;
+                let inner = self.block_body_pair(diff)?;
                 if !matches!(self.current, Token::CloseBrace) {
                     return Err(ParseError {
                         message: "expected '}'".into(),
@@ -618,6 +624,21 @@ impl<'a> Parser<'a> {
     /// markers: `+` fields exist only in the next object, `-` fields only in
     /// the current one, `*` fields have the left type in the current object and
     /// the right type in the next.
+    /// A block body (after its `{`), counted against the nesting limit.
+    fn block_body_pair(&mut self, diff: bool) -> Result<(Contract, Contract), ParseError> {
+        self.depth += 1;
+        if self.depth > MAX_NESTING {
+            return Err(ParseError {
+                message: format!("blocks are nested deeper than {MAX_NESTING} levels"),
+                line: self.line,
+                column: self.column,
+            });
+        }
+        let result = self.parse_object_body_pair(diff);
+        self.depth -= 1;
+        result
+    }
+
     fn parse_object_body_pair(&mut self, diff: bool) -> Result<(Contract, Contract), ParseError> {
         let mut cur = BTreeMap::new();
         let mut next = BTreeMap::new();
@@ -679,7 +700,7 @@ impl<'a> Parser<'a> {
             // Parse array item type
             let (cur, next) = if matches!(self.current, Token::OpenBrace) {
                 self.advance()?;
-                let inner = self.parse_object_body_pair(diff)?;
+                let inner = self.block_body_pair(diff)?;
                 if !matches!(self.current, Token::CloseBrace) {
                     return Err(ParseError {
                         message: "expected '}'".into(),
@@ -1570,5 +1591,14 @@ name: string
             }
             _ => panic!("expected object"),
         }
+    }
+
+    #[test]
+    fn blocks_nested_up_to_the_limit_parse() {
+        let nest = |n: usize| format!("{}leaf: string\n{}", "x {\n".repeat(n), "}\n".repeat(n));
+        assert!(parse_file_with_diff(&nest(100)).is_ok());
+        assert!(parse_file_with_diff(&nest(101)).is_err());
+        assert!(parse_file(&nest(100)).is_ok());
+        assert!(parse_file(&nest(101)).is_err());
     }
 }

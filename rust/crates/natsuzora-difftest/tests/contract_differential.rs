@@ -28,6 +28,11 @@ fn view(outcome: ContractOutcome, paths: bool) -> ContractOutcome {
 
 /// Compares every implementation with the Rust result. `Err` describes a divergence.
 fn check(case: &ContractCase, paths: bool) -> Result<ContractOutcome, String> {
+    check_with(case, paths, true)
+}
+
+/// Like `check`; `lean: false` leaves out the Lean worker, which has no resource limits.
+fn check_with(case: &ContractCase, paths: bool, lean: bool) -> Result<ContractOutcome, String> {
     let rust = view(run_rust(case), paths);
     let ruby = view(run_ruby(case), paths);
     if rust != ruby {
@@ -36,7 +41,7 @@ fn check(case: &ContractCase, paths: bool) -> Result<ContractOutcome, String> {
             serde_json::to_string(case).unwrap()
         ));
     }
-    if let Some(lean) = run_lean(case).map(|o| view(o, paths)) {
+    if let Some(lean) = lean.then(|| run_lean(case)).flatten().map(|o| view(o, paths)) {
         if rust != lean {
             return Err(format!(
                 "implementations and Lean diverge\n  case: {}\n  rust: {rust:?}\n  lean: {lean:?}",
@@ -74,7 +79,7 @@ fn shared_tests_agree_and_match_expectations() {
             } else {
                 (ContractCase::parse(test["schema"].as_str().unwrap()), test["should_parse"].as_bool().unwrap())
             };
-            match check(&case, true) {
+            match check_with(&case, true, test["lean"].as_bool().unwrap_or(true)) {
                 Err(e) => failures.push(format!("{name}: {e}")),
                 Ok(outcome) => {
                     let ok = matches!(outcome, ContractOutcome::Document(_) | ContractOutcome::Valid);

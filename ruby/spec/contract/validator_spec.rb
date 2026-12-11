@@ -76,7 +76,7 @@ RSpec.describe Natsuzora::Contract::Validator do
     end
 
     it 'rejects data nested deeper than MAX_VALIDATE_DEPTH' do
-      depth = Natsuzora::Contract::Validator::MAX_VALIDATE_DEPTH + 5
+      depth = Natsuzora::Contract::Validator::MAX_VALIDATE_DEPTH
       schema = "#{"x {\n" * depth}leaf: string\n#{"}\n" * depth}"
       contract = Natsuzora::Contract.parse(schema)
       data = depth.times.inject({ 'leaf' => 'ok' }) { |acc, _| { 'x' => acc } }

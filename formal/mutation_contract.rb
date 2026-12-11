@@ -30,7 +30,7 @@ end
 
 def corpus
   Dir[File.join(ROOT, 'tests/contract/*.json')].sort.flat_map do |f|
-    JSON.parse(File.read(f))['tests'].map { |t| t.merge('file' => File.basename(f)) }
+    JSON.parse(File.read(f))['tests'].reject { |t| t['lean'] == false }.map { |t| t.merge('file' => File.basename(f)) }
   end
 end
 
