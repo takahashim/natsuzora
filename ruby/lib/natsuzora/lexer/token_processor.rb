@@ -62,7 +62,7 @@ module Natsuzora
 
         return if text_value.empty?
 
-        @result << Token.new(:TEXT, text_value, line: token.line, column: token.column)
+        @result << token.with_value(text_value)
       end
 
       def find_close_index(start_idx)
@@ -119,7 +119,7 @@ module Natsuzora
         return unless horizontal_whitespace_only?(trailing_segment)
 
         stripped = value[0...line_start]
-        @result[last_idx] = Token.new(:TEXT, stripped, line: last_text.line, column: last_text.column)
+        @result[last_idx] = last_text.with_value(stripped)
       end
 
       def strip_leading_whitespace_if_blank_line(text)

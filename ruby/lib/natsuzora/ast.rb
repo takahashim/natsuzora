@@ -2,13 +2,17 @@
 
 module Natsuzora
   module AST
+    # A node's position is that of the token it starts with (+at+), found only when an error
+    # asks for it, or a line and column given outright.
     class Node
-      attr_reader :line, :column
-
-      def initialize(line: nil, column: nil)
+      def initialize(line: nil, column: nil, at: nil)
         @line = line
         @column = column
+        @at = at
       end
+
+      def line = @line || @at&.line
+      def column = @column || @at&.column
     end
 
     class Template < Node

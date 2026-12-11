@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Error columns count characters, not bytes (spec section 6.1), as the Rust
+  implementation does. The end of the input is the position after its last
+  character.
+- Tokens and AST nodes keep a byte offset; the line and column are found only
+  when an error asks for them. Tokens are read from `lexer_kit` in one call
+  (`CompiledProgram#lex_flat`), and tokens of a fixed text share one String.
+  Parsing takes about three quarters of the time it did.
+- `Token.new(type, value, offset, source_map)` replaces
+  `Token.new(type, value, line:, column:)`. `Token#line` and `#column` remain.
+- Needs `lexer_kit` with `lex_flat`, `stream(column: :char)` and
+  `Runner#line_col_at` (not yet released).
+
+### Fixed
+- The position of EOF was off after text with the `{[{]}` escape.
+- An unexpected non-ASCII character is shown whole in the message, not as one
+  byte.
+
 ## 0.5.0
 
 ### Changed

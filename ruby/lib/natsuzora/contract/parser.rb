@@ -29,10 +29,10 @@ module Natsuzora
 
         # Columns count characters (`spec/contract.md`, "パースエラーの位置").
         @stream = CompiledLexer.instance.stream(input.b.force_encoding(Encoding::UTF_8), column: :char)
-        # Position of the most recently consumed token; used for EOF error messages
+        # Byte offset of the most recently consumed token; used for EOF error messages
         # and for errors that point back at the just-read identifier (e.g. unknown scalar type).
-        @last_line = 1
-        @last_col = 1
+        # Its line and column are found only for an error.
+        @last_start = 0
         # Type of the most recently consumed token (nil before the first one)
         @prev_type = nil
         # Nesting depth of the blocks being parsed (`spec/contract.md`, "リソースの上限")
@@ -118,7 +118,7 @@ module Natsuzora
       end
 
       def advance
-        @last_line, @last_col = @stream.line_col unless eof?
+        @last_start = @stream.start unless eof?
         @prev_type = current_type unless eof?
         text = @stream.text
         @stream.advance
@@ -333,7 +333,7 @@ module Natsuzora
       end
 
       def raise_at_current_or_last(message)
-        line, col = eof? ? [@last_line, @last_col] : @stream.line_col
+        line, col = eof? ? @stream.line_col_at(@last_start) : @stream.line_col
         raise ParseError.new(message, line, col)
       end
 
@@ -395,7 +395,7 @@ module Natsuzora
                       else
                         raise ParseError.new(
                           "unknown type '#{type_name}' (did you mean to use uppercase for a type reference?)",
-                          @last_line, @last_col
+                          *@stream.line_col_at(@last_start)
                         )
                       end
 
