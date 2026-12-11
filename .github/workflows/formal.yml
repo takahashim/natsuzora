@@ -54,6 +54,10 @@ jobs:
         run: ruby mutation.rb --check
         working-directory: formal
 
+      - name: Contract rule table is up to date
+        run: ruby gen_contract_rules.rb --check
+        working-directory: formal
+
       - name: Contract mutant list is consistent with the sources
         run: ruby mutation_contract.rb --check
         working-directory: formal
