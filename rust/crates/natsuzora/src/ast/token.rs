@@ -7,10 +7,6 @@ use super::Location;
 pub enum TokenType {
     /// Raw text content outside tags.
     Text,
-    /// `%` - comment marker
-    Percent,
-    /// `-` - whitespace control marker
-    Dash,
     /// `]}` - closing delimiter
     Close,
     /// `#` - block open marker
@@ -56,8 +52,6 @@ impl TokenType {
     /// whitespace, text) return `None` and should use `Token.value`.
     pub fn literal(self) -> Option<&'static str> {
         match self {
-            TokenType::Percent => Some("%"),
-            TokenType::Dash => Some("-"),
             TokenType::Close => Some("]}"),
             TokenType::Hash => Some("#"),
             TokenType::Slash => Some("/"),
@@ -103,8 +97,6 @@ mod tests {
     #[test]
     fn all_fixed_literal_variants() {
         let cases: Vec<(TokenType, &str)> = vec![
-            (TokenType::Percent, "%"),
-            (TokenType::Dash, "-"),
             (TokenType::Close, "]}"),
             (TokenType::Hash, "#"),
             (TokenType::Slash, "/"),

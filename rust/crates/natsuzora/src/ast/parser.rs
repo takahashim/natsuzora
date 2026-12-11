@@ -1,7 +1,7 @@
 //! Recursive descent parser for Natsuzora templates.
 //!
 //! Mirrors Ruby's `Parser` class. Consumes a processed token stream
-//! (after TokenProcessor) and produces an AST.
+//! (whitespace control and comments already applied) and produces an AST.
 
 use super::token::{Token, TokenType};
 use super::{

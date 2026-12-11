@@ -1,7 +1,7 @@
 //! Renderer for evaluating Natsuzora AST.
 //!
 //! The renderer walks the AST in template order and appends to one output
-//! buffer. Whitespace control is already applied by the TokenProcessor, so
+//! buffer. Whitespace control is already applied by the lexer, so
 //! the renderer does no trimming. Values are borrowed from the data for the
 //! whole render; nothing is copied but the text that is written.
 

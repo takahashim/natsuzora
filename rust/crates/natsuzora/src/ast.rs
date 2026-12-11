@@ -1,11 +1,11 @@
-//! Hand-written Lexer + TokenProcessor + Parser for Natsuzora templates.
+//! Hand-written Lexer + Parser for Natsuzora templates.
 //!
-//! Pipeline: source → Lexer → Token[] → TokenProcessor → Token[] → Parser → AST
+//! Pipeline: source → Lexer (with whitespace control and comments) → Token[] → Parser → AST
 
 mod lexer;
 mod parser;
 mod token;
-mod token_processor;
+mod trim;
 
 use std::error::Error;
 
@@ -264,9 +264,7 @@ fn validate_identifier(name: &str, location: Location) -> Result<(), ParseError>
 
 /// Parse a template source string into an AST.
 pub fn parse(source: &str) -> Result<Template, ParseError> {
-    let tokens = lexer::tokenize(source)?;
-    let processed = token_processor::process(tokens)?;
-    parser::parse(processed)
+    parser::parse(lexer::tokenize(source)?)
 }
 
 // ============================================================================

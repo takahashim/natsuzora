@@ -1,18 +1,27 @@
 //! Hand-written lexer for Natsuzora templates.
 //!
-//! Two-mode state machine:
-//! - Text mode: accumulates raw text until `{[` delimiter
-//! - Tag mode: tokenizes operators, keywords, identifiers inside `{[` ... `]}`
+//! One pass over the source produces the tokens the parser reads:
+//! - Text outside tags, with the delimiter escape `{[{]}` read as `{[`.
+//! - The tokens inside a tag, up to and including `]}`.
 //!
-//! Escape: `{[{]}` → `{[` (processed inline as text)
+//! Whitespace control and comments are handled here too, so the parser
+//! never sees them (spec 4.3, 4.5.4; `Spec/Trim.lean`):
+//! - `-]}` right-trims the next text, wherever it is: the flag carries
+//!   over tags until a text appears, and that text uses it up.
+//! - `{[-` left-trims the last text output so far, across tags and across
+//!   texts a right trim emptied (those are not output).
+//! - A comment `{[% ... ]}` produces no token; its `-` flags still apply.
+//!
+//! A `-` is a trim flag only right after `{[` or right before `]}`;
+//! anywhere else in a tag it is a syntax error.
 
 use super::token::{Token, TokenType};
+use super::trim;
 use super::{Location, ParseError};
 
 /// Tokenize a source string into a sequence of tokens.
 pub fn tokenize(source: &str) -> Result<Vec<Token>, ParseError> {
-    let mut lexer = Lexer::new(source);
-    lexer.tokenize()
+    Lexer::new(source).run()
 }
 
 struct Lexer<'a> {
@@ -21,12 +30,15 @@ struct Lexer<'a> {
     pos: usize,
     line: usize,
     col: usize,
-    in_tag: bool,
+    tokens: Vec<Token>,
+    /// A `-]}` has not yet met the text it trims.
+    right_trim_pending: bool,
 }
 
 impl<'a> Lexer<'a> {
     const TAG_OPEN: &'static [u8] = b"{[";
     const TAG_OPEN_ESCAPE: &'static [u8] = b"{[{]}";
+    const TAG_CLOSE: &'static [u8] = b"]}";
 
     fn new(source: &'a str) -> Self {
         Self {
@@ -35,162 +47,150 @@ impl<'a> Lexer<'a> {
             pos: 0,
             line: 1,
             col: 1,
-            in_tag: false,
+            tokens: Vec::new(),
+            right_trim_pending: false,
         }
     }
 
-    fn tokenize(&mut self) -> Result<Vec<Token>, ParseError> {
-        let mut tokens = Vec::new();
+    fn location(&self) -> Location {
+        Location::new(self.line, self.col, self.pos)
+    }
 
+    fn run(mut self) -> Result<Vec<Token>, ParseError> {
         while self.pos < self.source.len() {
-            if self.in_tag {
-                self.tokenize_tag(&mut tokens)?;
-            } else {
-                self.tokenize_text(&mut tokens);
+            self.scan_text();
+            if self.pos < self.source.len() {
+                self.scan_tag()?;
             }
         }
-
-        // `{[` with nothing after it leaves no token behind: the tag is
-        // unclosed (spec section 6).
-        if self.in_tag && self.source.ends_with(Self::TAG_OPEN) {
-            return Err(ParseError::syntax(
-                "Unclosed tag",
-                Location::new(self.line, self.col, self.pos),
-            ));
-        }
-
-        // Add EOF token
-        let eof_loc = Location::new(self.line, self.col, self.pos);
-        tokens.push(Token::new(TokenType::Eof, "", eof_loc));
-
-        Ok(tokens)
+        let eof = self.location();
+        self.tokens.push(Token::new(TokenType::Eof, "", eof));
+        Ok(self.tokens)
     }
 
-    /// Tokenize text mode: accumulate text until `{[` delimiter.
-    ///
-    /// Reads the source as UTF-8 (advancing one full char at a time) so that
-    /// multi-byte characters (e.g. Japanese) are preserved verbatim instead of
-    /// being split into Latin-1 bytes.
-    fn tokenize_text(&mut self, tokens: &mut Vec<Token>) {
-        let start_loc = Location::new(self.line, self.col, self.pos);
+    /// Text up to the next tag open, or to the end. Stops at the `{[` of a
+    /// tag without consuming it.
+    fn scan_text(&mut self) {
+        let start = self.location();
         let mut text = String::new();
         let mut chunk_start = self.pos;
 
         while self.pos < self.source.len() {
-            if self.looking_at(Self::TAG_OPEN) {
-                // Check for escape sequence: {[{]} → literal "{["
-                if self.looking_at(Self::TAG_OPEN_ESCAPE) {
-                    // Flush chunk before the escape
-                    if chunk_start < self.pos {
-                        let slice = std::str::from_utf8(&self.source[chunk_start..self.pos])
-                            .expect("source must be valid UTF-8");
-                        text.push_str(slice);
-                    }
-                    text.push_str("{[");
-                    self.advance_n(Self::TAG_OPEN_ESCAPE.len());
-                    chunk_start = self.pos;
-                    continue;
-                }
-
-                // Real tag open delimiter: leave it for tokenize_tag to consume.
+            if self.looking_at(Self::TAG_OPEN_ESCAPE) {
+                text.push_str(&self.text[chunk_start..self.pos]);
+                text.push_str("{[");
+                self.advance_n(Self::TAG_OPEN_ESCAPE.len());
+                chunk_start = self.pos;
+            } else if self.looking_at(Self::TAG_OPEN) {
                 break;
+            } else {
+                self.advance_char();
             }
+        }
+        text.push_str(&self.text[chunk_start..self.pos]);
 
-            self.advance_char();
+        if text.is_empty() {
+            return;
+        }
+        if std::mem::take(&mut self.right_trim_pending) {
+            text = trim::right(&text).to_string();
+            if text.is_empty() {
+                return;
+            }
+        }
+        self.tokens.push(Token::new(TokenType::Text, text, start));
+    }
+
+    /// A tag, from its `{[` through its `]}`.
+    fn scan_tag(&mut self) -> Result<(), ParseError> {
+        let open = self.location();
+        self.advance_n(Self::TAG_OPEN.len());
+
+        if self.looking_at(b"-") {
+            self.advance_one();
+            if let Some(last) = self
+                .tokens
+                .iter_mut()
+                .rev()
+                .find(|t| t.token_type == TokenType::Text)
+            {
+                trim::left(&mut last.value);
+            }
         }
 
-        // Flush the final chunk (covers either pre-tag text or all-text).
-        if chunk_start < self.pos {
-            let slice = std::str::from_utf8(&self.source[chunk_start..self.pos])
-                .expect("source must be valid UTF-8");
-            text.push_str(slice);
+        if self.looking_at(b"%") {
+            return self.scan_comment();
         }
 
-        if !text.is_empty() {
-            tokens.push(Token::new(TokenType::Text, text, start_loc));
-        }
-
-        // Enter tag mode if we found {[
-        if self.looking_at(Self::TAG_OPEN) {
-            self.advance_n(Self::TAG_OPEN.len()); // skip {[
-            self.in_tag = true;
+        loop {
+            if self.pos >= self.source.len() {
+                return Err(ParseError::syntax("Unclosed tag", open));
+            }
+            if self.looking_at(b"-]}") {
+                self.advance_one();
+                self.right_trim_pending = true;
+            }
+            if self.looking_at(Self::TAG_CLOSE) {
+                let loc = self.location();
+                self.emit_fixed(TokenType::Close, loc);
+                return Ok(());
+            }
+            self.scan_tag_token()?;
         }
     }
 
-    /// Tokenize tag mode: operators, keywords, identifiers.
-    fn tokenize_tag(&mut self, tokens: &mut Vec<Token>) -> Result<(), ParseError> {
-        // Skip nothing — we process one token at a time
-        if self.pos >= self.source.len() {
-            return Ok(());
+    /// A comment (spec 4.5.4), at its `%`: the content runs to the first
+    /// `]}` and is not tokenized. A `-` right before that `]}` is the
+    /// right-trim flag.
+    fn scan_comment(&mut self) -> Result<(), ParseError> {
+        let percent = self.location();
+        let Some(len) = self.source[self.pos..]
+            .windows(Self::TAG_CLOSE.len())
+            .position(|w| w == Self::TAG_CLOSE)
+        else {
+            return Err(ParseError::syntax("Unclosed comment", percent));
+        };
+        let close = self.pos + len;
+        // The `%` is at self.pos, so a `-` before `]}` is never the `%`.
+        if len > 1 && self.source[close - 1] == b'-' {
+            self.right_trim_pending = true;
         }
+        while self.pos < close {
+            self.advance_char();
+        }
+        self.advance_n(Self::TAG_CLOSE.len());
+        Ok(())
+    }
 
-        let loc = Location::new(self.line, self.col, self.pos);
-        let ch = self.source[self.pos];
+    /// One token inside a tag.
+    fn scan_tag_token(&mut self) -> Result<(), ParseError> {
+        let loc = self.location();
+        match self.source[self.pos] {
+            b'#' => self.emit_fixed(TokenType::Hash, loc),
+            b'/' => self.emit_fixed(TokenType::Slash, loc),
+            b'!' => self.scan_bang(loc),
+            b'.' => self.emit_fixed(TokenType::Dot, loc),
+            b',' => self.emit_fixed(TokenType::Comma, loc),
+            b'=' => self.emit_fixed(TokenType::Equal, loc),
+            b'?' => self.emit_fixed(TokenType::Question, loc),
 
-        match ch {
-            // Closing delimiter ]}
-            b']' if self.looking_at_token(TokenType::Close) => {
-                self.emit_fixed(tokens, TokenType::Close, loc);
-                self.in_tag = false;
-            }
-
-            b'%' => {
-                self.emit_fixed(tokens, TokenType::Percent, loc);
-                self.scan_comment_rest(tokens);
-            }
-
-            b'-' => {
-                self.emit_fixed(tokens, TokenType::Dash, loc);
-            }
-
-            b'#' => {
-                self.emit_fixed(tokens, TokenType::Hash, loc);
-            }
-
-            b'/' => {
-                self.emit_fixed(tokens, TokenType::Slash, loc);
-            }
-
-            b'!' => {
-                self.tokenize_bang(tokens, loc);
-            }
-
-            b'.' => {
-                self.emit_fixed(tokens, TokenType::Dot, loc);
-            }
-
-            b',' => {
-                self.emit_fixed(tokens, TokenType::Comma, loc);
-            }
-
-            b'=' => {
-                self.emit_fixed(tokens, TokenType::Equal, loc);
-            }
-
-            b'?' => {
-                self.emit_fixed(tokens, TokenType::Question, loc);
-            }
-
-            // Whitespace
             b' ' | b'\t' | b'\r' | b'\n' => {
                 let start = self.pos;
-                while self.pos < self.source.len() {
-                    match self.source[self.pos] {
-                        b' ' | b'\t' | b'\r' | b'\n' => self.advance_one(),
-                        _ => break,
-                    }
-                }
-                let ws_text = std::str::from_utf8(&self.source[start..self.pos]).unwrap_or(" ");
-                tokens.push(Token::new(TokenType::Whitespace, ws_text, loc));
-            }
-
-            // Identifier or keyword
-            b'A'..=b'Z' | b'a'..=b'z' => {
-                let start = self.pos;
-                while self.pos < self.source.len() && self.is_ident_continue_at(self.pos) {
+                while self.pos < self.source.len()
+                    && matches!(self.source[self.pos], b' ' | b'\t' | b'\r' | b'\n')
+                {
                     self.advance_one();
                 }
-                let ident = std::str::from_utf8(&self.source[start..self.pos]).unwrap_or("");
+                let ws = &self.text[start..self.pos];
+                self.tokens.push(Token::new(TokenType::Whitespace, ws, loc));
+            }
+
+            b'A'..=b'Z' | b'a'..=b'z' => {
+                let start = self.pos;
+                while self.is_ident_continue_at(self.pos) {
+                    self.advance_one();
+                }
+                let ident = &self.text[start..self.pos];
                 let token_type = match ident {
                     "if" => TokenType::KwIf,
                     "unless" => TokenType::KwUnless,
@@ -199,7 +199,7 @@ impl<'a> Lexer<'a> {
                     "as" => TokenType::KwAs,
                     _ => TokenType::Ident,
                 };
-                tokens.push(Token::new(token_type, ident, loc));
+                self.tokens.push(Token::new(token_type, ident, loc));
             }
 
             _ => {
@@ -209,7 +209,6 @@ impl<'a> Lexer<'a> {
                 ));
             }
         }
-
         Ok(())
     }
 
@@ -225,54 +224,25 @@ impl<'a> Lexer<'a> {
             .expect("token type must have a fixed literal")
     }
 
-    /// Check whether current position starts with the given fixed token literal.
-    fn looking_at_token(&self, token_type: TokenType) -> bool {
-        self.looking_at(Self::token_literal(token_type).as_bytes())
-    }
-
     /// Emit a token with fixed literal text and advance by its byte length.
-    fn emit_fixed(&mut self, tokens: &mut Vec<Token>, token_type: TokenType, loc: Location) {
+    fn emit_fixed(&mut self, token_type: TokenType, loc: Location) {
         let literal = Self::token_literal(token_type);
-        tokens.push(Token::new(token_type, literal, loc));
+        self.tokens.push(Token::new(token_type, literal, loc));
         self.advance_n(literal.len());
     }
 
     /// Tokenize `!`, `!unsecure`, `!include` using longest keyword match.
-    fn tokenize_bang(&mut self, tokens: &mut Vec<Token>, loc: Location) {
+    fn scan_bang(&mut self, loc: Location) {
         for token_type in [TokenType::BangUnsecure, TokenType::BangInclude] {
             let literal = Self::token_literal(token_type);
             if self.looking_at(literal.as_bytes())
                 && !self.is_ident_continue_at(self.pos + literal.len())
             {
-                self.emit_fixed(tokens, token_type, loc);
+                self.emit_fixed(token_type, loc);
                 return;
             }
         }
-        self.emit_fixed(tokens, TokenType::Exclamation, loc);
-    }
-
-    /// Raw-scan a comment body after `%` up to the first `]}` (spec
-    /// 4.5.4): the content is not tokenized, so any characters
-    /// (including `{[` and newlines) are allowed. A `-` immediately
-    /// before `]}` is the right-trim flag and becomes a Dash token; the
-    /// content itself produces no tokens. On EOF the tag stays open and
-    /// the token processor reports the unclosed comment at the Percent
-    /// location.
-    fn scan_comment_rest(&mut self, tokens: &mut Vec<Token>) {
-        while self.pos < self.source.len() {
-            if self.looking_at(b"-]}") {
-                let loc = Location::new(self.line, self.col, self.pos);
-                self.emit_fixed(tokens, TokenType::Dash, loc);
-                continue; // the next iteration emits Close
-            }
-            if self.looking_at_token(TokenType::Close) {
-                let loc = Location::new(self.line, self.col, self.pos);
-                self.emit_fixed(tokens, TokenType::Close, loc);
-                self.in_tag = false;
-                return;
-            }
-            self.advance_char();
-        }
+        self.emit_fixed(TokenType::Exclamation, loc);
     }
 
     /// Check if byte at given position is a valid identifier continuation character.
@@ -391,10 +361,70 @@ mod tests {
         assert!(tt.contains(&TokenType::KwIf));
     }
 
+    fn texts(source: &str) -> Vec<String> {
+        tokenize(source)
+            .unwrap()
+            .into_iter()
+            .filter(|t| t.token_type == TokenType::Text)
+            .map(|t| t.value)
+            .collect()
+    }
+
+    fn error(source: &str) -> String {
+        tokenize(source).unwrap_err().message
+    }
+
     #[test]
-    fn test_dash_whitespace_control() {
+    fn test_trim_flags_produce_no_tokens() {
         let tokens = tokenize("{[- name -]}").unwrap();
-        assert!(types(&tokens).contains(&TokenType::Dash));
+        assert_eq!(
+            types(&tokens),
+            vec![
+                TokenType::Whitespace,
+                TokenType::Ident,
+                TokenType::Whitespace,
+                TokenType::Close,
+                TokenType::Eof,
+            ]
+        );
+    }
+
+    #[test]
+    fn test_left_trim() {
+        assert_eq!(texts("a\n  {[- x ]}"), vec!["a\n"]);
+        assert_eq!(texts("a  {[- x ]}"), vec!["a  "]);
+        // Across a tag, to the last text output.
+        assert_eq!(texts("a\n  {[ x ]}{[- y ]}"), vec!["a\n"]);
+    }
+
+    #[test]
+    fn test_right_trim() {
+        assert_eq!(texts("{[ x -]}  \nb"), vec!["b"]);
+        assert_eq!(texts("{[ x -]}  b"), vec!["  b"]);
+        // Carried over a tag to the next text.
+        assert_eq!(texts("{[ x -]}{[ y ]}\nb"), vec!["b"]);
+    }
+
+    #[test]
+    fn test_left_trim_skips_text_emptied_by_right_trim() {
+        // The text between the tags is emptied by `-]}`, so `{[-` trims "a\n  ".
+        assert_eq!(texts("a\n  {[ x -]}  {[- y ]}"), vec!["a\n"]);
+    }
+
+    #[test]
+    fn test_stray_dash_is_an_error() {
+        for source in ["{[ a- ]}", "{[-- a ]}", "{[ - a ]}", "{[ a - ]}"] {
+            assert_eq!(error(source), "Unexpected character: '-'", "{source}");
+        }
+        assert!(tokenize("{[--]}").is_ok());
+    }
+
+    #[test]
+    fn test_unclosed() {
+        assert_eq!(error("a{["), "Unclosed tag");
+        assert_eq!(error("{[- x"), "Unclosed tag");
+        assert_eq!(error("{[% a<b"), "Unclosed comment");
+        assert_eq!(error("{[-% a"), "Unclosed comment");
     }
 
     #[test]
@@ -410,104 +440,36 @@ mod tests {
     }
 
     #[test]
-    fn test_comment() {
-        let tokens = tokenize("{[% this is a comment ]}").unwrap();
-        assert_eq!(
-            types(&tokens),
-            vec![TokenType::Percent, TokenType::Close, TokenType::Eof]
-        );
+    fn test_comments_produce_no_tokens() {
+        for source in [
+            "{[% this is a comment ]}",
+            "{[% <a>, \"b\": {c.d} ]}",
+            "{[%]}",
+            "{[%-]}",
+            "{[%a]b]}",
+            "{[%a]]}",
+            "{[-%a-]}",
+        ] {
+            assert_eq!(
+                types(&tokenize(source).unwrap()),
+                vec![TokenType::Eof],
+                "{source}"
+            );
+        }
     }
 
     #[test]
-    fn test_comment_with_special_characters() {
-        let tokens = tokenize("{[% <a>, \"b\": {c.d} ]}").unwrap();
-        assert_eq!(
-            types(&tokens),
-            vec![TokenType::Percent, TokenType::Close, TokenType::Eof]
-        );
-    }
-
-    #[test]
-    fn test_comment_with_right_trim() {
-        let tokens = tokenize("{[%a<8-]}").unwrap();
-        assert_eq!(
-            types(&tokens),
-            vec![
-                TokenType::Percent,
-                TokenType::Dash,
-                TokenType::Close,
-                TokenType::Eof,
-            ]
-        );
-    }
-
-    #[test]
-    fn test_empty_comment_with_trim_dash() {
-        let tokens = tokenize("{[%-]}").unwrap();
-        assert_eq!(
-            types(&tokens),
-            vec![
-                TokenType::Percent,
-                TokenType::Dash,
-                TokenType::Close,
-                TokenType::Eof,
-            ]
-        );
-    }
-
-    #[test]
-    fn test_double_dash_comment() {
-        // First dash is content, second is the right-trim flag.
-        let tokens = tokenize("{[%--]}").unwrap();
-        assert_eq!(
-            types(&tokens),
-            vec![
-                TokenType::Percent,
-                TokenType::Dash,
-                TokenType::Close,
-                TokenType::Eof,
-            ]
-        );
-    }
-
-    #[test]
-    fn test_empty_comment() {
-        let tokens = tokenize("{[%]}").unwrap();
-        assert_eq!(
-            types(&tokens),
-            vec![TokenType::Percent, TokenType::Close, TokenType::Eof]
-        );
-    }
-
-    #[test]
-    fn test_comment_content_with_brackets() {
-        let tokens = tokenize("{[%a]b]}").unwrap();
-        assert_eq!(
-            types(&tokens),
-            vec![TokenType::Percent, TokenType::Close, TokenType::Eof]
-        );
-
-        // Content ending with a lone `]` is valid.
-        let tokens = tokenize("{[%a]]}").unwrap();
-        assert_eq!(
-            types(&tokens),
-            vec![TokenType::Percent, TokenType::Close, TokenType::Eof]
-        );
+    fn test_comment_right_trim() {
+        assert_eq!(texts("{[%a<8-]}\nb"), vec!["b"]);
+        // The first dash is content, the second the right-trim flag.
+        assert_eq!(texts("{[%--]}\nb"), vec!["b"]);
+        assert_eq!(texts("{[%a]}\nb"), vec!["\nb"]);
+        assert_eq!(texts("a\n {[-% c ]}"), vec!["a\n"]);
     }
 
     #[test]
     fn test_comment_terminates_at_first_close() {
-        let tokens = tokenize("{[% a ]} b ]}").unwrap();
-        assert_eq!(
-            types(&tokens),
-            vec![
-                TokenType::Percent,
-                TokenType::Close,
-                TokenType::Text,
-                TokenType::Eof,
-            ]
-        );
-        assert_eq!(tokens[2].value, " b ]}");
+        assert_eq!(texts("{[% a ]} b ]}"), vec![" b ]}"]);
     }
 
     #[test]
@@ -519,13 +481,5 @@ mod tests {
             .find(|t| t.token_type == TokenType::Ident)
             .unwrap();
         assert_eq!(ident.location.line, 2);
-    }
-
-    #[test]
-    fn test_unclosed_comment_emits_percent_only() {
-        // The lexer leaves the comment unclosed; the token processor
-        // reports the error.
-        let tokens = tokenize("{[% a<b").unwrap();
-        assert_eq!(types(&tokens), vec![TokenType::Percent, TokenType::Eof]);
     }
 }

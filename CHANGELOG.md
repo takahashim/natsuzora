@@ -41,6 +41,10 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
     `ast::Template` and is no longer re-exported at the crate root; nor
     are `IncludeLoader`, `LoaderError` and `Modifier` (use `ast::`).
   - Pages that include partials render several times faster.
+- Rust: the lexer applies whitespace control and skips comments itself;
+  the separate TokenProcessor pass and the `-` and `%` token types are
+  gone. What a trim removes is in `ast/trim.rs`, written after
+  `Spec/Trim.lean`.
 
 ### Fixed
 - Rust, Ruby: a `-` inside a tag other than right after `{[` or right
