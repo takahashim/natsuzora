@@ -174,6 +174,46 @@
         "name": "A"
       },
       "expected": "line1\nA"
+    },
+    {
+      "name": "a dash followed by a space before the close is an error",
+      "template": "{[ a- ]}",
+      "data": {
+        "a": 1
+      },
+      "error": "SyntaxError"
+    },
+    {
+      "name": "two dashes after the tag open are an error",
+      "template": "{[-- a ]}",
+      "data": {
+        "a": 1
+      },
+      "error": "SyntaxError"
+    },
+    {
+      "name": "a dash inside a tag is an error",
+      "template": "{[ - a ]}",
+      "data": {
+        "a": 1
+      },
+      "error": "SyntaxError"
+    },
+    {
+      "name": "a lone dash between spaces is an error",
+      "template": "{[ a - ]}",
+      "data": {
+        "a": 1
+      },
+      "error": "SyntaxError"
+    },
+    {
+      "name": "a dash inside a block tag is an error",
+      "template": "{[#if a - b]}x{[/if]}",
+      "data": {
+        "a": 1
+      },
+      "error": "SyntaxError"
     }
   ]
 }

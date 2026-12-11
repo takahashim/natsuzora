@@ -43,6 +43,10 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   - Pages that include partials render several times faster.
 
 ### Fixed
+- Rust, Ruby: a `-` inside a tag other than right after `{[` or right
+  before `]}` (`{[ a- ]}`, `{[-- a ]}`, `{[ - a ]}`) was dropped, and the
+  tag accepted; it is a syntax error, as the grammar and the formal spec
+  say. Shared tests in `tests/whitespace_control.json`.
 - Rust: the location of a parse error from `Natsuzora::parse` and from a
   partial was line 0, column 0; it is now where the error is (spec 6.1).
   Invalid UTF-8 is reported at its first invalid byte.

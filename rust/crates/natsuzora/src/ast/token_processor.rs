@@ -73,7 +73,7 @@ impl TokenProcessor {
             return Err(ParseError::syntax("Unclosed tag", first.location));
         }
 
-        self.emit_tag_tokens(&tag_tokens);
+        self.emit_tag_tokens(&tag_tokens)?;
         Ok(match close_idx {
             Some(ci) => ci + 1,
             None => self.tokens.len(),
@@ -124,13 +124,23 @@ impl TokenProcessor {
         }
     }
 
-    fn emit_tag_tokens(&mut self, tag_tokens: &[Token]) {
-        for token in tag_tokens {
+    /// A `-` is a trim flag only right after `{[` or right before `]}`
+    /// (bnf.md); anywhere else in a tag it is a syntax error.
+    fn emit_tag_tokens(&mut self, tag_tokens: &[Token]) -> Result<(), ParseError> {
+        let before_close = tag_tokens.len().saturating_sub(2);
+        for (idx, token) in tag_tokens.iter().enumerate() {
             if token.token_type == TokenType::Dash {
-                continue;
+                if idx == 0 || idx == before_close {
+                    continue;
+                }
+                return Err(ParseError::syntax(
+                    "Unexpected character: '-'",
+                    token.location,
+                ));
             }
             self.result.push(token.clone());
         }
+        Ok(())
     }
 
     fn strip_trailing_from_last_text_if_blank_line(&mut self) {

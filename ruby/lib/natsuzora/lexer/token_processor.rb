@@ -93,9 +93,16 @@ module Natsuzora
         first.type == :DASH && tag_tokens[1]&.type == :PERCENT
       end
 
+      # A `-` is a trim flag only right after `{[` or right before `]}`
+      # (bnf.md); anywhere else in a tag it is a syntax error.
       def emit_tag_tokens(tag_tokens)
-        tag_tokens.each do |token|
-          next if token.type == :DASH
+        before_close = tag_tokens.length - 2
+        tag_tokens.each_with_index do |token, idx|
+          if token.type == :DASH
+            next if idx.zero? || idx == before_close
+
+            raise LexerError.new("Unexpected character: '-'", line: token.line, column: token.column)
+          end
 
           @result << token
         end

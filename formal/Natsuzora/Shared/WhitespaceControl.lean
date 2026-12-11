@@ -92,4 +92,24 @@ example : render "{[ name -]}\rnext" (.obj [("name", .str "A")]) [] = .ok "Anext
 example : render "line1\n\t{[- name ]}" (.obj [("name", .str "A")]) [] = .ok "line1\nA" := by
   render_stage [Natsuzora.Node.text "line1\n", Natsuzora.Node.var ["name"] (Natsuzora.Modifier.none)]
 
+/-- a dash followed by a space before the close is an error -/
+example : render "{[ a- ]}" (.obj [("a", .int (1))]) [] = .error .parse := by
+  render_stage_fail
+
+/-- two dashes after the tag open are an error -/
+example : render "{[-- a ]}" (.obj [("a", .int (1))]) [] = .error .parse := by
+  render_stage_fail
+
+/-- a dash inside a tag is an error -/
+example : render "{[ - a ]}" (.obj [("a", .int (1))]) [] = .error .parse := by
+  render_stage_fail
+
+/-- a lone dash between spaces is an error -/
+example : render "{[ a - ]}" (.obj [("a", .int (1))]) [] = .error .parse := by
+  render_stage_fail
+
+/-- a dash inside a block tag is an error -/
+example : render "{[#if a - b]}x{[/if]}" (.obj [("a", .int (1))]) [] = .error .parse := by
+  render_stage_fail
+
 end Natsuzora
