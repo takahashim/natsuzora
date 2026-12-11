@@ -116,7 +116,7 @@ mutual
           match lineEnd ts1 with
           | none => none
           | some ts2 =>
-            match lines n false ts2 with
+            match lines n ts2 with
             | some (es, .rbrace :: r) =>
               match foldEntries es with
               | some cx => some (cx, r)
@@ -135,13 +135,12 @@ mutual
         | none => none
       | _ => none
 
-  /-- `(field? line_end)*`。フィールドでも行末でもないトークンで止まる。`eof` のときは、最後のフィールドが、
-  改行なしで（コメントだけをはさんで）ファイルの終わりでもよい。 -/
-  def lines : Nat → Bool → List Tok → Option (List Entry × List Tok)
-    | 0, _, _ => none
-    | n + 1, eof, ts =>
+  /-- `(field? line_end)*`。フィールドでも行末でもないトークンか、行末のないフィールドの手前で止まる。 -/
+  def lines : Nat → List Tok → Option (List Entry × List Tok)
+    | 0, _ => none
+    | n + 1, ts =>
       match lineEnd ts with
-      | some r => lines n eof r
+      | some r => lines n r
       | none =>
         match ts with
         | .plus :: _ | .minus :: _ | .star :: _ | .ident _ :: _ =>
@@ -150,10 +149,10 @@ mutual
           | some (e, r) =>
             match lineEnd r with
             | some r' =>
-              match lines n eof r' with
+              match lines n r' with
               | some (es, r'') => some (e :: es, r'')
               | none => none
-            | none => if eof && (r == [] || r == [.comment]) then some ([e], []) else none
+            | none => some ([], ts)
         | _ => some ([], ts)
 end
 
@@ -195,7 +194,7 @@ def typesLoop : Nat → List Tok → Option (List (String × TypeDoc) × List To
             match typesLoop n r' with
             | some (ts', r'') => some (t :: ts', r'')
             | none => none
-          | none => if r == [] || r == [.comment] then some ([t], []) else none
+          | none => some ([], ts)
       else some ([], ts)
 
 -- 型参照が、すべて定義済みの型を指す（`spec/contract.md`、「型の解決」）。
@@ -219,18 +218,35 @@ def Doc.refsDefined (d : Doc) : Bool :=
 /-- 名前が重複しない。 -/
 def nodupNames (xs : List String) : Bool := xs.eraseDups.length == xs.length
 
-/-- 字句列のパース。 -/
+/-- ルートの節：`(field? line_end)* (field? comment?)`。 -/
+def rootLines (n : Nat) (ts : List Tok) : Option (List Entry) :=
+  match lines n ts with
+  | none => none
+  | some (es, rest) =>
+    if rest == [] || rest == [.comment] then some es
+    else
+      match field n rest with
+      | some (e, r) => if r == [] || r == [.comment] then some (es ++ [e]) else none
+      | none => none
+
+/-- 文書：型定義の節とルートの節。ファイルの最後が、改行のない型定義でもよい。 -/
 def parseTokens (ts : List Tok) : Option Doc :=
   let n := 3 * ts.length + 8
   match typesLoop n ts with
   | none => none
   | some (types, rest) =>
-    match lines n true rest with
-    | none => none
-    | some (es, rest') =>
-      if (rest' == [] || rest' == [.comment]) && nodupNames (types.map (·.1)) && nodupNames (es.map (·.2.1)) then
+    let fin (types : List (String × TypeDoc)) (es : List Entry) : Option Doc :=
+      if nodupNames (types.map (·.1)) && nodupNames (es.map (·.2.1)) then
         let d : Doc := ⟨types, es.map Entry.toField⟩
         if d.refsDefined then some d else none
       else none
+    if typeDefStart rest then
+      match typeDef n rest with
+      | some (t, r) => if r == [] || r == [.comment] then fin (types ++ [t]) [] else none
+      | none => none
+    else
+      match rootLines n rest with
+      | some es => fin types es
+      | none => none
 
 end Natsuzora.Contract
