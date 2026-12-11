@@ -11,7 +11,7 @@ natsuzora/
 ├── tests/          # 共有テストケース（*.json）
 ├── rust/           # Rust実装
 ├── ruby/           # Ruby実装
-├── formal/         # 形式仕様（Lean 4。spec/formal.md）
+├── formal/         # 形式仕様（Lean 4。spec/formal.md、Contract は spec/contract-formal.md）
 └── tree-sitter/    # Tree-sitter文法（シンタックスハイライト用）
 ```
 
