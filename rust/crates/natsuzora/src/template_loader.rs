@@ -183,10 +183,7 @@ impl TemplateLoader {
         // the include context is carried by the trace wrapper.
         crate::ast::parse(source).map_err(|e| NatsuzoraError::WithIncludeTrace {
             trace: format!("{name} ({})", path.display()),
-            source: Box::new(NatsuzoraError::ParseError {
-                message: e.to_string(),
-                location: crate::error::Location::default(),
-            }),
+            source: Box::new(NatsuzoraError::ParseError(e)),
         })
     }
 }

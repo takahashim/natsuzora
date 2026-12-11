@@ -8,7 +8,6 @@ mod token;
 mod token_processor;
 
 use std::error::Error;
-use std::ops::Range;
 
 use thiserror::Error;
 
@@ -194,38 +193,47 @@ impl Path {
 // Errors
 // ============================================================================
 
-#[derive(Debug, Error)]
-pub enum ParseError {
-    #[error("template contains syntax errors at line {line}, column {column}")]
-    SyntaxError {
-        line: usize,
-        column: usize,
-        byte_range: Range<usize>,
-    },
+/// What kind of syntax error a `ParseError` is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParseErrorKind {
+    /// Any syntax error but the use of a reserved word.
+    Syntax,
+    /// A reserved word where an identifier is expected (spec 2.2).
+    ReservedWord,
+}
 
-    #[error("{message} at line {line}, column {column}")]
-    UnexpectedToken {
-        message: String,
-        line: usize,
-        column: usize,
-    },
+/// A syntax error: what went wrong, and where.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("{message} at line {}, column {}", location.line, location.column)]
+pub struct ParseError {
+    pub kind: ParseErrorKind,
+    pub message: String,
+    pub location: Location,
+}
 
-    #[error("reserved word '{word}' cannot be used as identifier at line {line}, column {column}")]
-    ReservedWord {
-        word: String,
-        line: usize,
-        column: usize,
-    },
+impl ParseError {
+    pub fn syntax(message: impl Into<String>, location: Location) -> Self {
+        Self {
+            kind: ParseErrorKind::Syntax,
+            message: message.into(),
+            location,
+        }
+    }
 
-    #[error("identifier cannot start with underscore: '{name}' at line {line}, column {column}")]
-    InvalidIdentifier {
-        name: String,
-        line: usize,
-        column: usize,
-    },
+    pub fn reserved_word(word: &str, location: Location) -> Self {
+        Self {
+            kind: ParseErrorKind::ReservedWord,
+            message: format!("reserved word '{word}' cannot be used as identifier"),
+            location,
+        }
+    }
 
-    #[error("unclosed comment at line {line}, column {column}")]
-    UnclosedComment { line: usize, column: usize },
+    pub fn underscore_identifier(name: &str, location: Location) -> Self {
+        Self::syntax(
+            format!("identifier cannot start with underscore: '{name}'"),
+            location,
+        )
+    }
 }
 
 /// Reserved words that cannot be used as identifiers.
@@ -242,18 +250,10 @@ fn is_reserved_word(word: &str) -> bool {
 /// Validate an identifier (not reserved, not starting with underscore).
 fn validate_identifier(name: &str, location: Location) -> Result<(), ParseError> {
     if is_reserved_word(name) {
-        return Err(ParseError::ReservedWord {
-            word: name.to_string(),
-            line: location.line,
-            column: location.column,
-        });
+        return Err(ParseError::reserved_word(name, location));
     }
     if name.starts_with('_') {
-        return Err(ParseError::InvalidIdentifier {
-            name: name.to_string(),
-            line: location.line,
-            column: location.column,
-        });
+        return Err(ParseError::underscore_identifier(name, location));
     }
     Ok(())
 }

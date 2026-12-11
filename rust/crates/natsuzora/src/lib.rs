@@ -29,7 +29,9 @@ pub(crate) mod value;
 pub mod ast;
 pub mod error;
 
-pub use ast::{IncludeLoader, LoaderError, Location, Modifier, ParseError, Template};
+pub use ast::{
+    IncludeLoader, LoaderError, Location, Modifier, ParseError, ParseErrorKind, Template,
+};
 pub use error::{NatsuzoraError, Result};
 
 use renderer::Renderer;
@@ -57,10 +59,7 @@ impl Natsuzora {
     /// assert_eq!(result, "Hello, Alice!");
     /// ```
     pub fn parse(source: &str) -> Result<Self> {
-        let template = crate::ast::parse(source).map_err(|e| NatsuzoraError::ParseError {
-            message: e.to_string(),
-            location: Location::default(),
-        })?;
+        let template = crate::ast::parse(source)?;
         Ok(Self {
             template,
             include_root: None,
@@ -92,10 +91,7 @@ impl Natsuzora {
     /// ).unwrap();
     /// ```
     pub fn parse_with_includes(source: &str, include_root: impl AsRef<Path>) -> Result<Self> {
-        let template = crate::ast::parse(source).map_err(|e| NatsuzoraError::ParseError {
-            message: e.to_string(),
-            location: Location::default(),
-        })?;
+        let template = crate::ast::parse(source)?;
         Ok(Self {
             template,
             include_root: Some(include_root.as_ref().to_path_buf()),
@@ -123,9 +119,18 @@ impl Natsuzora {
 /// Check that bytes are valid UTF-8 (RFC 3629). Anything else is a parse
 /// error, reported before lexing (spec 2.0).
 pub(crate) fn decode_utf8(bytes: &[u8]) -> Result<&str> {
-    std::str::from_utf8(bytes).map_err(|e| NatsuzoraError::ParseError {
-        message: format!("invalid UTF-8: {e}"),
-        location: Location::default(),
+    std::str::from_utf8(bytes).map_err(|e| {
+        // The position of the first invalid byte (spec 6.1): lines are split by
+        // LF and columns count the characters before it on its line.
+        let valid = &bytes[..e.valid_up_to()];
+        let valid = std::str::from_utf8(valid).unwrap_or_default();
+        let line_start = valid.rfind('\n').map_or(0, |i| i + 1);
+        let location = Location::new(
+            valid.matches('\n').count() + 1,
+            valid[line_start..].chars().count() + 1,
+            valid.len(),
+        );
+        NatsuzoraError::ParseError(ParseError::syntax(format!("invalid UTF-8: {e}"), location))
     })
 }
 
@@ -197,5 +202,36 @@ mod tests {
 
         let result2 = tmpl.render(json!({"name": "Bob"})).unwrap();
         assert_eq!(result2, "Hello, Bob!");
+    }
+
+    fn parse_error(source: &[u8]) -> ParseError {
+        match Natsuzora::parse_bytes(source) {
+            Err(NatsuzoraError::ParseError(e)) => e,
+            Err(e) => panic!("expected a parse error, got {e:?}"),
+            Ok(_) => panic!("expected a parse error, got a template"),
+        }
+    }
+
+    #[test]
+    fn test_parse_error_keeps_location() {
+        let e = parse_error("あ\n  {[ $ ]}".as_bytes());
+        assert_eq!(e.kind, ParseErrorKind::Syntax);
+        assert_eq!(e.message, "Unexpected character: '$'");
+        assert_eq!((e.location.line, e.location.column), (2, 6));
+    }
+
+    #[test]
+    fn test_reserved_word_kind() {
+        let e = parse_error(b"{[ if ]}");
+        assert_eq!(e.kind, ParseErrorKind::ReservedWord);
+        assert_eq!((e.location.line, e.location.column), (1, 4));
+    }
+
+    #[test]
+    fn test_invalid_utf8_location() {
+        let e = parse_error(b"a\n\xE3\x81\x82b\xFF");
+        assert_eq!(e.kind, ParseErrorKind::Syntax);
+        assert_eq!((e.location.line, e.location.column), (2, 3));
+        assert_eq!(e.location.byte_offset, 6);
     }
 }

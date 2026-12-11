@@ -98,14 +98,13 @@ impl Parser {
         );
         self.pos = saved_pos;
         if special {
-            return Err(ParseError::UnexpectedToken {
-                message: format!(
+            return Err(ParseError::syntax(
+                format!(
                     "Whitespace not allowed before '{}' after tag open",
                     self.peek_after_whitespace_value()
                 ),
-                line: ws_loc.line,
-                column: ws_loc.column,
-            });
+                ws_loc,
+            ));
         }
         Ok(())
     }
@@ -262,11 +261,10 @@ impl Parser {
     fn parse_include_name(&mut self) -> Result<String, ParseError> {
         let first_loc = self.current_location();
         if self.current_type() != TokenType::Slash {
-            return Err(ParseError::UnexpectedToken {
-                message: "Include name must start with '/'".to_string(),
-                line: first_loc.line,
-                column: first_loc.column,
-            });
+            return Err(ParseError::syntax(
+                "Include name must start with '/'".to_string(),
+                first_loc,
+            ));
         }
 
         let mut path = String::new();
@@ -278,11 +276,7 @@ impl Parser {
         // Validate: no underscore-started segments
         for seg in path.split('/').filter(|s| !s.is_empty()) {
             if seg.starts_with('_') {
-                return Err(ParseError::InvalidIdentifier {
-                    name: seg.to_string(),
-                    line: first_loc.line,
-                    column: first_loc.column,
-                });
+                return Err(ParseError::underscore_identifier(seg, first_loc));
             }
         }
 
@@ -295,21 +289,16 @@ impl Parser {
         let loc = self.current_location();
         // A segment is a NAME_SEGMENT: an identifier that may be a reserved word (bnf.md).
         if self.current_type() != TokenType::Ident && !self.is_keyword_token() {
-            return Err(ParseError::UnexpectedToken {
-                message: "Expected identifier after /".to_string(),
-                line: loc.line,
-                column: loc.column,
-            });
+            return Err(ParseError::syntax(
+                "Expected identifier after /".to_string(),
+                loc,
+            ));
         }
 
         let token = self.current_token().cloned().unwrap();
         self.advance();
         if token.value.starts_with('_') {
-            return Err(ParseError::InvalidIdentifier {
-                name: token.value,
-                line: loc.line,
-                column: loc.column,
-            });
+            return Err(ParseError::underscore_identifier(&token.value, loc));
         }
         Ok(format!("/{}", token.value))
     }
@@ -326,11 +315,10 @@ impl Parser {
 
             let arg = self.parse_include_arg()?;
             if seen_keys.contains(&arg.name) {
-                return Err(ParseError::UnexpectedToken {
-                    message: format!("Duplicate include argument: {}", arg.name),
-                    line: arg.location.line,
-                    column: arg.location.column,
-                });
+                return Err(ParseError::syntax(
+                    format!("Duplicate include argument: {}", arg.name),
+                    arg.location,
+                ));
             }
             seen_keys.insert(arg.name.clone());
             args.push(arg);
@@ -411,11 +399,7 @@ impl Parser {
             let token = self.current_token().unwrap();
             let word = token.value.clone();
             self.advance();
-            return Err(ParseError::ReservedWord {
-                word,
-                line: loc.line,
-                column: loc.column,
-            });
+            return Err(ParseError::reserved_word(&word, loc));
         }
 
         let token = self.consume(TokenType::Ident)?;
@@ -498,8 +482,12 @@ impl Parser {
             .unwrap_or(TokenType::Eof)
     }
 
+    /// The current token's location; past the end, that of the last token (EOF).
     fn current_location(&self) -> Location {
-        self.current_token().map(|t| t.location).unwrap_or_default()
+        self.current_token()
+            .or(self.tokens.last())
+            .map(|t| t.location)
+            .unwrap_or_default()
     }
 
     fn advance(&mut self) {
@@ -513,27 +501,21 @@ impl Parser {
                 self.advance();
                 Ok(t)
             }
-            Some(t) => Err(ParseError::UnexpectedToken {
-                message: format!("Expected {:?}, got {:?}", expected, t.token_type),
-                line: t.location.line,
-                column: t.location.column,
-            }),
-            None => Err(ParseError::UnexpectedToken {
-                message: format!("Expected {expected:?}, got end of input"),
-                line: 0,
-                column: 0,
-            }),
+            Some(t) => Err(ParseError::syntax(
+                format!("Expected {:?}, got {:?}", expected, t.token_type),
+                t.location,
+            )),
+            None => Err(ParseError::syntax(
+                format!("Expected {expected:?}, got end of input"),
+                self.current_location(),
+            )),
         }
     }
 
     fn consume_required_whitespace(&mut self) -> Result<(), ParseError> {
         if self.current_type() != TokenType::Whitespace {
             let loc = self.current_location();
-            return Err(ParseError::UnexpectedToken {
-                message: "Expected whitespace".to_string(),
-                line: loc.line,
-                column: loc.column,
-            });
+            return Err(ParseError::syntax("Expected whitespace", loc));
         }
         self.skip_whitespace();
         Ok(())
@@ -553,11 +535,7 @@ impl Parser {
             (None, Some(t)) => format!("Unexpected token: {:?}", t.token_type),
             (None, None) => "Unexpected end of input".to_string(),
         };
-        Err(ParseError::UnexpectedToken {
-            message: msg,
-            line: loc.line,
-            column: loc.column,
-        })
+        Err(ParseError::syntax(msg, loc))
     }
 }
 

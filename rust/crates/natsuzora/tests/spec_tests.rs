@@ -150,13 +150,8 @@ fn error_type_matches(e: &natsuzora::NatsuzoraError, expected: &str) -> bool {
     use natsuzora::NatsuzoraError::*;
     match (e, expected) {
         // SyntaxError matches any parse/lexer error (implementation detail)
-        (ParseError { .. }, "SyntaxError") => true,
-        (ParseError { .. }, "ParseError") => true,
-        (ParseError { message, .. }, "LexerError") => {
-            // LexerError maps to ParseError with specific patterns
-            message.contains("syntax error") || message.contains("identifier")
-        }
-        (ParseError { message, .. }, "ReservedWordError") => message.contains("reserved word"),
+        (ParseError(_), "SyntaxError" | "ParseError" | "LexerError") => true,
+        (ParseError(e), "ReservedWordError") => e.kind == natsuzora::ParseErrorKind::ReservedWord,
         (UndefinedVariable { .. }, "UndefinedVariable") => true,
         (TypeError { .. }, "TypeError") => true,
         (TypeError { .. }, "NullValueError") => true,

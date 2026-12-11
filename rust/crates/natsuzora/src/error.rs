@@ -8,8 +8,10 @@ pub use crate::ast::Location;
 /// All errors that can occur in Natsuzora
 #[derive(Error, Debug)]
 pub enum NatsuzoraError {
-    #[error("Parse error at line {}, column {}: {message}", location.line, location.column)]
-    ParseError { message: String, location: Location },
+    /// A syntax error or a reserved word in a template or a partial, or
+    /// bytes that are not valid UTF-8 (spec 2.0, 6).
+    #[error("Parse error: {0}")]
+    ParseError(#[from] crate::ast::ParseError),
 
     #[error("{message} at line {}, column {}", location.line, location.column)]
     UndefinedVariable { message: String, location: Location },

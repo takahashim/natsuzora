@@ -16,6 +16,7 @@ pub fn tokenize(source: &str) -> Result<Vec<Token>, ParseError> {
 }
 
 struct Lexer<'a> {
+    text: &'a str,
     source: &'a [u8],
     pos: usize,
     line: usize,
@@ -29,6 +30,7 @@ impl<'a> Lexer<'a> {
 
     fn new(source: &'a str) -> Self {
         Self {
+            text: source,
             source: source.as_bytes(),
             pos: 0,
             line: 1,
@@ -51,11 +53,10 @@ impl<'a> Lexer<'a> {
         // `{[` with nothing after it leaves no token behind: the tag is
         // unclosed (spec section 6).
         if self.in_tag && self.source.ends_with(Self::TAG_OPEN) {
-            return Err(ParseError::SyntaxError {
-                line: self.line,
-                column: self.col,
-                byte_range: self.pos..self.pos,
-            });
+            return Err(ParseError::syntax(
+                "Unclosed tag",
+                Location::new(self.line, self.col, self.pos),
+            ));
         }
 
         // Add EOF token
@@ -202,11 +203,10 @@ impl<'a> Lexer<'a> {
             }
 
             _ => {
-                return Err(ParseError::SyntaxError {
-                    line: loc.line,
-                    column: loc.column,
-                    byte_range: self.pos..self.pos + 1,
-                });
+                return Err(ParseError::syntax(
+                    format!("Unexpected character: '{}'", self.char_at_pos()),
+                    loc,
+                ));
             }
         }
 
@@ -281,6 +281,18 @@ impl<'a> Lexer<'a> {
             return false;
         }
         matches!(self.source[pos], b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_')
+    }
+
+    /// The character at the current position, for an error message.
+    fn char_at_pos(&self) -> String {
+        match self
+            .text
+            .get(self.pos..)
+            .and_then(|rest| rest.chars().next())
+        {
+            Some(c) => c.to_string(),
+            None => format!("\\x{:02X}", self.source[self.pos]),
+        }
     }
 
     /// Advance position by one byte, updating line/column tracking.

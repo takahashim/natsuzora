@@ -3,6 +3,24 @@
 Monorepo-wide changelog (spec, Rust, Ruby, tree-sitter).
 Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
+## Unreleased
+
+### Changed
+- Rust: `NatsuzoraError::ParseError` wraps the parser's `ParseError`
+  (`ParseError(ast::ParseError)`) instead of holding a message and a
+  location. `ParseError` has a `kind` (`ParseErrorKind::Syntax` or
+  `ReservedWord`), a `message` and a `location`; a reserved word is told
+  apart by its kind, not by its message. Code that matched
+  `NatsuzoraError::ParseError { message, location }` must match
+  `NatsuzoraError::ParseError(e)` and read `e.message` and `e.location`.
+- Rust: lexical errors say what is wrong (`Unexpected character: '$'`,
+  `Unclosed tag`, `Unclosed comment`) instead of a generic syntax error.
+
+### Fixed
+- Rust: the location of a parse error from `Natsuzora::parse` and from a
+  partial was line 0, column 0; it is now where the error is (spec 6.1).
+  Invalid UTF-8 is reported at its first invalid byte.
+
 ## 0.5.0
 
 ### Added

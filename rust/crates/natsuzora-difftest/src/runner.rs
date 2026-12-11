@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use natsuzora::NatsuzoraError;
+use natsuzora::{NatsuzoraError, ParseErrorKind};
 
 use crate::case::{Outcome, TestCase};
 
@@ -45,13 +45,13 @@ fn materialize_partials(root: &Path, partials: &BTreeMap<String, Vec<u8>>) {
 /// Maps a Rust-side error to the canonical error type of the difftest
 /// protocol. Mirrors `error_type_matches` in the shared spec tests:
 /// the Rust implementation reports reserved-word usage as a ParseError
-/// whose message contains "reserved word".
+/// of kind `ReservedWord`.
 pub fn canonical_error(error: &NatsuzoraError) -> String {
     match error {
-        NatsuzoraError::ParseError { message, .. } if message.contains("reserved word") => {
+        NatsuzoraError::ParseError(e) if e.kind == ParseErrorKind::ReservedWord => {
             "ReservedWordError".to_string()
         }
-        NatsuzoraError::ParseError { .. } => "ParseError".to_string(),
+        NatsuzoraError::ParseError(_) => "ParseError".to_string(),
         NatsuzoraError::UndefinedVariable { .. } => "UndefinedVariable".to_string(),
         NatsuzoraError::TypeError { .. } => "TypeError".to_string(),
         NatsuzoraError::IncludeError { .. } => "IncludeError".to_string(),

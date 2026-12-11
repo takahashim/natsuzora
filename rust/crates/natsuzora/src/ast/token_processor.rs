@@ -64,20 +64,13 @@ impl TokenProcessor {
                 .iter()
                 .find(|token| token.token_type == TokenType::Percent)
                 .unwrap_or(&tag_tokens[0]);
-            return Err(ParseError::UnclosedComment {
-                line: comment.location.line,
-                column: comment.location.column,
-            });
+            return Err(ParseError::syntax("Unclosed comment", comment.location));
         }
 
         if close_idx.is_none() && tag_tokens[0].token_type != TokenType::Eof {
             // A tag that never closes (spec section 6), e.g. `{[-` at EOF.
             let first = &tag_tokens[0];
-            return Err(ParseError::SyntaxError {
-                line: first.location.line,
-                column: first.location.column,
-                byte_range: first.location.byte_offset..first.location.byte_offset,
-            });
+            return Err(ParseError::syntax("Unclosed tag", first.location));
         }
 
         self.emit_tag_tokens(&tag_tokens);
