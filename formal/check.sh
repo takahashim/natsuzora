@@ -9,7 +9,7 @@ ruby check_spec.rb
 for m in Spec.Types Spec.Chars Spec.Utf8 Spec.Lex Spec.Trim Spec.Grammar Spec.Prim Spec.Eval Spec.Render Error Value Lexer Parser Eval Proofs Grammar ParseTag ParseBlocks \
          LexGrammar LexProofs TrimProofs EndToEnd TrimSpec RenderExamples RenderInclude RenderParsed RenderGolden \
          Semantics SemanticsProofs SemanticsProperties PrimSpec Independent Literal Decode Run Utf8 RenderBytes \
-         SpecLemmas SpecAccepts SpecRender BnfLang Theorems; do
+         SpecLemmas SpecAccepts SpecRender BnfLang BnfDocProofs Theorems; do
   ./guard.sh lake build "Natsuzora.$m"
 done
 # 主要な定理の公理：標準の 3 つ以外（sorryAx、Lean.ofReduceBool など）に頼らない

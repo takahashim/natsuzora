@@ -1,5 +1,6 @@
 import Natsuzora.RenderBytes
 import Natsuzora.Literal
+import Natsuzora.BnfDocProofs
 
 /-! 実装と参照仕様（`Spec/`）の一致と、参照仕様の上の主な性質を、主張だけ並べる。
 
@@ -73,5 +74,10 @@ theorem render_provenance_safe (ps : List (String × String)) (hps : PartialsSaf
 theorem literal_output (s : String) (kvs : List (String × Value)) (hd : RootOk (.obj kvs))
     (ps : List (String × String)) : render (literalSource s) (.obj kvs) ps = .ok s :=
   literal_render s kvs hd ps
+
+/-- 文法の値（`bnf.md` の文法ブロック）は、字句規則と文法に合う入力を、すべて受理する。 -/
+theorem bnf_covers_language (src : String) (nodes : List Node) (h : Loads src nodes) :
+    BnfAccepts src :=
+  bnf_of_loads h
 
 end Natsuzora

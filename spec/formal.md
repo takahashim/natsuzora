@@ -461,7 +461,7 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 | ID | 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
 |----|--------------|-----------|-----------------|----------------------|
-| `meta.bnf-grammar` | `bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙） | `bnf.md` | `Spec/Bnf.lean:18` Ex<br>`Spec/Bnf.lean:33` Rule<br>`Spec/Bnf.lean:46` rules<br>`Spec/Bnf.lean:116` constraints<br>`Spec/Bnf.lean:121` lookup<br>`Spec/Bnf.lean:125` words<br>`Spec/Bnf.lean:140` Matches<br>`Spec/Bnf.lean:161` MatchesSeq<br>`Spec/Bnf.lean:168` BnfAccepts | （共有テストなし） |
+| `meta.bnf-grammar` | `bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙） | `bnf.md` | `Spec/Bnf.lean:18` Ex<br>`Spec/Bnf.lean:33` Rule<br>`Spec/Bnf.lean:46` rules<br>`Spec/Bnf.lean:116` constraints<br>`Spec/Bnf.lean:121` lookup<br>`Spec/Bnf.lean:125` words<br>`Spec/Bnf.lean:139` Matches<br>`Spec/Bnf.lean:162` BnfAccepts | （共有テストなし） |
 
 #### エラーの順序
 
