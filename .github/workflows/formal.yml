@@ -102,3 +102,11 @@ jobs:
         env:
           NATSUZORA_CONTRACT_DIFFTEST_LEAN_CMD: formal/.lake/build/bin/contract_worker
         working-directory: rust
+
+      - name: Contract - sentences from the grammar value against Rust, Ruby and Lean
+        run: |
+          ruby ../formal/check_contract_bnf.rb 1500 2 --dump /tmp/grammar_cases.jsonl
+          NATSUZORA_CONTRACT_DIFFTEST_CASES=/tmp/grammar_cases.jsonl cargo test --release -p natsuzora-difftest --test contract_differential jsonl_cases_agree
+        env:
+          NATSUZORA_CONTRACT_DIFFTEST_LEAN_CMD: formal/.lake/build/bin/contract_worker
+        working-directory: rust

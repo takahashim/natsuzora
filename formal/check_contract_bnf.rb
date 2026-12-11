@@ -9,7 +9,8 @@
 # 文脈自由文法で書けない制約は、入力から除く：フィールド名と型名は、重複しないように作る。型参照（型名の使用）は、
 # 定義が要るので、入力に入れない。予約された識別子（`type`、`string` など）が重なる、壊した入力は、比べない。
 #
-# 使い方: ruby check_contract_bnf.rb [件数] [乱数の種]
+# 使い方: ruby check_contract_bnf.rb [件数] [乱数の種] [--dump FILE]
+#   --dump FILE: 比べた入力を、差分テスト（`NATSUZORA_CONTRACT_DIFFTEST_CASES`）の JSONL に書き出す。Rust と Ruby の照合に使う
 
 require 'json'
 require 'open3'
@@ -17,6 +18,8 @@ require 'set'
 
 DIR = __dir__
 BIN = File.join(DIR, '.lake/build/bin')
+dump_at = ARGV.index('--dump')
+DUMP = dump_at && ARGV.slice!(dump_at, 2).last
 COUNT = (ARGV[0] || 3000).to_i
 SEED = (ARGV[1] || 1).to_i
 
@@ -187,6 +190,7 @@ end
 rng = Random.new(SEED)
 gen = Generator.new(rng)
 worker = Worker.new
+dump = DUMP && File.open(DUMP, 'w')
 bad = []
 checked = skipped = positives = accepted_mutated = 0
 COUNT.times do |n|
@@ -198,6 +202,7 @@ COUNT.times do |n|
       next
     end
     checked += 1
+    dump&.puts(JSON.generate({ schema: text }))
     positives += 1 if positive
     expected = Matcher.new(tokens).accepts?
     actual = worker.accepts?(text)
@@ -208,6 +213,7 @@ COUNT.times do |n|
   end
   warn "#{n + 1}/#{COUNT}" if ((n + 1) % 1000).zero?
 end
+dump&.close
 puts "入力 #{checked} 件（導出した文 #{positives} 件、壊した文 #{checked - positives} 件、うち、受け入れられた壊した文 #{accepted_mutated} 件、比べなかったもの #{skipped} 件）、不一致 #{bad.size} 件"
 bad.each { |b| puts JSON.pretty_generate(b) }
 exit(bad.empty? ? 0 : 1)

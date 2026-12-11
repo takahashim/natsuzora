@@ -82,7 +82,7 @@ C        ::= {"kind": "scalar", "type": "string" | "integer" | "bool" | "scalar"
 |----------|------|------|
 | 共有テスト `tests/contract/*.json` | 人が書いた例 | 仕様の代表点を固定する。各実装と、期待との一致を確かめる |
 | 生成器 | スキーマ（型定義、フィールド、配列、ブロック、マーカー）と、それに合わせた、または少し壊したデータ。スキーマの文字列を少し壊した入力 | 入力空間を広く探索する |
-| JSONL | `NATSUZORA_CONTRACT_DIFFTEST_CASES` が指すファイルの要求 | 全列挙と回帰（Lean ワーカーの照合に使う） |
+| JSONL | `NATSUZORA_CONTRACT_DIFFTEST_CASES` が指すファイルの要求 | 回帰と、文法の値から導出した文（`formal/check_contract_bnf.rb --dump FILE` が書き出す） |
 
 ## 実行
 
