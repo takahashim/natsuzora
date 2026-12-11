@@ -44,7 +44,7 @@ module Natsuzora
       # Tokens keep their byte offset; the line and column (spec section 6.1) are found
       # only when an error asks for them.
       @source_map = SourceMap.new(@source)
-      mapped_tokens = map_tokens(CompiledLexer.instance.lex_flat(@source))
+      mapped_tokens = map_tokens(CompiledLexer.instance.lowlevel_all(@source))
       processed_tokens = TokenProcessor.new(mapped_tokens).process
       processed_tokens << Token.new(:EOF, nil, @source.bytesize, @source_map)
       processed_tokens

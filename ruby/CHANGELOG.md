@@ -8,14 +8,16 @@
   character.
 - Tokens and AST nodes keep a byte offset; the line and column are found only
   when an error asks for them. Tokens are read from `lexer_kit` in one call
-  (`CompiledProgram#lex_flat`), and tokens of a fixed text share one String.
+  (`CompiledProgram#lowlevel_all`), and tokens of a fixed text share one String.
   Parsing takes about three quarters of the time it did.
 - `Token.new(type, value, offset, source_map)` replaces
   `Token.new(type, value, line:, column:)`. `Token#line` and `#column` remain.
-- Needs `lexer_kit` with `lex_flat`, `stream(column: :char)` and
-  `Runner#line_col_at` (not yet released).
+- Needs `lexer_kit` 0.9 (`~> 0.9.0`) and Ruby 3.3 or later, as `lexer_kit`
+  does.
 
 ### Fixed
+- A `-` inside a tag other than right after `{[` or right before `]}`
+  (`{[ a- ]}`) was dropped, and the tag accepted; it is a `LexerError`.
 - The position of EOF was off after text with the `{[{]}` escape.
 - An unexpected non-ASCII character is shown whole in the message, not as one
   byte.
