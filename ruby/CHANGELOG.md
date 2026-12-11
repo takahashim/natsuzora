@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 ### Changed
 - Error columns count characters, not bytes (spec section 6.1), as the Rust

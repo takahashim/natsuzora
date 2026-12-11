@@ -3,7 +3,7 @@
 Monorepo-wide changelog (spec, Rust, Ruby, tree-sitter).
 Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
-## Unreleased
+## 0.6.0
 
 ### Changed
 - Rust: `NatsuzoraError::ParseError` wraps the parser's `ParseError`
