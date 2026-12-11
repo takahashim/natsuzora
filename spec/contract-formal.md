@@ -31,6 +31,7 @@
 | パース（文字の列から文書まで） | 証明（`parse_iff`、`contract_parse_correct`） | 済み |
 | 検証（`Valid`、`Bad`） | 証明（`validate_correct`、`validateDoc_valid`） | 済み。ただし、型参照の到達性の確認（`refsCheck`）が、仕様の `RefsAvailable` と一致することは、証明していない |
 | Lean の参照実装と Rust、Ruby | 差分テスト（`spec/contract-difftest.md`） | 共有テストと生成した入力で一致 |
+| 共有テストの強さ | 変異検査（`formal/mutation_contract.rb`、61 件）。実装の 1 か所を書き換えた Lean ワーカーを、共有テストが検出する | 60 件を検出。1 件は到達できない（等価） |
 | `spec/contract.md` と `Spec/` | 規則 ID の対応、文法の値からの生成 | 未着手 |
 
 実装（Rust、Ruby）と Lean の参照実装は、共有テスト（`tests/contract/*.json`）と、生成した入力（`natsuzora-difftest`）で照合する。

@@ -694,6 +694,14 @@
     {"name": "no newline at the end of the file", "schema": "a: string", "should_parse": true},
     {"name": "carriage returns", "schema": "a {\r\n  b: string\r\n}\r\n", "should_parse": true},
     {"name": "marked fields on their own lines", "schema": "+ a: string\n- b: string\n* c: integer -> scalar\n", "should_parse": true},
-    {"name": "a marker and its field on separate lines", "schema": "+\na: string\n", "should_parse": false}
+    {"name": "a marker and its field on separate lines", "schema": "+\na: string\n", "should_parse": false},
+    {"name": "an identifier with an underscore", "schema": "a_b: string\n", "should_parse": true},
+    {"name": "an identifier with a zero", "schema": "a0: string\n", "should_parse": true},
+    {"name": "identifiers starting with z", "schema": "z: string\nzz: string\n", "should_parse": true},
+    {"name": "a type name starting with Z", "schema": "type Z {\n}\nz: Z\n", "should_parse": true},
+    {"name": "a comment on the last line without a newline", "schema": "a: string\n# end", "should_parse": true},
+    {"name": "a field after only a comment on the last line", "schema": "a: string\n# end\nb: string", "should_parse": true},
+    {"name": "the body of an added type is the next generation", "schema": "+ type T {\n  + x: string\n}\nt: T\n", "data": {"t": {}}, "target": "next", "valid": false, "error_path": "$.t.x"},
+    {"name": "an undefined type in the next side of a changed field", "schema": "* a: string -> Missing\n", "should_parse": false}
   ]
 }

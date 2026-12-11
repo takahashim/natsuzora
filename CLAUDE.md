@@ -57,6 +57,7 @@ ruby gen_e5.rb              # spec/formal.md の E5 対応表（規則ごと）�
 ruby gen_bnf.rb            # spec/bnf.md と spec/spec.md の文法ブロックを Spec/Bnf.lean の値から書き出す（lake build bnfdoc が先）。--check で最新か確かめる
 ruby check_bnf.rb '{[]}-% a' 4  # 文法の値を、Lean ワーカーの構文判定と全列挙で照合する（--frag N、--jsonl FILE も使える）
 ruby mutation.rb --jobs 4   # 実装を 1 か所ずつ書き換えた変異ワーカーを、共有テストと spec.md の例で検出する（約 15〜30 分。--check は一覧の検査だけ）
+ruby mutation_contract.rb --jobs 4  # Contract の実装を 1 か所ずつ書き換えた変異ワーカーを、共有テスト（tests/contract）で検出する（約 2 分。--check は一覧の検査だけ）
 ruby check_spec.rb          # Natsuzora/Spec/ が閉じている（定義だけ、import は Spec だけ）ことを検査する（check.sh が実行する）
 SCALE=smoke ./nightly.sh all # 夜間の照合の縮小版（動作確認用）。本番は .github/workflows/nightly.yml
 lake build worker enum      # Lean ワーカーと全列挙の生成器（check.sh の最後にも含まれる）

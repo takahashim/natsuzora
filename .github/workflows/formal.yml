@@ -54,6 +54,10 @@ jobs:
         run: ruby mutation.rb --check
         working-directory: formal
 
+      - name: Contract mutant list is consistent with the sources
+        run: ruby mutation_contract.rb --check
+        working-directory: formal
+
       - name: E5 correspondence table is up to date
         run: ruby gen_e5.rb --check
         working-directory: formal
