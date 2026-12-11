@@ -1,3 +1,7 @@
+import Natsuzora.Spec.Types
+import Natsuzora.Spec.Grammar
+import Natsuzora.Spec.Lex
+
 /-! `spec/bnf.md` の文法（字句規則と構文規則）を、Lean の値として書く。
 
 `bnf.md` の文法ブロックは、この値から `gen_bnf.rb` が書き出す（`bnfdoc` を実行ファイルとして使う）。
@@ -160,5 +164,21 @@ inductive Matches : Ex → List Char → Prop where
 
 /-- 入力が、文法の `TEMPLATE` に合う（引数名の重複の禁止 `Bnf.constraints` を除く）。 -/
 def BnfAccepts (src : String) : Prop := Matches (.ref "TEMPLATE") src.toList
+
+/-- `include` のタグの内側の形：`!include`、空白、名前、引数、空白。引数名の重複の禁止（`bnf.md` の追加制約 (3)）は
+含まない。 -/
+def IncludeShape (m : List Char) (name : String) (args : List (String × Path)) : Prop :=
+  ∃ (w1 nc ac w2 : List Char), m = '!' :: "include".toList ++ w1 ++ nc ++ ac ++ w2 ∧
+    IsWsPlus w1 ∧ NameGram nc ∧ ArgsGram ac args ∧ IsWsOpt w2 ∧ name = String.ofList nc
+
+/-- 追加制約 (3)：入力のどの `include` も、引数名が重複しない（`bnf.md` の文法の外の制約）。 -/
+def ArgsDistinct (src : String) : Prop :=
+  ∀ toks : List Tok, WFToks toks → unlex toks = src.toList →
+    ∀ (l r : Bool) (m : List Char), Tok.tag l r m ∈ toks →
+      ∀ (name : String) (args : List (String × Path)), IncludeShape m name args →
+        (args.map Prod.fst).Nodup
+
+/-- 文法（`TEMPLATE`）と、文法の外の制約（`ArgsDistinct`）の両方に合う。 -/
+def BnfValid (src : String) : Prop := BnfAccepts src ∧ ArgsDistinct src
 
 end Natsuzora

@@ -315,7 +315,7 @@ EXPR ::= PATH
 
 ### (3) include 引数の重複
 
-- 同一 INCLUDE の中で IDENT（key）の重複は禁止（構文エラー。`spec.md` 4.6.2.1）
+- 同一 INCLUDE の中で IDENT（key）の重複は禁止（構文エラー。`spec.md` 4.6.2.1）。文脈自由文法では書けないので、文法の外の制約とする。形式的な定義は `formal/Natsuzora/Spec/Bnf.lean` の `ArgsDistinct`
 
 ### (4) include 名 NAME の禁止パターン
 

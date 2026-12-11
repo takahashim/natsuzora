@@ -942,14 +942,167 @@ theorem lx_unique {src : String} {a b : List Tok} (ha : WFToks a) (hua : unlex a
   cases h2
   rfl
 
-/-- 入力の `include` が、どれも、引数名を重複させない。 -/
-def ArgsDistinct (src : String) : Prop :=
-  ∀ toks, WFToks toks → unlex toks = src.toList → NoDupTags (tokTags toks)
+theorem mem_tokTags {toks : List Tok} {l r : Bool} {m : List Char} (h : Tok.tag l r m ∈ toks)
+    (hc : m.head? ≠ some '%') : m ∈ tokTags toks := by
+  unfold tokTags
+  rw [List.mem_filterMap]
+  exact ⟨.tag l r m, h, by simp [hc]⟩
+
+theorem mem_tokTags_inv {toks : List Tok} {m : List Char} (h : m ∈ tokTags toks) :
+    ∃ l r, Tok.tag l r m ∈ toks := by
+  unfold tokTags at h
+  rw [List.mem_filterMap] at h
+  obtain ⟨a, ha, hfa⟩ := h
+  cases a with
+  | text s => simp at hfa
+  | tag l r i =>
+    by_cases hc : i.head? = some '%'
+    · simp [hc] at hfa
+    · simp [hc] at hfa; subst hfa; exact ⟨l, r, ha⟩
+
+theorem noDupTags_of_distinct {src : String} {toks : List Tok} (hd : ArgsDistinct src)
+    (hwf : WFToks toks) (hu : unlex toks = src.toList) : NoDupTags (tokTags toks) := by
+  intro x hx name args hs
+  obtain ⟨l, r, hm⟩ := mem_tokTags_inv hx
+  exact hd toks hwf hu l r x hm name args hs
+
+/-! ### `include` のタグの読み方 -/
+
+theorem includeTail_eq (w1 nc ac w2 : List Char) (args : List (String × Path))
+    (hw1 : IsWsPlus w1) (hn : NameGram nc) (ha : ArgsGram ac args) (hw2 : IsWsOpt w2) :
+    includeTail (w1 ++ nc ++ ac ++ w2) =
+      if (args.map Prod.fst).Nodup then some (.include (String.ofList nc) args) else none := by
+  have hhead := argsGram_head ha w2 hw2
+  obtain ⟨segs, hne, hnc, hid, hch⟩ := nameGram_segs hn
+  have e : w1 ++ nc ++ ac ++ w2 = w1 ++ (nc ++ (ac ++ w2)) := by simp
+  unfold includeTail
+  rw [e, wsPlus_complete w1 _ hw1 (by
+    intro y hy
+    rw [hnc] at hy; simp at hy; subst hy; decide)]
+  simp only [bind, Option.bind]
+  rw [includeName_complete' nc _ hn (fun y hy => ws_not_idChar_or_slash y (hhead y hy))]
+  simp only []
+  rw [includeArgs_complete ha ((ac ++ w2).length + 1) w2 hw2 (by omega)]
+  simp only []
+  have : wsOpt w2 = [] := (wsOpt_eq_nil_iff _).mpr hw2
+  by_cases hnd : (args.map Prod.fst).Nodup <;> simp [this, hnd]
+
+theorem parseTag_include (r : List Char) (hr : ∀ y ∈ r.head?, isIdChar y = false) :
+    parseTag ('!' :: ("include".toList ++ r)) = includeTail r := by
+  have hw : word ("include".toList ++ r) = ("include".toList, r) :=
+    word_complete "include".toList r (by decide) hr
+  unfold parseTag
+  simp only [hw]
+  have h1 : ("include".toList = "unsecure".toList) = False := by decide
+  simp [h1]
+
+theorem includeShape_nodup {m : List Char} {name : String} {args : List (String × Path)}
+    (hs : IncludeShape m name args) (hg : ∃ t, TagGram m t) : (args.map Prod.fst).Nodup := by
+  obtain ⟨w1, nc, ac, w2, rfl, h1, h2, h3, h4, rfl⟩ := hs
+  obtain ⟨t, ht⟩ := hg
+  have hp := parseTag_complete ht
+  have hr : ∀ y ∈ (w1 ++ nc ++ ac ++ w2).head?, isIdChar y = false := by
+    intro y hy
+    obtain ⟨hne, hall⟩ := h1
+    cases w1 with
+    | nil => exact absurd rfl hne
+    | cons c w1' =>
+      simp at hy; subst hy
+      have := hall c (by simp)
+      simp [isWs] at this
+      rcases this with ((h | h) | h) | h <;> subst h <;> decide
+  have e : '!' :: "include".toList ++ w1 ++ nc ++ ac ++ w2 =
+      '!' :: ("include".toList ++ (w1 ++ nc ++ ac ++ w2)) := by simp
+  rw [e, parseTag_include _ hr, includeTail_eq w1 nc ac w2 args h1 h2 h3 h4] at hp
+  by_cases hnd : (args.map Prod.fst).Nodup
+  · exact hnd
+  · simp [hnd] at hp
+
+theorem nodesT_mem_gram {l : List (List Char)} (h : NodesT TagGram l) :
+    ∀ x ∈ l, ∃ t, TagGram x t := by
+  induction h with
+  | nil => intro x hx; simp at hx
+  | var inner p mo rest hv _ ih =>
+    intro x hx
+    simp only [List.mem_cons] at hx
+    rcases hx with rfl | hx
+    · exact ⟨_, hv⟩
+    · exact ih x hx
+  | unsecure inner p rest hv _ ih =>
+    intro x hx
+    simp only [List.mem_cons] at hx
+    rcases hx with rfl | hx
+    · exact ⟨_, hv⟩
+    · exact ih x hx
+  | «include» inner name args rest hv _ ih =>
+    intro x hx
+    simp only [List.mem_cons] at hx
+    rcases hx with rfl | hx
+    · exact ⟨_, hv⟩
+    · exact ih x hx
+  | ifBlk oi p body ci rest ho _ hc _ ihb ihr =>
+    intro x hx
+    simp only [List.mem_cons, List.mem_append] at hx
+    rcases hx with rfl | hx | rfl | hx
+    · exact ⟨_, ho⟩
+    · exact ihb x hx
+    · exact ⟨_, hc⟩
+    · exact ihr x hx
+  | ifElse oi p b1 ei b2 ci rest ho _ he _ hc _ ih1 ih2 ihr =>
+    intro x hx
+    simp only [List.mem_cons, List.mem_append] at hx
+    rcases hx with rfl | hx | rfl | hx | rfl | hx
+    · exact ⟨_, ho⟩
+    · exact ih1 x hx
+    · exact ⟨_, he⟩
+    · exact ih2 x hx
+    · exact ⟨_, hc⟩
+    · exact ihr x hx
+  | unlessBlk oi p body ci rest ho _ hc _ ihb ihr =>
+    intro x hx
+    simp only [List.mem_cons, List.mem_append] at hx
+    rcases hx with rfl | hx | rfl | hx
+    · exact ⟨_, ho⟩
+    · exact ihb x hx
+    · exact ⟨_, hc⟩
+    · exact ihr x hx
+  | eachBlk oi p name body ci rest ho _ hc _ ihb ihr =>
+    intro x hx
+    simp only [List.mem_cons, List.mem_append] at hx
+    rcases hx with rfl | hx | rfl | hx
+    · exact ⟨_, ho⟩
+    · exact ihb x hx
+    · exact ⟨_, hc⟩
+    · exact ihr x hx
+
+theorem loads_argsDistinct {src : String} (h : ∃ nodes, Loads src nodes) : ArgsDistinct src := by
+  obtain ⟨nodes, toks0, items, hwf0, hu0, htrim, hd⟩ := h
+  intro toks hwf hu l r m hm name args hs
+  have := lx_unique hwf hu hwf0 hu0
+  subst this
+  have ht : tokTags toks = tagsOf items := by
+    rw [(trimRel_iff _ _).mp htrim, ← applyTrim_eq_trimSpec, applyTrim_tags]
+  have hmem : m ∈ tokTags toks := by
+    refine mem_tokTags hm ?_
+    obtain ⟨w1, nc, ac, w2, rfl, _⟩ := hs
+    simp
+  rw [ht] at hmem
+  exact includeShape_nodup hs (nodesT_mem_gram (nodesT_of_derives hd) m hmem)
 
 /-- 文法の値（`bnf.md` の文法ブロック）に合い、`include` の引数名が重複しなければ、字句規則と文法に合う。 -/
 theorem loads_of_bnf {src : String} (hb : BnfAccepts src) (hd : ArgsDistinct src) :
     ∃ nodes, Loads src nodes := by
   obtain ⟨toks, hwf, hu, hN⟩ := bnf_forward hb
-  exact loads_of_nodesT hwf hu (nodesT_strict hN (hd toks hwf hu))
+  exact loads_of_nodesT hwf hu (nodesT_strict hN (noDupTags_of_distinct hd hwf hu))
+
+/-- `bnf.md` の文法ブロックと文法の外の制約（`BnfValid`）は、字句規則と文法（`Spec/`）に合う入力と、
+ちょうど一致する。 -/
+theorem bnf_valid_iff (src : String) : BnfValid src ↔ ∃ nodes, Loads src nodes := by
+  constructor
+  · rintro ⟨hb, hd⟩
+    exact loads_of_bnf hb hd
+  · intro h
+    obtain ⟨nodes, hl⟩ := h
+    exact ⟨bnf_of_loads hl, loads_argsDistinct ⟨nodes, hl⟩⟩
 
 end Natsuzora

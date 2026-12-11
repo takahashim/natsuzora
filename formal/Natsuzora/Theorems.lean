@@ -76,14 +76,9 @@ theorem literal_output (s : String) (kvs : List (String × Value)) (hd : RootOk 
     (ps : List (String × String)) : render (literalSource s) (.obj kvs) ps = .ok s :=
   literal_render s kvs hd ps
 
-/-- 文法の値（`bnf.md` の文法ブロック）は、字句規則と文法に合う入力を、すべて受理する。 -/
-theorem bnf_covers_language (src : String) (nodes : List Node) (h : Loads src nodes) :
-    BnfAccepts src :=
-  bnf_of_loads h
-
-/-- 文法の値に合い、`include` の引数名が重複しない入力は、字句規則と文法に合う。 -/
-theorem language_covers_bnf (src : String) (hb : BnfAccepts src) (hd : ArgsDistinct src) :
-    ∃ nodes, Loads src nodes :=
-  loads_of_bnf hb hd
+/-- `bnf.md` の文法ブロックと、文法の外の制約（引数名の重複の禁止）は、字句規則と文法（`Spec/`）に合う入力と、
+ちょうど一致する。 -/
+theorem bnf_language_eq (src : String) : BnfValid src ↔ ∃ nodes, Loads src nodes :=
+  bnf_valid_iff src
 
 end Natsuzora

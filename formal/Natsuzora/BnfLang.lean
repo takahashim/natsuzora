@@ -961,11 +961,6 @@ theorem node_EACH_OPEN (w : List Char) :
     | eachOpen w1 w2 pc w3 w4 ic w5 p h1 h2 h3 h4 h5 h6 h7 =>
       exact ⟨l, r, _, rfl, (mid_each _).mpr ⟨w1, w2, pc, w3, w4, ic, w5, p, rfl, h1, h2, h3, h4, h5, h6, h7⟩⟩
 
-/-- `include` のタグの内側（引数名の重複の禁止を除く）。 -/
-def IncludeShape (m : List Char) (name : String) (args : List (String × Path)) : Prop :=
-  ∃ (w1 nc ac w2 : List Char), m = '!' :: "include".toList ++ w1 ++ nc ++ ac ++ w2 ∧
-    IsWsPlus w1 ∧ NameGram nc ∧ ArgsGram ac args ∧ IsWsOpt w2 ∧ name = String.ofList nc
-
 /-- `TagGram` の `include` は、形（`IncludeShape`）と、引数名の重複の禁止（追加制約の (3)）に分かれる。 -/
 theorem tagGram_include_iff (m : List Char) (name : String) (args : List (String × Path)) :
     TagGram m (.include name args) ↔ IncludeShape m name args ∧ (args.map Prod.fst).Nodup := by

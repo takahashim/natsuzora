@@ -39,7 +39,7 @@ CI は、規則 ID の印の過不足（`gen_e5.rb`）、生成物の差（`gen_
 次の 2 点は、機械で確かめていない。規範を Lean に置いても、残る。
 
 - 段落の中の、文ごとの印。段落、箇条書き、表は、規則 ID か範囲の印（`scope: intro`、`scope: cont`、`scope: out`）を持たなければならない（`gen_e5.rb` が検査する）が、1 つの段落の中の文は、1 つの印でまとめて扱う。印のない文は、`spec.md` を規範とする。
-- `Loads → ArgsDistinct`（字句規則と文法に合う入力では、`include` のタグの読み方が 1 通りに決まり、引数名が重複しないこと）は、証明していない。これがあれば、`BnfAccepts ∧ ArgsDistinct ↔ Loads` になる。ほかは、文法の値と `Spec/` の一致を証明した（「文法の値と `bnf.md`」）。全列挙の照合（約 130 万件、乖離 0）も、あわせて行っている。
+- 文法の値と `Spec/` の一致は、`BnfValid ↔ Loads` として証明した（「文法の値と `bnf.md`」）。全列挙の照合（約 130 万件、乖離 0）も、あわせて行っている。
 
 改訂点で見つかったことは、「`spec.md` を先に改訂する点」に挙げ、改訂のあとで、この節の手順に従う。
 
@@ -461,7 +461,7 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 | ID | 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
 |----|--------------|-----------|-----------------|----------------------|
-| `meta.bnf-grammar` | `bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙） | `bnf.md` | `Spec/Bnf.lean:18` Ex<br>`Spec/Bnf.lean:33` Rule<br>`Spec/Bnf.lean:46` rules<br>`Spec/Bnf.lean:116` constraints<br>`Spec/Bnf.lean:121` lookup<br>`Spec/Bnf.lean:125` words<br>`Spec/Bnf.lean:139` Matches<br>`Spec/Bnf.lean:162` BnfAccepts<br>`BnfDocProofs.lean:553` bnf_of_loads<br>`BnfForward.lean:646` bnf_forward<br>`BnfForward.lean:782` bnf_iff_shape<br>`BnfForward.lean:950` loads_of_bnf | （共有テストなし） |
+| `meta.bnf-grammar` | `bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙） | `bnf.md` | `Spec/Bnf.lean:22` Ex<br>`Spec/Bnf.lean:37` Rule<br>`Spec/Bnf.lean:50` rules<br>`Spec/Bnf.lean:120` constraints<br>`Spec/Bnf.lean:125` lookup<br>`Spec/Bnf.lean:129` words<br>`Spec/Bnf.lean:143` Matches<br>`Spec/Bnf.lean:166` BnfAccepts<br>`Spec/Bnf.lean:182` BnfValid<br>`Spec/Bnf.lean:175` ArgsDistinct<br>`Spec/Bnf.lean:170` IncludeShape<br>`BnfDocProofs.lean:553` bnf_of_loads<br>`BnfForward.lean:646` bnf_forward<br>`BnfForward.lean:782` bnf_iff_shape<br>`BnfForward.lean:1093` loads_of_bnf<br>`BnfForward.lean:1078` loads_argsDistinct<br>`BnfForward.lean:1100` bnf_valid_iff | （共有テストなし） |
 
 #### エラーの順序
 
@@ -538,7 +538,7 @@ Natsuzora/Theorems.lean   実装との一致と、主な性質の主張
 - 文法は、文字の列についての文脈自由文法で、演算子は連接、選択、`?`、`*`、`+`、除外（`A - RESERVED`）、`NOT_CONTAINING("s")` である。最長一致や「`]}` を含まない」は、注ではなく演算子で書く。`TEXT` は `{[` を含まない文字列、`COMMENT_CONTENT` は `]}` を含まない文字列である。
 - コメントとデリミタエスケープは、`TAG_NODE` の 1 つとして文法に入った（`NODES ::= TEXT? (TAG_NODE TEXT?)*`）。ブロックの対応は、ブロックが `NODES` を内側に持つ形で、文法が強制する。
 - `Matches`（`Spec/Bnf.lean`）は、式と文字列の関係で、文法の意味を決める。`BnfAccepts` は、入力が `TEMPLATE` に合うこと。
-- 文脈自由文法で書けない制約は、引数名の重複の禁止だけで、`Bnf.constraints` と `bnf.md` の追加制約 (3) に書く。
+- 文脈自由文法で書けない制約は、引数名の重複の禁止だけで、`Bnf.constraints` と `bnf.md` の追加制約 (3) に文で書き、形式的には `ArgsDistinct`（`Spec/Bnf.lean`）で定義する。`BnfValid` は、文法の値と `ArgsDistinct` の両方に合うこと。
 
 実装の構文判定との照合は、`check_bnf.rb` が行う。`bnfdoc json` で文法を読み、字句、文法の両方を、文字の位置ごとに調べる小さな照合器（`ends`）で、全列挙の入力が文法に合うかを求め、Lean ワーカーが構文エラーにするかどうかと比べる（パーシャルのない入力に限る）。PR では小さな N、夜間では大きな N で走らせる。実行した範囲（乖離 0）：文字の列の長さ 5（約 3.7 万件）、タグの形を作る文字の長さ 5（約 81 万件）、断片の列の長さ 3（約 7.6 万件）、include の列の長さ 3（約 30.5 万件）。照合器が検査として働くことは、除外の語を空にした変異で、乖離が出ることで確かめた。
 
@@ -548,8 +548,10 @@ Natsuzora/Theorems.lean   実装との一致と、主な性質の主張
 - `bnf_of_loads`：字句規則と文法に合う入力（`Loads`）は、文法の値の `TEMPLATE` に合う。
 - `bnf_forward`、`bnf_iff_shape`：文法の値に合う入力は、字句規則に合うトークン列に分かれ、タグの並びが（引数名の重複の禁止を除いて）文法に合う。逆も成り立つ。
 - `loads_of_bnf`：文法の値に合い、`include` の引数名がどのタグでも重複しなければ（`ArgsDistinct`）、字句規則と文法に合う。
+- `loads_argsDistinct`：字句規則と文法に合う入力は、`ArgsDistinct` を満たす（`include` のタグの読み方は、構文解析器 `parseTag` が 1 通りに決める）。
+- `bnf_valid_iff`（`Theorems.lean` の `bnf_language_eq`）：`BnfValid`（文法の値に合い、`ArgsDistinct`）は、`Loads` と同値である。
 
-これで、`bnf.md` の文法ブロックは、引数名の重複の禁止を除いて、字句規則と文法（`Spec/`）と同じ言語を表す。全列挙の照合（`check_bnf.rb`）は、引数名の重複を、入力から数えて例外にしている。`spec.md` §4.2 などの文法の断片は、`bnf.md` と名前も形も違うので、まだ書き出していない。
+これで、`bnf.md` の文法ブロックと、文法の外の制約（引数名の重複の禁止、`ArgsDistinct`）は、字句規則と文法（`Spec/`）に合う入力と、ちょうど一致する。全列挙の照合（`check_bnf.rb`）は、引数名の重複を、入力から数えて例外にしている。`spec.md` §4.2 などの文法の断片は、`bnf.md` と名前も形も違うので、まだ書き出していない。
 
 ## 変異検査
 
@@ -591,7 +593,6 @@ macOS では、`ulimit -v` と `ulimit -d` が使えず（`setrlimit failed`）�
 
 ## まだ決めていないこと
 
-- `Loads → ArgsDistinct`（`include` のタグの読み方の一意性）。
 - 段落の中の文ごとの印（段落ごとの印は付けた）。
 
 ## 実行時の注意
