@@ -27,7 +27,8 @@ module Natsuzora
           raise ParseError.new('invalid UTF-8', 0, 0)
         end
 
-        @stream = CompiledLexer.instance.stream(input)
+        # Columns count characters (`spec/contract.md`, "パースエラーの位置").
+        @stream = CompiledLexer.instance.stream(input.b.force_encoding(Encoding::UTF_8), column: :char)
         # Position of the most recently consumed token; used for EOF error messages
         # and for errors that point back at the just-read identifier (e.g. unknown scalar type).
         @last_line = 1
@@ -128,7 +129,9 @@ module Natsuzora
         return unless @stream.error?
 
         line, col = @stream.line_col
-        raise ParseError.new("unexpected character '#{@stream.text}'", line, col)
+        # The token is one byte: the message shows the whole character it starts.
+        char = @stream.input.byteslice(@stream.start, 4).force_encoding(Encoding::UTF_8).scrub[0]
+        raise ParseError.new("unexpected character '#{char}'", line, col)
       end
 
       # A field (or type definition) starts on a new line (`spec/contract.md`, "フィールド区切り").

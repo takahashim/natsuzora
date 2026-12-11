@@ -118,6 +118,22 @@ RSpec.describe Natsuzora::Contract::Parser do
         Natsuzora::Contract::ParseError, /cyclic type reference/
       )
     end
+
+    # Columns count characters, not bytes (`spec/contract.md`, "パースエラーの位置").
+    it 'reports positions in characters' do
+      expect { Natsuzora::Contract.parse("a: string\r\nいb: string") }.to raise_error(
+        Natsuzora::Contract::ParseError, "unexpected character 'い' at line 2, column 1"
+      )
+      expect { Natsuzora::Contract.parse("a: string # 日本\nb: string\n日: string") }.to raise_error(
+        Natsuzora::Contract::ParseError, "unexpected character '日' at line 3, column 1"
+      )
+      expect { Natsuzora::Contract.parse("# ああ\nあa: string") }.to raise_error(
+        Natsuzora::Contract::ParseError, /at line 2, column 1/
+      )
+      expect { Natsuzora::Contract.parse("x: string # ああ\ny: strin") }.to raise_error(
+        Natsuzora::Contract::ParseError, /at line 2, column 4/
+      )
+    end
   end
 
   describe '.parse_file_with_diff' do

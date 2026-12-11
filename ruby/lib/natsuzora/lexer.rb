@@ -31,10 +31,12 @@ module Natsuzora
       # a tag, since a closed tag ends with `]}`.
       raise LexerError.new('Unclosed tag', line: 1, column: 1) if @source.end_with?('{[')
 
-      stream = CompiledLexer.instance.stream(@source)
+      # Columns count characters (spec section 6.1).
+      stream = CompiledLexer.instance.stream(@source, column: :char)
       mapped_tokens = map_tokens_from_stream(stream)
       processed_tokens = TokenProcessor.new(mapped_tokens).process
-      add_eof(processed_tokens)
+      line, column = stream.line_col_at(@source.bytesize)
+      processed_tokens << Token.new(:EOF, nil, line: line, column: column)
       processed_tokens
     end
 
@@ -57,11 +59,10 @@ module Natsuzora
 
         when :INVALID
           line, col = stream.line_col
-          raise LexerError.new("Unexpected character: '#{text}'", line: line, column: col)
+          raise LexerError.new("Unexpected character: '#{first_char(stream)}'", line: line, column: col)
 
         when :COMMENT_BODY
-          line, col = stream.line_col
-          result.concat(comment_tokens(text, line, col))
+          result.concat(comment_tokens(stream, text))
 
         when :COMMENT_UNCLOSED
           # No `]}` before EOF: emit PERCENT only; the TokenProcessor
@@ -87,46 +88,22 @@ module Natsuzora
     # Expands a raw comment-body match ("%...]}") into the token stream
     # the TokenProcessor expects: PERCENT [DASH] CLOSE. A `-` immediately
     # before `]}` is the right-trim flag, never content (spec 4.5.4).
-    def comment_tokens(text, line, column)
-      body = text[1..-3]
-      trim = body.end_with?('-')
-      content = trim ? body[0..-2] : body
-
-      tokens = [Token.new(:PERCENT, '%', line: line, column: column)]
-      pos_line, pos_col = position_after(line, column, "%#{content}")
-      if trim
-        tokens << Token.new(:DASH, '-', line: pos_line, column: pos_col)
-        pos_col += 1
-      end
-      tokens << Token.new(:CLOSE, ']}', line: pos_line, column: pos_col)
+    def comment_tokens(stream, text)
+      tokens = [token_at(stream, :PERCENT, '%', stream.start)]
+      close = stream.start + stream.len - 2
+      tokens << token_at(stream, :DASH, '-', close - 1) if text.end_with?('-]}')
+      tokens << token_at(stream, :CLOSE, ']}', close)
       tokens
     end
 
-    def add_eof(tokens)
-      if tokens.empty?
-        tokens << Token.new(:EOF, nil, line: 1, column: 1)
-      else
-        last = tokens.last
-        line, column = position_after_value(last)
-        tokens << Token.new(:EOF, nil, line: line, column: column)
-      end
+    # The whole character an INVALID token (one byte) starts.
+    def first_char(stream)
+      stream.input.byteslice(stream.start, 4).force_encoding(Encoding::UTF_8).scrub[0]
     end
 
-    def position_after_value(token)
-      position_after(token.line, token.column, token.value || '')
-    end
-
-    def position_after(line, column, value)
-      value.each_char do |char|
-        if char == "\n"
-          line += 1
-          column = 1
-        else
-          column += 1
-        end
-      end
-
-      [line, column]
+    def token_at(stream, type, value, byte_offset)
+      line, column = stream.line_col_at(byte_offset)
+      Token.new(type, value, line: line, column: column)
     end
 
     # Reinterpret the bytes as UTF-8, whatever encoding the string carries.
