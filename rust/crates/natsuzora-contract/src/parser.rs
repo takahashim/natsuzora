@@ -890,6 +890,17 @@ fn resolve_contract(
 mod tests {
     use super::*;
 
+    /// Columns count characters, not bytes (`spec/contract.md`, "パースエラーの位置").
+    #[test]
+    fn error_positions_count_characters() {
+        let err = parse("a: string\r\nいb: string").unwrap_err().to_string();
+        assert!(err.contains("'い' at line 2, column 1"), "{err}");
+        let err = parse("a: string # 日本\nb: string\n日: string")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("line 3, column 1"), "{err}");
+    }
+
     #[test]
     fn parses_simple_field() {
         let contract = parse("name: string").unwrap();

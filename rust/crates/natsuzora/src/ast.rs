@@ -315,6 +315,22 @@ mod tests {
         }
     }
 
+    /// Columns count characters, not bytes (spec section 6.1).
+    #[test]
+    fn locations_count_characters() {
+        let template = parse("日本語{[ x ]}").unwrap();
+        match &template.nodes()[1] {
+            AstNode::Variable(v) => assert_eq!((v.location.line, v.location.column), (1, 7)),
+            _ => panic!("expected variable node"),
+        }
+        let err = parse("あい\nう{[ 日 ]}").unwrap_err().to_string();
+        assert!(err.contains("line 2, column 5"), "{err}");
+        let err = parse("かな{[{]}{[#each xs as x]}{[ x ]}")
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("line 1, column 32"), "{err}");
+    }
+
     #[test]
     fn parse_variable_with_modifier() {
         let template = parse("{[ name? ]}").unwrap();
