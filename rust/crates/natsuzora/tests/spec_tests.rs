@@ -1,6 +1,6 @@
 //! Integration tests using shared test cases from tests/*.json
 
-use natsuzora::{render_bytes, render_bytes_with_includes};
+use natsuzora::{Partials, Template};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
@@ -107,12 +107,15 @@ fn setup_partials(partials: &HashMap<String, Vec<u8>>) -> tempfile::TempDir {
 
 fn run_test_case(case: &TestCase) {
     let template = template_bytes(case);
-    let result = if let Some(partials) = partial_bytes(case) {
-        let dir = setup_partials(&partials);
-        render_bytes_with_includes(&template, &case.data, dir.path())
-    } else {
-        render_bytes(&template, &case.data)
-    };
+    let result = Template::parse_bytes(&template).and_then(|template| match partial_bytes(case) {
+        Some(partials) => {
+            let dir = setup_partials(&partials);
+            template
+                .with_partials(&Partials::new(dir.path())?)
+                .render(&case.data)
+        }
+        None => template.render(&case.data),
+    });
 
     if let Some(expected) = &case.expected {
         match result {

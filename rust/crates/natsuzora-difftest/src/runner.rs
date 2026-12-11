@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use natsuzora::{NatsuzoraError, ParseErrorKind};
+use natsuzora::{NatsuzoraError, ParseErrorKind, Partials, Template};
 
 use crate::case::{Outcome, TestCase};
 
@@ -12,13 +12,16 @@ use crate::case::{Outcome, TestCase};
 pub fn run_rust(case: &TestCase) -> Outcome {
     let template = case.template_bytes();
     let partials = case.partial_bytes();
-    let result = if partials.is_empty() {
-        natsuzora::render_bytes(&template, &case.data)
-    } else {
+    let result = Template::parse_bytes(&template).and_then(|template| {
+        if partials.is_empty() {
+            return template.render(&case.data);
+        }
         let dir = tempfile::tempdir().expect("failed to create tempdir for partials");
         materialize_partials(dir.path(), &partials);
-        natsuzora::render_bytes_with_includes(&template, &case.data, dir.path())
-    };
+        template
+            .with_partials(&Partials::new(dir.path())?)
+            .render(&case.data)
+    });
 
     match result {
         Ok(output) => Outcome::Output(output),

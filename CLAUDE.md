@@ -87,7 +87,7 @@ render(source, data)
     ↓
 Lexer → Token[] → Parser → AST::Template → Renderer → String
                               ↑
-                    TemplateLoader (include時)
+          TemplateLoader（Rust は Partials）(include時)
 ```
 
 ### 主要コンポーネント
@@ -99,7 +99,7 @@ Lexer → Token[] → Parser → AST::Template → Renderer → String
 | AST | ノード定義（Template, Text, Variable, IfBlock, etc.） |
 | Context | スコープスタック管理、名前解決、シャドーイング検出 |
 | Renderer | AST評価、HTMLエスケープ適用 |
-| TemplateLoader | パーシャル読込、循環検出、パストラバーサル防止 |
+| TemplateLoader | パーシャル読込、循環検出、パストラバーサル防止。Rust では `Partials` が読込とパストラバーサル防止を担い、パースしたパーシャルをテンプレート間で共有して保持する。循環検出は Renderer が行う |
 
 ## 言語仕様の要点
 

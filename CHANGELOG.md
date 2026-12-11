@@ -25,6 +25,22 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   pass `&data` and no longer clone data they keep. Forbidden values
   (spec 3.2) are still rejected before evaluation, in one pass over the
   data.
+- Rust: the public API is `Template` and `Partials`.
+  - `Natsuzora` is renamed `Template`. Create one with `Template::parse`
+    or `Template::parse_bytes`, and render it with `render(&data)`.
+  - Includes come from a `Partials` (an include root and a cache of
+    parsed partials), passed with `Template::with_partials(&partials)`.
+    Clones share the cache, so templates can share their partials. A
+    partial is read and parsed when it is first included, kept after that,
+    and not read again if its file changes. `Partials::new` fails at once
+    if the root does not exist; before, every render failed. `Template`
+    is `Send + Sync`.
+  - `parse_with_includes`, `parse_bytes_with_includes`, `render_bytes`,
+    `render_with_includes` and `render_bytes_with_includes` are removed;
+    `natsuzora::render(source, &data)` remains. The AST root is
+    `ast::Template` and is no longer re-exported at the crate root; nor
+    are `IncludeLoader`, `LoaderError` and `Modifier` (use `ast::`).
+  - Pages that include partials render several times faster.
 
 ### Fixed
 - Rust: the location of a parse error from `Natsuzora::parse` and from a

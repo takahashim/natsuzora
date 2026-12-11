@@ -9,20 +9,25 @@ use crate::ast::{AstNode, EachBlock, IncludeNode, Modifier, Template, VariableNo
 use crate::context::Context;
 use crate::error::{NatsuzoraError, Result};
 use crate::html_escape;
-use crate::template_loader::TemplateLoader;
+use crate::partials::Partials;
 use crate::value::{check_data, is_truthy, text, type_name, Text};
 use serde_json::Value;
 use std::fmt::Write as _;
 
-/// Renderer for evaluating Natsuzora AST
-pub struct Renderer {
-    template_loader: Option<TemplateLoader>,
+/// The state of one render: the partials it may include, and the
+/// includes being evaluated, outermost first, for cycle detection and
+/// error traces.
+pub struct Renderer<'p> {
+    partials: Option<&'p Partials>,
+    include_stack: Vec<String>,
 }
 
-impl Renderer {
-    /// Create a new renderer
-    pub fn new(template_loader: Option<TemplateLoader>) -> Self {
-        Self { template_loader }
+impl<'p> Renderer<'p> {
+    pub fn new(partials: Option<&'p Partials>) -> Self {
+        Self {
+            partials,
+            include_stack: Vec::new(),
+        }
     }
 
     /// Render a template with the given data. The data is checked for
@@ -114,13 +119,15 @@ impl Renderer {
         context: &mut Context<'d>,
         out: &mut String,
     ) -> Result<()> {
-        let loader = self
-            .template_loader
-            .as_mut()
-            .ok_or_else(|| NatsuzoraError::IncludeError {
-                message: "Template loader not configured for include".to_string(),
-            })?;
-        let partial = loader.load(&node.name)?;
+        let partials = self.partials.ok_or_else(|| NatsuzoraError::IncludeError {
+            message: "Template loader not configured for include".to_string(),
+        })?;
+        if self.include_stack.contains(&node.name) {
+            return Err(NatsuzoraError::IncludeError {
+                message: format!("Circular include detected: {}", node.name),
+            });
+        }
+        let partial = partials.get(&node.name)?;
 
         // Arguments are evaluated in the caller's scope, all before any is
         // bound, and may hide the caller's names (spec 4.6, 5.2).
@@ -138,13 +145,11 @@ impl Renderer {
             context.push(name, value);
         }
 
-        loader.push_include(&node.name);
+        self.include_stack.push(node.name.clone());
         let result = self
             .render_nodes(partial.nodes(), context, out)
             .map_err(|e| self.with_include_trace(e));
-        if let Some(loader) = self.template_loader.as_mut() {
-            loader.pop_include();
-        }
+        self.include_stack.pop();
         context.pop(args.len());
         result
     }
@@ -152,10 +157,10 @@ impl Renderer {
     /// Wrap an error from inside a partial with the include stack, once: the
     /// innermost partial's trace already names the whole stack.
     fn with_include_trace(&self, error: NatsuzoraError) -> NatsuzoraError {
-        match (&error, self.template_loader.as_ref()) {
+        match (&error, self.partials) {
             (NatsuzoraError::WithIncludeTrace { .. }, _) | (_, None) => error,
-            (_, Some(loader)) => NatsuzoraError::WithIncludeTrace {
-                trace: loader.include_stack_trace(),
+            (_, Some(partials)) => NatsuzoraError::WithIncludeTrace {
+                trace: partials.trace(&self.include_stack),
                 source: Box::new(error),
             },
         }

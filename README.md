@@ -79,15 +79,20 @@ let html = natsuzora::render(
 
 ### includeあり
 
+テンプレートは 1 回パースして、何度も描画します。
+パーシャルは `Partials` が、初めて include されたときに読んでパースし、保持します。
+同じ `Partials` を複数のテンプレートで共有できます。
+
 ```rust
+use natsuzora::{Partials, Template};
 use serde_json::json;
 
-let html = natsuzora::render_with_includes(
-    "{[!include /components/header ]}",
-    &json!({}),
-    "templates/shared",
-).unwrap();
+let partials = Partials::new("templates/shared")?;
+let page = Template::parse("{[!include /components/header ]}")?.with_partials(&partials);
+let html = page.render(&json!({}))?;
 ```
+
+保持したパーシャルは、ファイルが変わっても読み直しません。変更を反映するには `Partials` を作り直します。
 
 `include_root` 外を指す include はエラーになります。`natsuzora-contract`
 CLI でも、プロジェクト外の読み書きを防ぐため symlink ディレクトリの走査や

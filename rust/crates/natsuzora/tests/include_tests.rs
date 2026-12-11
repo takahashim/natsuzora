@@ -3,7 +3,7 @@
 //! Mirrors Ruby's include_spec.rb, using the same fixture templates
 //! from tests/fixtures/templates/.
 
-use natsuzora::{render_with_includes, NatsuzoraError};
+use natsuzora::{NatsuzoraError, Partials, Template};
 use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
@@ -33,11 +33,14 @@ fn render_template(name: &str, data: serde_json::Value) -> Result<String, Natsuz
     let path = templates_dir().join(format!("{name}.ntzr"));
     let source =
         fs::read_to_string(&path).unwrap_or_else(|_| panic!("Failed to read {}", path.display()));
-    render_with_includes(&source, &data, include_root())
+    render_source(&source, data)
 }
 
 fn render_source(source: &str, data: serde_json::Value) -> Result<String, NatsuzoraError> {
-    render_with_includes(source, &data, include_root())
+    let partials = Partials::new(include_root())?;
+    Template::parse(source)?
+        .with_partials(&partials)
+        .render(&data)
 }
 
 // ============================================================================
@@ -293,4 +296,66 @@ fn include_double_slash_error() {
     // '//' causes parse error because second '/' is not followed by valid identifier
     let result = render_source("{[!include /path//double ]}", json!({}));
     assert!(result.is_err());
+}
+
+#[test]
+fn partials_are_kept_across_renders_and_templates() {
+    let dir = tempfile::tempdir().unwrap();
+    let partial = dir.path().join("_greeting.ntzr");
+    fs::write(&partial, "Hello, {[ name ]}!").unwrap();
+
+    let partials = Partials::new(dir.path()).unwrap();
+    let first = Template::parse("{[!include /greeting ]}")
+        .unwrap()
+        .with_partials(&partials);
+    let data = json!({"name": "Alice"});
+    assert_eq!(first.render(&data).unwrap(), "Hello, Alice!");
+
+    // Kept: a later edit on disk is not seen, by this template or by
+    // another sharing the same partials.
+    fs::write(&partial, "Bye").unwrap();
+    let second = Template::parse("[{[!include /greeting ]}]")
+        .unwrap()
+        .with_partials(&partials);
+    assert_eq!(first.render(&data).unwrap(), "Hello, Alice!");
+    assert_eq!(second.render(&data).unwrap(), "[Hello, Alice!]");
+
+    // New partials read the file again.
+    let fresh = Template::parse("{[!include /greeting ]}")
+        .unwrap()
+        .with_partials(&Partials::new(dir.path()).unwrap());
+    assert_eq!(fresh.render(&data).unwrap(), "Bye");
+}
+
+#[test]
+fn a_partial_that_fails_to_load_is_not_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let partials = Partials::new(dir.path()).unwrap();
+    let template = Template::parse("{[!include /late ]}")
+        .unwrap()
+        .with_partials(&partials);
+
+    assert!(template.render(&json!({})).is_err());
+    fs::write(dir.path().join("_late.ntzr"), "here").unwrap();
+    assert_eq!(template.render(&json!({})).unwrap(), "here");
+}
+
+#[test]
+fn templates_render_in_parallel() {
+    let partials = Partials::new(include_root()).unwrap();
+    let template = Template::parse("{[!include /greeting name=name ]}")
+        .unwrap()
+        .with_partials(&partials);
+    std::thread::scope(|s| {
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let template = &template;
+                s.spawn(move || template.render(&json!({ "name": format!("n{i}") })))
+            })
+            .collect();
+        for (i, handle) in handles.into_iter().enumerate() {
+            let out = handle.join().unwrap().unwrap();
+            assert!(out.contains(&format!("n{i}")), "{out}");
+        }
+    });
 }

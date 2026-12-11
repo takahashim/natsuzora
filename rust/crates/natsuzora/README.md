@@ -34,20 +34,23 @@ let html = natsuzora::render(
 assert_eq!(html, "<strong>OK</strong>");
 ```
 
-With includes:
+A template is parsed once and rendered many times. With includes, the
+templates share one `Partials`, which reads and parses each partial once
+and keeps it:
 
 ```rust,ignore
+use natsuzora::{Partials, Template};
 use serde_json::json;
 
-let html = natsuzora::render_with_includes(
-    "{[!include /components/header ]}",
-    &json!({}),
-    "templates/shared",
-).unwrap();
+let partials = Partials::new("templates/shared")?;
+let page = Template::parse("{[!include /components/header ]}")?.with_partials(&partials);
+let html = page.render(&json!({}))?;
 ```
 
 `/components/header` resolves under the include root as
-`components/_header.ntzr`.
+`components/_header.ntzr`. A kept partial is not read again when the file
+changes; make a new `Partials` to see the change. `Template` is
+`Send + Sync`, so pages can render in parallel.
 
 ## Syntax overview
 

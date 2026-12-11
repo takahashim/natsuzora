@@ -78,7 +78,7 @@ Ruby 実装と Rust 実装が、同一のテンプレート＋データから完
 | `ShadowingError` | `Natsuzora::ShadowingError` | `ShadowingError` |
 | `IncludeError` | `Natsuzora::IncludeError` | `IncludeError` |
 
-※ Rust は予約語エラーを `ParseError`（メッセージに `reserved word` を含む）として返す。既存の共有テストランナー `rust/crates/natsuzora/tests/spec_tests.rs` の `error_type_matches` が同じ判定を行っており、Ruby ワーカー側もこれと対称な写像を実装する。実装間でエラー分類の粒度が異なる箇所（LexerError／ReservedWordError の親子関係など）は、このマッピング表が単一の真実である。実装を変えるのではなく表を仕様として固定し、`tests/errors.json` の既存エラー型と整合させること。マッピング不能なエラーが出た場合はハーネスエラーとする。
+※ Rust は予約語エラーを、種類が `ParseErrorKind::ReservedWord` の `ParseError` として返す。既存の共有テストランナー `rust/crates/natsuzora/tests/spec_tests.rs` の `error_type_matches` が同じ判定を行っており、Ruby ワーカー側もこれと対称な写像を実装する。実装間でエラー分類の粒度が異なる箇所（LexerError／ReservedWordError の親子関係など）は、このマッピング表が単一の真実である。実装を変えるのではなく表を仕様として固定し、`tests/errors.json` の既存エラー型と整合させること。マッピング不能なエラーが出た場合はハーネスエラーとする。
 
 ## 比較規則
 

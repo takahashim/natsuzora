@@ -1,11 +1,11 @@
-//! Template loader for handling include directives.
+//! Partials: reading, parsing and keeping the templates that `include` names.
 
 use crate::ast::{IncludeLoader, LoaderError, Template};
 use crate::error::{NatsuzoraError, Result};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::{Arc, PoisonError, RwLock};
 
 struct IncludePathResolver {
     include_root: PathBuf,
@@ -104,70 +104,75 @@ fn split_existing_parent(path: &Path) -> (PathBuf, Vec<String>) {
     (cursor, missing_segments)
 }
 
-/// Template loader for handling include directives
-pub struct TemplateLoader {
-    path_resolver: IncludePathResolver,
-    cache: HashMap<String, Rc<Template>>,
-    include_stack: Vec<String>,
+/// The partials under an include root, shared by the templates that use
+/// them (spec 4.6). A partial is read and parsed when an include of it is
+/// first evaluated, and kept: later renders, of any template sharing this
+/// handle, reuse it. A partial that fails to load is not kept. Edits to a
+/// partial on disk after it is kept are not seen; make a new `Partials` to
+/// see them.
+///
+/// Cloning is cheap and shares the cache. `Partials` is `Send + Sync`, so
+/// templates using it can render in parallel.
+#[derive(Clone)]
+pub struct Partials {
+    inner: Arc<Inner>,
 }
 
-impl TemplateLoader {
-    /// Create a new template loader with the given include root directory
+struct Inner {
+    path_resolver: IncludePathResolver,
+    cache: RwLock<HashMap<String, Arc<Template>>>,
+}
+
+impl Partials {
+    /// The partials under `include_root`, which must exist.
     pub fn new(include_root: impl AsRef<Path>) -> Result<Self> {
         Ok(Self {
-            path_resolver: IncludePathResolver::new(include_root)?,
-            cache: HashMap::new(),
-            include_stack: Vec::new(),
+            inner: Arc::new(Inner {
+                path_resolver: IncludePathResolver::new(include_root)?,
+                cache: RwLock::new(HashMap::new()),
+            }),
         })
     }
 
-    /// Load a partial template by name. A partial is read and parsed once
-    /// per render and shared after that.
-    pub fn load(&mut self, name: &str) -> Result<Rc<Template>> {
+    /// The parsed partial `name` (e.g. `/components/card`).
+    pub(crate) fn get(&self, name: &str) -> Result<Arc<Template>> {
         validate_include_name(name)?;
 
-        if self.include_stack.iter().any(|n| n == name) {
-            return Err(NatsuzoraError::IncludeError {
-                message: format!("Circular include detected: {name}"),
-            });
+        let cache = &self.inner.cache;
+        if let Some(template) = cache
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+        {
+            return Ok(Arc::clone(template));
         }
 
-        if let Some(template) = self.cache.get(name) {
-            return Ok(Rc::clone(template));
-        }
-
-        let template = Rc::new(self.load_and_parse(name)?);
-        self.cache.insert(name.to_string(), Rc::clone(&template));
-        Ok(template)
+        // Parsed outside the lock; two threads may both parse a partial
+        // the first time, and the first to finish is kept.
+        let template = Arc::new(self.load_and_parse(name)?);
+        let mut cache = cache.write().unwrap_or_else(PoisonError::into_inner);
+        Ok(Arc::clone(
+            cache.entry(name.to_string()).or_insert(template),
+        ))
     }
 
-    /// Push an include name onto the stack for circular detection
-    pub fn push_include(&mut self, name: &str) {
-        self.include_stack.push(name.to_string());
-    }
-
-    /// Pop an include name from the stack
-    pub fn pop_include(&mut self) {
-        self.include_stack.pop();
-    }
-
-    /// Format the current include stack as a trace string for error messages
-    pub fn include_stack_trace(&self) -> String {
-        let mut parts: Vec<String> = self
-            .include_stack
+    /// The include stack as a trace for error messages.
+    pub(crate) fn trace(&self, include_stack: &[String]) -> String {
+        let mut parts: Vec<String> = include_stack
             .iter()
-            .map(|name| {
-                let path = self.path_resolver.resolve_template_path(name);
-                format!("{name} ({})", path.display())
-            })
+            .map(|name| format!("{name} ({})", self.path(name).display()))
             .collect();
         parts.push("current include".to_string());
         parts.join(" > ")
     }
 
+    fn path(&self, name: &str) -> PathBuf {
+        self.inner.path_resolver.resolve_template_path(name)
+    }
+
     fn load_and_parse(&self, name: &str) -> Result<Template> {
-        let path = self.path_resolver.resolve_template_path(name);
-        self.path_resolver.ensure_within_root(&path)?;
+        let path = self.path(name);
+        self.inner.path_resolver.ensure_within_root(&path)?;
 
         if !path.is_file() {
             return Err(NatsuzoraError::IncludeError {
@@ -190,9 +195,9 @@ impl TemplateLoader {
     }
 }
 
-impl IncludeLoader for TemplateLoader {
+impl IncludeLoader for Partials {
     fn load(&mut self, name: &str) -> std::result::Result<Template, LoaderError> {
-        TemplateLoader::load(self, name)
+        self.get(name)
             .map(|template| Template::clone(&template))
             .map_err(|e| Box::new(e) as LoaderError)
     }
@@ -235,7 +240,6 @@ fn is_valid_segment(segment: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::env;
 
     #[test]
     fn test_validate_name_valid() {
@@ -253,16 +257,8 @@ mod tests {
     }
 
     #[test]
-    fn test_circular_include_detection() {
-        let mut loader = TemplateLoader {
-            path_resolver: IncludePathResolver {
-                include_root: env::current_dir().unwrap(),
-            },
-            cache: HashMap::new(),
-            include_stack: vec!["/a".to_string()],
-        };
-
-        let result = loader.load("/a");
-        assert!(matches!(result, Err(NatsuzoraError::IncludeError { .. })));
+    fn test_partials_are_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<Partials>();
     }
 }

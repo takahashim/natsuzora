@@ -5,7 +5,7 @@
 //! by value, so each iteration gets a fresh copy made outside the timing.
 
 use criterion::{criterion_group, criterion_main, Criterion, Throughput};
-use natsuzora::Natsuzora;
+use natsuzora::{Partials, Template};
 use serde_json::{json, Value};
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
@@ -52,7 +52,7 @@ fn parse(c: &mut Criterion) {
     group.bench_function(format!("komadome_{}_templates", sources.len()), |b| {
         b.iter(|| {
             for s in &sources {
-                black_box(Natsuzora::parse(black_box(s)).unwrap());
+                black_box(Template::parse(black_box(s)).unwrap());
             }
         })
     });
@@ -87,14 +87,15 @@ fn render(c: &mut Criterion) {
             "whatsnew/index",
             context("whatsnew_index"),
         ),
-        // top/index includes top/body: the partial is read and parsed in each render.
+        // top/index includes top/body: read and parsed in the first render, kept in `partials` after.
         ("top_index", "top/index", context("top_index")),
     ];
 
+    let partials = Partials::new(templates_dir()).unwrap();
     let mut group = c.benchmark_group("render");
     for (label, name, data) in pages {
         let source = read(&templates_dir().join(format!("{name}.ntzr")));
-        let tpl = Natsuzora::parse_with_includes(&source, templates_dir()).unwrap();
+        let tpl = Template::parse(&source).unwrap().with_partials(&partials);
         let out = tpl.render(&data).unwrap_or_else(|e| panic!("{label}: {e}"));
         group.throughput(Throughput::Bytes(out.len() as u64));
         group.bench_function(label, |b| b.iter(|| tpl.render(&data).unwrap()));
@@ -107,7 +108,7 @@ fn render(c: &mut Criterion) {
         .map(|i| json!({"id": i, "title": format!("作品<{i}>&"), "author": {"name": format!("著者{i}")}}))
         .collect();
     let data = json!({ "works": rows });
-    let tpl = Natsuzora::parse(source).unwrap();
+    let tpl = Template::parse(source).unwrap();
     let out = tpl.render(&data).unwrap();
     group.throughput(Throughput::Bytes(out.len() as u64));
     group.bench_function("list_10000_rows", |b| b.iter(|| tpl.render(&data).unwrap()));
