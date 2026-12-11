@@ -54,9 +54,10 @@ ruby gen_golden.rb          # golden.json から Natsuzora/RenderGolden.lean を
 ruby gen_golden.rb --shared # tests/*.json の全件を Natsuzora/Shared/*.lean に書き出す
 ruby gen_spec_examples.rb   # spec/spec.md の例（正誤、ntzr-example）を Natsuzora/SpecAccepts.lean、SpecRender.lean に書き出す。--check で最新か確かめる
 ruby gen_e5.rb              # spec/formal.md の E5 対応表（規則ごと）を書き出し、規則 ID（<!-- rule: ID -->）と Spec/ の網羅を検査する。Lean の定義の行や共有テストの名前が変わったら実行する
-ruby gen_bnf.rb            # spec/bnf.md と spec/spec.md の文法ブロックを Spec/Bnf.lean の値から書き出す（lake build bnfdoc が先）。--check で最新か確かめる
+ruby gen_bnf.rb            # spec/bnf.md と spec/spec.md の文法ブロックを Spec/Bnf.lean の値から、spec/contract-bnf.md の文法ブロックを Spec/ContractBnf.lean の値から書き出す（lake build bnfdoc が先）。--check で最新か確かめる
 ruby check_bnf.rb '{[]}-% a' 4  # 文法の値を、Lean ワーカーの構文判定と全列挙で照合する（--frag N、--jsonl FILE も使える）
 ruby mutation.rb --jobs 4   # 実装を 1 か所ずつ書き換えた変異ワーカーを、共有テストと spec.md の例で検出する（約 15〜30 分。--check は一覧の検査だけ）
+ruby check_contract_bnf.rb 3000 1  # Contract の文法の値（Spec/ContractBnf.lean）を、文法から導出した文と、それを壊した文で、Lean ワーカーと照合する
 ruby gen_contract_rules.rb  # Contract の規則 ID（spec/contract.md の印）と Spec/、共有テストの対応を検査し、spec/contract-formal.md の表を書き出す。--check で最新か確かめる
 ruby mutation_contract.rb --jobs 4  # Contract の実装を 1 か所ずつ書き換えた変異ワーカーを、共有テスト（tests/contract）で検出する（約 2 分。--check は一覧の検査だけ）
 ruby check_spec.rb          # Natsuzora/Spec/ が閉じている（定義だけ、import は Spec だけ）ことを検査する（check.sh が実行する）

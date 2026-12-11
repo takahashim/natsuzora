@@ -14,6 +14,7 @@
 | 仕様 | `Spec/ContractTypes.lean` | 型 `Ty`、文書 `Doc`、トークン `Tok` |
 |  | `Spec/ContractLex.lean` | 字句規則：`Lexes cs ts`（最長一致） |
 |  | `Spec/ContractParse.lean` | 文法：`DocP ts d`。行の規則と、差分マーカーの 2 世代への畳み込み（`Fold`） |
+|  | `Spec/ContractBnf.lean` | `contract-bnf.md` の文法の値（`Ex`、`Rule`）。`gen_bnf.rb` が、文法ブロックを書き出す |
 |  | `Spec/ContractValidate.lean` | 検証：`Valid`（合う）、`Bad`（誤りの位置）、`ValidDoc`、世代の表（`available`、`bodyFor`、`forTarget`） |
 | 実装 | `Contract/Lex.lean`、`Parse.lean`、`Validate.lean`、`Run.lean` | 実行できる参照実装（Rust、Ruby と同じ振る舞い）。`Worker/ContractMain.lean` が JSONL ワーカー |
 | 証明 | `Contract/LexProofs.lean` | `lex_iff`：`lex cs = some ts ↔ Lexes cs ts` |
@@ -32,8 +33,9 @@
 | パース（文字の列から文書まで） | 証明（`parse_iff`、`contract_parse_correct`） | 済み |
 | 検証（`Valid`、`Bad`、`RefsAvailable`） | 証明（`validate_correct`、`refsCheck_iff`、`validateDoc_correct`） | 済み |
 | Lean の参照実装と Rust、Ruby | 差分テスト（`spec/contract-difftest.md`） | 共有テストと生成した入力で一致 |
+| 文法の値（`ContractBnf`） | 文法から導出した文と、それを壊した文を、Lean ワーカーと照合（`check_contract_bnf.rb`）。証明はしていない | 一致（9,000 件） |
 | 共有テストの強さ | 変異検査（`formal/mutation_contract.rb`）。実装の 1 か所を書き換えた Lean ワーカーを、共有テストが検出する | 62 件のうち 61 件を検出。1 件は到達できない（等価） |
-| `spec/contract.md` と `Spec/`、共有テスト | 規則 ID の対応表（`gen_contract_rules.rb`） | 済み（20 件）。文法の値から `contract-bnf.md` を生成することは、していない |
+| `spec/contract.md` と `Spec/`、共有テスト | 規則 ID の対応表（`gen_contract_rules.rb`） | 済み（20 件）。文法ブロックは、文法の値から生成する |
 
 実装（Rust、Ruby）と Lean の参照実装は、共有テスト（`tests/contract/*.json`）と、生成した入力（`natsuzora-difftest`）で照合する。
 Lean ワーカーは `lake build contract_worker` で作り、環境変数 `NATSUZORA_CONTRACT_DIFFTEST_LEAN_CMD` で第 3 の実装として加える。

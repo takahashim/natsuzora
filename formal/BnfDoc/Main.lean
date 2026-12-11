@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Natsuzora.Spec.Bnf
+import Natsuzora.Spec.ContractBnf
 
 /-! `bnf.md` の文法ブロックの書き出し（`gen_bnf.rb` が使う）。
 
@@ -60,21 +61,24 @@ partial def exJson : Ex → Json
   | .minus e r => Json.mkObj [("t", "minus"), ("e", exJson e), ("rule", r)]
   | .notContaining s => Json.mkObj [("t", "not"), ("s", s)]
 
+def jsonOf (rules : List Rule) : Json :=
+  Json.mkObj [("rules", Json.arr (rules.map fun r => Json.mkObj [("name", r.name), ("body", exJson r.body)]).toArray)]
+
+def showNames (rules : List Rule) (names : List String) : IO UInt32 := do
+  for n in names do
+    match rules.find? (·.name == n) with
+    | some r => IO.println (showRule r)
+    | none =>
+      IO.eprintln s!"規則がない: {n}"
+      return 1
+  return 0
+
 def main (args : List String) : IO UInt32 := do
   match args with
-  | "json" :: _ =>
-    let rules := Bnf.rules.map fun r =>
-      Json.mkObj [("name", r.name), ("body", exJson r.body)]
-    IO.println (Json.mkObj [("rules", Json.arr rules.toArray)]).compress
-    return 0
-  | "show" :: names =>
-    for n in names do
-      match Bnf.rules.find? (·.name == n) with
-      | some r => IO.println (showRule r)
-      | none =>
-        IO.eprintln s!"規則がない: {n}"
-        return 1
-    return 0
+  | "json" :: _ => IO.println (jsonOf Bnf.rules).compress; return 0
+  | "show" :: names => showNames Bnf.rules names
+  | "contract-json" :: _ => IO.println (jsonOf Contract.Bnf.contractRules).compress; return 0
+  | "contract-show" :: names => showNames Contract.Bnf.contractRules names
   | _ =>
-    IO.eprintln "usage: bnfdoc (json | show NAME...)"
+    IO.eprintln "usage: bnfdoc (json | show NAME... | contract-json | contract-show NAME...)"
     return 2

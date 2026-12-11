@@ -1,7 +1,8 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# spec/bnf.md の文法ブロックを、`Natsuzora/Spec/Bnf.lean` の値から書き出す（`bnfdoc show`）。
+# spec/bnf.md、spec/spec.md の文法ブロックを、`Natsuzora/Spec/Bnf.lean` の値から、spec/contract-bnf.md の文法ブロックを、
+# `Natsuzora/Spec/ContractBnf.lean` の値から書き出す（`bnfdoc show`、`bnfdoc contract-show`）。
 #
 # 各ブロックの直前に `<!-- bnf: 規則名... -->` を書くと、そのブロックの中身が、その規則の EBNF になる（`*` は全規則）。
 # bnf.md では、すべての規則が、ちょうど 1 つのブロックに現れなければならない。spec.md は、一部の規則だけでもよい。
@@ -15,22 +16,24 @@ require 'json'
 DIR = __dir__
 BNF = File.expand_path('../spec/bnf.md', DIR)
 SPEC = File.expand_path('../spec/spec.md', DIR)
+CONTRACT_BNF = File.expand_path('../spec/contract-bnf.md', DIR)
 BIN = File.join(DIR, '.lake/build/bin/bnfdoc')
 
 abort 'bnfdoc がない（lake build bnfdoc）' unless File.exist?(BIN)
 
 all = JSON.parse(IO.popen([BIN, 'json'], &:read))['rules'].map { |r| r['name'] }
+contract_all = JSON.parse(IO.popen([BIN, 'contract-json'], &:read))['rules'].map { |r| r['name'] }
 errors = []
 
 # `<!-- bnf: 規則名... -->` のあとのブロックを書き出す。`*` は、すべての規則（bnf.md の順）。
-def render(path, all, errors, strict)
+def render(path, all, errors, strict, show = 'show')
   doc = File.read(path)
   used = []
-  updated = doc.gsub(/<!-- bnf: ([A-Z_0-9 *]+) -->\n```(?:bnf|ebnf)\n.*?```/m) do
+  updated = doc.gsub(/<!-- bnf: ([A-Za-z_0-9 *]+) -->\n```(?:bnf|ebnf)\n.*?```/m) do
     names = Regexp.last_match(1).split
     names = all if names == ['*']
     used.concat(names)
-    text = IO.popen([BIN, 'show', *names], &:read)
+    text = IO.popen([BIN, show, *names], &:read)
     abort "bnfdoc show #{names.join(' ')} が失敗" unless $?.success?
     "<!-- bnf: #{Regexp.last_match(1)} -->\n```bnf\n#{text}```"
   end
@@ -42,8 +45,9 @@ def render(path, all, errors, strict)
   [doc, updated]
 end
 
-results = [[BNF, true], [SPEC, false]].map do |path, strict|
-  doc, updated = render(path, all, errors, strict)
+results = [[BNF, true, all, 'show'], [SPEC, false, all, 'show'],
+           [CONTRACT_BNF, true, contract_all, 'contract-show']].map do |path, strict, names, show|
+  doc, updated = render(path, names, errors, strict, show)
   [path, doc, updated]
 end
 unless errors.empty?
@@ -54,12 +58,12 @@ end
 if ARGV.include?('--check')
   stale = results.select { |_, doc, updated| doc != updated }.map { |path, *| File.basename(path) }
   if stale.empty?
-    puts "文法ブロックは最新（規則 #{all.size} 件、bnf.md と spec.md）"
+    puts "文法ブロックは最新（規則 #{all.size} 件、bnf.md と spec.md。Contract は #{contract_all.size} 件）"
   else
     warn "文法ブロックが古い（#{stale.join(', ')}）: ruby formal/gen_bnf.rb を実行する"
     exit 1
   end
 else
   results.each { |path, _, updated| File.write(path, updated) }
-  puts "wrote bnf.md と spec.md の文法ブロック（規則 #{all.size} 件）"
+  puts "wrote bnf.md、spec.md、contract-bnf.md の文法ブロック（規則 #{all.size} 件、Contract #{contract_all.size} 件）"
 end

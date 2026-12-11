@@ -54,6 +54,10 @@ jobs:
         run: ruby mutation.rb --check
         working-directory: formal
 
+      - name: Contract grammar value agrees with the Lean worker on random inputs
+        run: ruby check_contract_bnf.rb 1500 1
+        working-directory: formal
+
       - name: Contract rule table is up to date
         run: ruby gen_contract_rules.rb --check
         working-directory: formal

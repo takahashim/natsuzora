@@ -2,32 +2,31 @@
 
 ## 文法定義
 
+<!-- bnf: * -->
 ```bnf
-contract_file     ::= type_section root_section | type_section type_def comment?
-type_section      ::= (type_def? line_end)*
-root_section      ::= (field? line_end)* (field? comment?)
-type_def          ::= add_remove_marker? "type" type_name block
-field_list        ::= (field? line_end)*
-field             ::= diff_marker? field_name (block | ":" type_expr)
-block             ::= "{" (line_end field_list)? "}"
-type_expr         ::= type_change | type
-type_change       ::= type "->" type
-type              ::= array_type | scalar_type | type_name
-array_type        ::= "[]" (block | scalar_type | type_name)
-scalar_type       ::= builtin_type modifier?
-builtin_type      ::= "string" | "integer" | "bool" | "scalar"
-modifier          ::= "?" | "!"
-diff_marker       ::= "+" | "-" | "*"
+contract_file ::= type_section root_section | type_section type_def comment?
+type_section ::= (type_def? line_end)*
+root_section ::= (field? line_end)* (field? comment?)
+type_def ::= add_remove_marker? "type" type_name block
+field_list ::= (field? line_end)*
+field ::= add_remove_marker? field_name (block | ":" type) | changed_field
+changed_field ::= "*" field_name ":" type "->" type  (* 型変更は `*` のときだけ *)
+block ::= "{" (line_end field_list)? "}"
+type ::= array_type | scalar_type | type_name
+array_type ::= "[]" (block | scalar_type | type_name)
+scalar_type ::= builtin_type modifier?
+builtin_type ::= "string" | "integer" | "bool" | "scalar"
+modifier ::= "?" | "!"
 add_remove_marker ::= "+" | "-"
-type_name         ::= upper_letter (letter | digit | "_")*
-field_name        ::= lower_letter (letter | digit | "_")*
-line_end          ::= comment? newline
-comment           ::= "#" (any character except newline)*
-newline           ::= LF | CR LF
-upper_letter      ::= "A"-"Z"
-lower_letter      ::= "a"-"z"
-letter            ::= upper_letter | lower_letter
-digit             ::= "0"-"9"
+type_name ::= upper_letter (letter | digit | "_")*
+field_name ::= lower_letter (letter | digit | "_")*
+line_end ::= comment? newline
+comment ::= "#" NOT_CONTAINING("\n")
+newline ::= "\n" | "\r\n"
+upper_letter ::= "A".."Z"
+lower_letter ::= "a".."z"
+letter ::= upper_letter | lower_letter
+digit ::= "0".."9"
 ```
 
 ## 字句規則
@@ -237,7 +236,7 @@ field_name ":" array_type
 ```
 
 ```
-diff_marker field_name ":" type
+add_remove_marker field_name ":" type
     ↓
 "+" "email" ":" "string"
 ```
@@ -249,9 +248,9 @@ diff_marker field_name ":" type
 ```
 
 ```
-diff_marker field_name ":" type_change
+changed_field
     ↓
-"*" "age" ":" type "->" type
+"*" field_name ":" type "->" type
     ↓
 "*" "age" ":" "integer" "->" "scalar"
 ```
@@ -276,7 +275,7 @@ add_remove_marker "type" type_name "{" field_list "}"
    ```
    + + field: string   # エラー
    ```
-   - diff_marker は1つのみ許可
+   - マーカーは1つのみ許可
 
 2. **型変更は `*` マーカー時のみ**
    ```

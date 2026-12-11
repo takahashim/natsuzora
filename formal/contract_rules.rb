@@ -39,4 +39,4 @@ CONTRACT_RULES = [
 ].freeze
 
 # 仕様の定義のうち、どの規則の行にも書かない（語彙。型と、補助）
-CONTRACT_VOCAB = %w[Scalar Modifier Marker Ty Props FieldDoc TypeDoc Doc Target Tok Props.names].freeze
+CONTRACT_VOCAB = %w[Scalar Modifier Marker Ty Props FieldDoc TypeDoc Doc Target Tok Props.names contractRules].freeze

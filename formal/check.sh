@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")"
 ruby check_spec.rb
 for m in Spec.Types Spec.Chars Spec.Utf8 Spec.Lex Spec.Trim Spec.Grammar Spec.Prim Spec.Eval Spec.Render \
-         Spec.ContractTypes Spec.ContractLex Spec.ContractParse Spec.ContractValidate Error Value Lexer Parser Eval Proofs Grammar ParseTag ParseBlocks \
+         Spec.ContractTypes Spec.ContractLex Spec.ContractParse Spec.ContractValidate Spec.ContractBnf Error Value Lexer Parser Eval Proofs Grammar ParseTag ParseBlocks \
          LexGrammar LexProofs TrimProofs EndToEnd TrimSpec RenderExamples RenderInclude RenderParsed RenderGolden \
          Semantics SemanticsProofs SemanticsProperties PrimSpec Independent Literal Decode Run Utf8 RenderBytes \
          SpecLemmas SpecAccepts SpecRender BnfLang BnfDocProofs BnfForward Theorems \

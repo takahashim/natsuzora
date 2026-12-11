@@ -8,6 +8,7 @@ import Natsuzora.Spec.Prim
 import Natsuzora.Spec.Eval
 import Natsuzora.Spec.Render
 import Natsuzora.Spec.Bnf
+import Natsuzora.Spec.ContractBnf
 import Natsuzora.Spec.ContractTypes
 import Natsuzora.Spec.ContractLex
 import Natsuzora.Spec.ContractParse
