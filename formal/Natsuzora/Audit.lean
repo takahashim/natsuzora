@@ -36,6 +36,7 @@ open Natsuzora
 #print axioms include_invalid_partial
 #print axioms render_correct
 #print axioms bnf_covers_language
+#print axioms language_covers_bnf
 #print axioms render_bytes_correct
 #print axioms tokenize_correct
 #print axioms trim_correct

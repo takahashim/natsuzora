@@ -125,7 +125,7 @@ SECTIONS = [
      ['include::partial is loaded only when evaluated']]
   ]],
   ['文法（`bnf.md`）', [
-    ['meta.bnf-grammar', '`bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙）', '`bnf.md`', %w[Ex Rule rules constraints lookup words Matches BnfAccepts], []]
+    ['meta.bnf-grammar', '`bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙）', '`bnf.md`', %w[Ex Rule rules constraints lookup words Matches BnfAccepts bnf_of_loads bnf_forward bnf_iff_shape loads_of_bnf], []]
   ]],
   ['エラーの順序', [
     ['error.order', '構文、入力データの検査、評価の順。最初に起きたエラーだけを通知する', '§6', %w[RenderSpec RenderSpec.reject RenderSpec.bad_data],

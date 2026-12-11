@@ -39,7 +39,7 @@ CI は、規則 ID の印の過不足（`gen_e5.rb`）、生成物の差（`gen_
 次の 2 点は、機械で確かめていない。規範を Lean に置いても、残る。
 
 - 段落の中の、文ごとの印。段落、箇条書き、表は、規則 ID か範囲の印（`scope: intro`、`scope: cont`、`scope: out`）を持たなければならない（`gen_e5.rb` が検査する）が、1 つの段落の中の文は、1 つの印でまとめて扱う。印のない文は、`spec.md` を規範とする。
-- `bnf.md` の文法の値（`Bnf.lean`）と、字句規則、`TagGram`、`Derives` の一致（`BnfAccepts ↔ Accepts`）は、証明していない。全列挙の照合（約 130 万件、乖離 0）で確かめている。
+- `Loads → ArgsDistinct`（字句規則と文法に合う入力では、`include` のタグの読み方が 1 通りに決まり、引数名が重複しないこと）は、証明していない。これがあれば、`BnfAccepts ∧ ArgsDistinct ↔ Loads` になる。ほかは、文法の値と `Spec/` の一致を証明した（「文法の値と `bnf.md`」）。全列挙の照合（約 130 万件、乖離 0）も、あわせて行っている。
 
 改訂点で見つかったことは、「`spec.md` を先に改訂する点」に挙げ、改訂のあとで、この節の手順に従う。
 
@@ -461,7 +461,7 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 
 | ID | 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
 |----|--------------|-----------|-----------------|----------------------|
-| `meta.bnf-grammar` | `bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙） | `bnf.md` | `Spec/Bnf.lean:18` Ex<br>`Spec/Bnf.lean:33` Rule<br>`Spec/Bnf.lean:46` rules<br>`Spec/Bnf.lean:116` constraints<br>`Spec/Bnf.lean:121` lookup<br>`Spec/Bnf.lean:125` words<br>`Spec/Bnf.lean:139` Matches<br>`Spec/Bnf.lean:162` BnfAccepts | （共有テストなし） |
+| `meta.bnf-grammar` | `bnf.md` の文法ブロックは、Lean の値 `rules` から `gen_bnf.rb` が書き出す。値の意味は `Matches`。実装の構文判定との照合は `check_bnf.rb`（全列挙） | `bnf.md` | `Spec/Bnf.lean:18` Ex<br>`Spec/Bnf.lean:33` Rule<br>`Spec/Bnf.lean:46` rules<br>`Spec/Bnf.lean:116` constraints<br>`Spec/Bnf.lean:121` lookup<br>`Spec/Bnf.lean:125` words<br>`Spec/Bnf.lean:139` Matches<br>`Spec/Bnf.lean:162` BnfAccepts<br>`BnfDocProofs.lean:553` bnf_of_loads<br>`BnfForward.lean:646` bnf_forward<br>`BnfForward.lean:782` bnf_iff_shape<br>`BnfForward.lean:950` loads_of_bnf | （共有テストなし） |
 
 #### エラーの順序
 
@@ -542,7 +542,14 @@ Natsuzora/Theorems.lean   実装との一致と、主な性質の主張
 
 実装の構文判定との照合は、`check_bnf.rb` が行う。`bnfdoc json` で文法を読み、字句、文法の両方を、文字の位置ごとに調べる小さな照合器（`ends`）で、全列挙の入力が文法に合うかを求め、Lean ワーカーが構文エラーにするかどうかと比べる（パーシャルのない入力に限る）。PR では小さな N、夜間では大きな N で走らせる。実行した範囲（乖離 0）：文字の列の長さ 5（約 3.7 万件）、タグの形を作る文字の長さ 5（約 81 万件）、断片の列の長さ 3（約 7.6 万件）、include の列の長さ 3（約 30.5 万件）。照合器が検査として働くことは、除外の語を空にした変異で、乖離が出ることで確かめた。
 
-まだ証明していないこと：`BnfAccepts src ↔ Accepts src`（文法の値の意味と、字句規則と `TagGram`、`Derives` の一致）。いまは、上の全列挙が、この一致を、範囲を限って確かめている。引数名の重複は、照合の例外として、入力から重複を数えて除く。`spec.md` §4.2 などの文法の断片は、`bnf.md` と名前も形も違うので、まだ書き出していない。
+証明したこと（`BnfLang.lean`、`BnfDocProofs.lean`、`BnfForward.lean`）：
+
+- 字句の規則（`WS`、`IDENT`、`PATH`、`MODIFIER`、`NAME`、`INCLUDE_ARG(S)`）と、タグ 1 つの規則（変数、`unsecure`、`include`、`if`、`unless`、`each` の開きと閉じ、`else`、コメント、デリミタエスケープ）が表す言語は、`Grammar.lean`、`Lex.lean` の定義（`IsIdent`、`PathGram`、`NameGram`、`ArgsGram`、`TagGram`、`unlexTok`）と一致する。
+- `bnf_of_loads`：字句規則と文法に合う入力（`Loads`）は、文法の値の `TEMPLATE` に合う。
+- `bnf_forward`、`bnf_iff_shape`：文法の値に合う入力は、字句規則に合うトークン列に分かれ、タグの並びが（引数名の重複の禁止を除いて）文法に合う。逆も成り立つ。
+- `loads_of_bnf`：文法の値に合い、`include` の引数名がどのタグでも重複しなければ（`ArgsDistinct`）、字句規則と文法に合う。
+
+これで、`bnf.md` の文法ブロックは、引数名の重複の禁止を除いて、字句規則と文法（`Spec/`）と同じ言語を表す。全列挙の照合（`check_bnf.rb`）は、引数名の重複を、入力から数えて例外にしている。`spec.md` §4.2 などの文法の断片は、`bnf.md` と名前も形も違うので、まだ書き出していない。
 
 ## 変異検査
 
@@ -584,7 +591,7 @@ macOS では、`ulimit -v` と `ulimit -d` が使えず（`setrlimit failed`）�
 
 ## まだ決めていないこと
 
-- `BnfAccepts ↔ Accepts` の証明（文法の値と、字句規則、`TagGram`、`Derives` の一致）。
+- `Loads → ArgsDistinct`（`include` のタグの読み方の一意性）。
 - 段落の中の文ごとの印（段落ごとの印は付けた）。
 
 ## 実行時の注意

@@ -1,6 +1,7 @@
 import Natsuzora.RenderBytes
 import Natsuzora.Literal
 import Natsuzora.BnfDocProofs
+import Natsuzora.BnfForward
 
 /-! 実装と参照仕様（`Spec/`）の一致と、参照仕様の上の主な性質を、主張だけ並べる。
 
@@ -79,5 +80,10 @@ theorem literal_output (s : String) (kvs : List (String × Value)) (hd : RootOk 
 theorem bnf_covers_language (src : String) (nodes : List Node) (h : Loads src nodes) :
     BnfAccepts src :=
   bnf_of_loads h
+
+/-- 文法の値に合い、`include` の引数名が重複しない入力は、字句規則と文法に合う。 -/
+theorem language_covers_bnf (src : String) (hb : BnfAccepts src) (hd : ArgsDistinct src) :
+    ∃ nodes, Loads src nodes :=
+  loads_of_bnf hb hd
 
 end Natsuzora
