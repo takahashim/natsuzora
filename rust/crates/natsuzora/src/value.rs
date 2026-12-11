@@ -1,5 +1,6 @@
 //! Runtime value types for Natsuzora templates.
 
+use crate::ast::Modifier;
 use crate::error::{NatsuzoraError, Result};
 use serde_json::Value as JsonValue;
 use std::collections::HashMap;
@@ -7,6 +8,13 @@ use std::collections::HashMap;
 /// Integer range per spec: -9007199254740991 to 9007199254740991 (JavaScript safe integers)
 pub const INTEGER_MIN: i64 = -9_007_199_254_740_991;
 pub const INTEGER_MAX: i64 = 9_007_199_254_740_991;
+
+/// The text of a value, as `Value::text` gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Text<'a> {
+    Str(&'a str),
+    Integer(i64),
+}
 
 /// Runtime value type for Natsuzora templates
 #[derive(Debug, Clone, PartialEq)]
@@ -63,7 +71,7 @@ impl Value {
         }
     }
 
-    /// Check if the value is truthy per spec section 3.4
+    /// Check if the value is truthy per spec section 3.3
     /// Falsy values: false, null, 0, "", [], {}
     pub fn is_truthy(&self) -> bool {
         match self {
@@ -76,46 +84,31 @@ impl Value {
         }
     }
 
-    /// Stringify the value per spec section 3.3
-    /// Only String and Integer can be stringified. Null causes error (v4.0).
-    pub fn stringify(&self) -> Result<String> {
-        match self {
-            Value::String(s) => Ok(s.clone()),
-            Value::Integer(n) => Ok(n.to_string()),
-            Value::Null => Err(NatsuzoraError::TypeError {
-                message: "Cannot stringify null value without '?' modifier".to_string(),
-            }),
-            Value::Bool(_) => Err(NatsuzoraError::TypeError {
-                message: "Cannot stringify boolean value".to_string(),
-            }),
-            Value::Array(_) => Err(NatsuzoraError::TypeError {
-                message: "Cannot stringify array".to_string(),
-            }),
-            Value::Object(_) => Err(NatsuzoraError::TypeError {
-                message: "Cannot stringify object".to_string(),
-            }),
-        }
-    }
-
-    /// Stringify the value with nullable modifier (null -> empty string)
-    pub fn stringify_nullable(&self) -> Result<String> {
-        match self {
-            Value::Null => Ok(String::new()),
-            _ => self.stringify(),
-        }
-    }
-
-    /// Stringify with required modifier (! modifier)
-    /// Null and empty string cause TypeError
-    pub fn stringify_required(&self) -> Result<String> {
-        match self {
-            Value::Null => Err(NatsuzoraError::TypeError {
-                message: "Cannot stringify null value with '!' modifier".to_string(),
-            }),
-            Value::String(s) if s.is_empty() => Err(NatsuzoraError::TypeError {
-                message: "Cannot stringify empty string with '!' modifier".to_string(),
-            }),
-            _ => self.stringify(),
+    /// The text a variable tag writes (spec 3.4, 4.4): only a string or an
+    /// integer has one. With `?`, null writes nothing; with `!`, null and the
+    /// empty string are errors.
+    pub fn text(&self, modifier: Modifier) -> Result<Text<'_>> {
+        let error = |message: &str| {
+            Err(NatsuzoraError::TypeError {
+                message: message.to_string(),
+            })
+        };
+        match (self, modifier) {
+            (Value::Null, Modifier::Nullable) => Ok(Text::Str("")),
+            (Value::Null, Modifier::Required) => {
+                error("Cannot stringify null value with '!' modifier")
+            }
+            (Value::String(s), Modifier::Required) if s.is_empty() => {
+                error("Cannot stringify empty string with '!' modifier")
+            }
+            (Value::String(s), _) => Ok(Text::Str(s)),
+            (Value::Integer(n), _) => Ok(Text::Integer(*n)),
+            (Value::Null, Modifier::None) => {
+                error("Cannot stringify null value without '?' modifier")
+            }
+            (Value::Bool(_), _) => error("Cannot stringify boolean value"),
+            (Value::Array(_), _) => error("Cannot stringify array"),
+            (Value::Object(_), _) => error("Cannot stringify object"),
         }
     }
 
@@ -154,31 +147,30 @@ mod tests {
     }
 
     #[test]
-    fn test_stringify() {
-        assert_eq!(
-            Value::String("hello".to_string()).stringify().unwrap(),
-            "hello"
-        );
-        assert_eq!(Value::Integer(42).stringify().unwrap(), "42");
-        assert_eq!(Value::Integer(-42).stringify().unwrap(), "-42");
-        assert_eq!(Value::Integer(0).stringify().unwrap(), "0");
+    fn test_text() {
+        let text = |v: Value, m: Modifier| v.text(m).map(|t| format!("{t:?}")).ok();
+        let s = |v: &str| Value::String(v.to_string());
 
-        // Null causes error in v4.0
-        assert!(Value::Null.stringify().is_err());
-        assert!(Value::Bool(true).stringify().is_err());
-        assert!(Value::Array(vec![]).stringify().is_err());
-        assert!(Value::Object(HashMap::new()).stringify().is_err());
-    }
-
-    #[test]
-    fn test_stringify_nullable() {
-        assert_eq!(Value::Null.stringify_nullable().unwrap(), "");
         assert_eq!(
-            Value::String("hello".to_string())
-                .stringify_nullable()
-                .unwrap(),
-            "hello"
+            text(s("hello"), Modifier::None).as_deref(),
+            Some("Str(\"hello\")")
         );
+        assert_eq!(
+            text(Value::Integer(-42), Modifier::None).as_deref(),
+            Some("Integer(-42)")
+        );
+        assert_eq!(
+            text(Value::Null, Modifier::Nullable).as_deref(),
+            Some("Str(\"\")")
+        );
+        assert_eq!(text(s(""), Modifier::None).as_deref(), Some("Str(\"\")"));
+
+        assert_eq!(text(Value::Null, Modifier::None), None);
+        assert_eq!(text(Value::Null, Modifier::Required), None);
+        assert_eq!(text(s(""), Modifier::Required), None);
+        assert_eq!(text(Value::Bool(true), Modifier::Nullable), None);
+        assert_eq!(text(Value::Array(vec![]), Modifier::None), None);
+        assert_eq!(text(Value::Object(HashMap::new()), Modifier::None), None);
     }
 
     #[test]

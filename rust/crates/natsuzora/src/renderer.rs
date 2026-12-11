@@ -1,18 +1,17 @@
 //! Renderer for evaluating Natsuzora AST.
 //!
-//! Since TokenProcessor handles whitespace control before parsing,
-//! the renderer simply evaluates the AST without any whitespace trimming logic.
+//! The renderer walks the AST in template order and appends to one output
+//! buffer. Whitespace control is already applied by the TokenProcessor, so
+//! the renderer does no trimming. Values are borrowed from the data for the
+//! whole render; nothing is copied but the text that is written.
 
-use crate::ast::{
-    AstNode, EachBlock, IfBlock, IncludeNode, Modifier, Template, UnlessBlock, UnsecureNode,
-    VariableNode,
-};
+use crate::ast::{AstNode, EachBlock, IncludeNode, Modifier, Template, VariableNode};
 use crate::context::Context;
 use crate::error::{NatsuzoraError, Result};
 use crate::html_escape;
 use crate::template_loader::TemplateLoader;
-use crate::value::Value;
-use std::collections::HashMap;
+use crate::value::{Text, Value};
+use std::fmt::Write as _;
 
 /// Renderer for evaluating Natsuzora AST
 pub struct Renderer {
@@ -26,136 +25,153 @@ impl Renderer {
     }
 
     /// Render a template with the given data
-    pub fn render(&mut self, template: &Template, data: Value) -> Result<String> {
+    pub fn render(&mut self, template: &Template, data: &Value) -> Result<String> {
         let mut context = Context::new(data)?;
-        self.render_nodes(template.nodes(), &mut context)
+        let mut out = String::new();
+        self.render_nodes(template.nodes(), &mut context, &mut out)?;
+        Ok(out)
     }
 
-    fn render_nodes(&mut self, nodes: &[AstNode], context: &mut Context) -> Result<String> {
-        let mut output = String::new();
-
+    fn render_nodes<'d>(
+        &mut self,
+        nodes: &[AstNode],
+        context: &mut Context<'d>,
+        out: &mut String,
+    ) -> Result<()> {
         for node in nodes {
             match node {
-                AstNode::Text(n) => output.push_str(&n.content),
-                AstNode::Variable(n) => output.push_str(&self.render_variable(n, context)?),
-                AstNode::Unsecure(n) => output.push_str(&self.render_unsecure(n, context)?),
-                AstNode::If(n) => output.push_str(&self.render_if(n, context)?),
-                AstNode::Unless(n) => output.push_str(&self.render_unless(n, context)?),
-                AstNode::Each(n) => output.push_str(&self.render_each(n, context)?),
-                AstNode::Include(n) => output.push_str(&self.render_include(n, context)?),
+                AstNode::Text(n) => out.push_str(&n.content),
+                AstNode::Variable(n) => render_variable(n, context, out)?,
+                AstNode::Unsecure(n) => {
+                    let value = context.resolve(n.path.segments(), n.location)?;
+                    write_text(value.text(Modifier::None)?, out, false);
+                }
+                AstNode::If(n) => {
+                    let value = context.resolve(n.condition.segments(), n.location)?;
+                    let branch = if value.is_truthy() {
+                        Some(&n.then_branch)
+                    } else {
+                        n.else_branch.as_ref()
+                    };
+                    if let Some(branch) = branch {
+                        self.render_nodes(branch, context, out)?;
+                    }
+                }
+                AstNode::Unless(n) => {
+                    let value = context.resolve(n.condition.segments(), n.location)?;
+                    if !value.is_truthy() {
+                        self.render_nodes(&n.body, context, out)?;
+                    }
+                }
+                AstNode::Each(n) => self.render_each(n, context, out)?,
+                AstNode::Include(n) => self.render_include(n, context, out)?,
             }
         }
-
-        Ok(output)
+        Ok(())
     }
 
-    fn render_variable(&self, node: &VariableNode, context: &Context) -> Result<String> {
-        let location = node.location;
-        let value = context.resolve(node.path.segments(), location)?;
-
-        let str_value = match node.modifier {
-            Modifier::None => value.stringify()?,
-            Modifier::Nullable => value.stringify_nullable()?,
-            Modifier::Required => value.stringify_required()?,
-        };
-        Ok(html_escape::escape(&str_value))
-    }
-
-    fn render_unsecure(&self, node: &UnsecureNode, context: &Context) -> Result<String> {
-        let location = node.location;
-        let value = context.resolve(node.path.segments(), location)?;
-        value.stringify()
-    }
-
-    fn render_if(&mut self, node: &IfBlock, context: &mut Context) -> Result<String> {
-        let location = node.location;
-        let value = context.resolve(node.condition.segments(), location)?;
-
-        if value.is_truthy() {
-            self.render_nodes(&node.then_branch, context)
-        } else if let Some(else_branch) = &node.else_branch {
-            self.render_nodes(else_branch, context)
-        } else {
-            Ok(String::new())
-        }
-    }
-
-    fn render_unless(&mut self, node: &UnlessBlock, context: &mut Context) -> Result<String> {
-        let location = node.location;
-        let value = context.resolve(node.condition.segments(), location)?;
-
-        if value.is_truthy() {
-            Ok(String::new())
-        } else {
-            self.render_nodes(&node.body, context)
-        }
-    }
-
-    fn render_each(&mut self, node: &EachBlock, context: &mut Context) -> Result<String> {
-        let location = node.location;
-
-        let items: Vec<Value> = match context.resolve(node.collection.segments(), location)? {
-            Value::Array(arr) => arr.clone(),
+    fn render_each<'d>(
+        &mut self,
+        node: &EachBlock,
+        context: &mut Context<'d>,
+        out: &mut String,
+    ) -> Result<()> {
+        let items = match context.resolve(node.collection.segments(), node.location)? {
+            Value::Array(items) => items,
             other => {
                 return Err(NatsuzoraError::TypeError {
                     message: format!("Expected array, got {}", other.type_name()),
                 });
             }
         };
+        let Some((first, rest)) = items.split_first() else {
+            return Ok(());
+        };
 
-        let mut output = String::new();
-        for item in items {
-            let mut bindings = HashMap::new();
-            bindings.insert(node.item_ident.clone(), item);
-
-            context.push_scope(bindings)?;
-            let iteration = self.render_nodes(&node.body, context)?;
-            context.pop_scope();
-
-            output.push_str(&iteration);
+        // Shadowing is reported for a non-empty array, before the body
+        // (Spec/Eval.lean, each_shadow). The binding is the same for every
+        // element, so one check covers them all.
+        context.check_shadowing(&node.item_ident)?;
+        context.push(&node.item_ident, first);
+        let mut result = self.render_nodes(&node.body, context, out);
+        for item in rest {
+            if result.is_err() {
+                break;
+            }
+            context.rebind_innermost(item);
+            result = self.render_nodes(&node.body, context, out);
         }
-
-        Ok(output)
+        context.pop(1);
+        result
     }
 
-    fn render_include(&mut self, node: &IncludeNode, context: &mut Context) -> Result<String> {
-        let partial = self
+    fn render_include<'d>(
+        &mut self,
+        node: &IncludeNode,
+        context: &mut Context<'d>,
+        out: &mut String,
+    ) -> Result<()> {
+        let loader = self
             .template_loader
             .as_mut()
             .ok_or_else(|| NatsuzoraError::IncludeError {
                 message: "Template loader not configured for include".to_string(),
-            })?
-            .load(&node.name)?;
+            })?;
+        let partial = loader.load(&node.name)?;
 
-        let mut bindings = HashMap::new();
-        for arg in &node.args {
-            let value = context.resolve(arg.value.segments(), arg.location)?.clone();
-            bindings.insert(arg.name.clone(), value);
+        // Arguments are evaluated in the caller's scope, all before any is
+        // bound, and may hide the caller's names (spec 4.6, 5.2).
+        let args = node
+            .args
+            .iter()
+            .map(|arg| {
+                Ok((
+                    arg.name.as_str(),
+                    context.resolve(arg.value.segments(), arg.location)?,
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        for &(name, value) in &args {
+            context.push(name, value);
         }
 
-        if let Some(loader) = self.template_loader.as_mut() {
-            loader.push_include(&node.name);
-        }
-
-        context.push_include_scope(bindings);
-        let result = self.render_nodes(partial.nodes(), context);
-        context.pop_scope();
-
-        let result = result.map_err(|e| match e {
-            NatsuzoraError::WithIncludeTrace { .. } => e,
-            e => match self.template_loader.as_ref() {
-                Some(loader) => NatsuzoraError::WithIncludeTrace {
-                    trace: loader.include_stack_trace(),
-                    source: Box::new(e),
-                },
-                None => e,
-            },
-        });
-
+        loader.push_include(&node.name);
+        let result = self
+            .render_nodes(partial.nodes(), context, out)
+            .map_err(|e| self.with_include_trace(e));
         if let Some(loader) = self.template_loader.as_mut() {
             loader.pop_include();
         }
-
+        context.pop(args.len());
         result
+    }
+
+    /// Wrap an error from inside a partial with the include stack, once: the
+    /// innermost partial's trace already names the whole stack.
+    fn with_include_trace(&self, error: NatsuzoraError) -> NatsuzoraError {
+        match (&error, self.template_loader.as_ref()) {
+            (NatsuzoraError::WithIncludeTrace { .. }, _) | (_, None) => error,
+            (_, Some(loader)) => NatsuzoraError::WithIncludeTrace {
+                trace: loader.include_stack_trace(),
+                source: Box::new(error),
+            },
+        }
+    }
+}
+
+fn render_variable(node: &VariableNode, context: &Context<'_>, out: &mut String) -> Result<()> {
+    let value = context.resolve(node.path.segments(), node.location)?;
+    write_text(value.text(node.modifier)?, out, true);
+    Ok(())
+}
+
+fn write_text(text: Text<'_>, out: &mut String, escape: bool) {
+    match text {
+        Text::Str(s) if escape => html_escape::escape_into(out, s),
+        Text::Str(s) => out.push_str(s),
+        // Digits and a minus sign need no escaping.
+        Text::Integer(n) => {
+            let _ = write!(out, "{n}");
+        }
     }
 }

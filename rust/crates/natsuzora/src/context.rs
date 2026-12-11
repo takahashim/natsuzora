@@ -1,115 +1,99 @@
-//! Context for variable resolution during template rendering.
+//! Name resolution during rendering: the root data and the local bindings
+//! of `each` and `include`, borrowed from the data for the whole render.
 
 use crate::error::{Location, NatsuzoraError, Result};
 use crate::value::Value;
 use std::collections::HashMap;
 
-/// Context for variable resolution during template rendering
-pub struct Context {
-    root: HashMap<String, Value>,
-    local_stack: Vec<HashMap<String, Value>>,
+/// The names visible at a point of the template. Bindings are pushed and
+/// popped in a stack; a name is looked up from the innermost binding out,
+/// then in the root data.
+pub struct Context<'d> {
+    root: &'d HashMap<String, Value>,
+    locals: Vec<(String, &'d Value)>,
 }
 
-impl Context {
-    /// Create a new context from root data
-    pub fn new(root_data: Value) -> Result<Self> {
-        let root = match root_data {
-            Value::Object(obj) => obj,
-            _ => {
-                return Err(NatsuzoraError::TypeError {
-                    message: "Root data must be an object".to_string(),
-                });
-            }
-        };
-
-        Ok(Self {
-            root,
-            local_stack: Vec::new(),
-        })
+impl<'d> Context<'d> {
+    /// The root data must be an object (spec 3.2).
+    pub fn new(root: &'d Value) -> Result<Self> {
+        match root {
+            Value::Object(root) => Ok(Self {
+                root,
+                locals: Vec::new(),
+            }),
+            _ => Err(NatsuzoraError::TypeError {
+                message: "Root data must be an object".to_string(),
+            }),
+        }
     }
 
-    /// Resolve a path (e.g., ["user", "profile", "name"]) with location for error reporting
-    pub fn resolve(&self, path: &[String], location: Location) -> Result<&Value> {
-        let name = path
-            .first()
+    /// Resolve a path (e.g., ["user", "profile", "name"]).
+    pub fn resolve(&self, path: &[String], location: Location) -> Result<&'d Value> {
+        let (name, rest) = path
+            .split_first()
             .ok_or_else(|| NatsuzoraError::UndefinedVariable {
                 message: "Undefined variable: <empty path>".to_string(),
                 location,
             })?;
 
         let mut value = self.resolve_name(name, location)?;
-
-        for segment in &path[1..] {
+        for segment in rest {
             value = access_property(value, segment, location)?;
         }
-
         Ok(value)
     }
 
-    /// Push a new scope (for each blocks) with shadowing validation
-    pub fn push_scope(&mut self, bindings: HashMap<String, Value>) -> Result<()> {
-        self.validate_no_shadowing(&bindings)?;
-        self.local_stack.push(bindings);
-        Ok(())
+    /// Fails if `name` is already bound, in the root data or by an outer
+    /// binding: an `each` variable must not shadow (spec 5.2). Include
+    /// arguments are not checked.
+    pub fn check_shadowing(&self, name: &str) -> Result<()> {
+        let origin = if self.root.contains_key(name) {
+            "root data"
+        } else if self.locals.iter().any(|(n, _)| n == name) {
+            "outer local scope"
+        } else {
+            return Ok(());
+        };
+        Err(NatsuzoraError::ShadowingError {
+            name: name.to_string(),
+            origin: origin.to_string(),
+        })
     }
 
-    /// Push scope for include (no shadowing validation per spec)
-    pub fn push_include_scope(&mut self, bindings: HashMap<String, Value>) {
-        self.local_stack.push(bindings);
+    /// Bind `name` to `value`, innermost.
+    pub fn push(&mut self, name: &str, value: &'d Value) {
+        self.locals.push((name.to_string(), value));
     }
 
-    /// Pop the current scope
-    pub fn pop_scope(&mut self) {
-        self.local_stack.pop();
-    }
-
-    /// Resolve a name from the scope stack or root
-    fn resolve_name(&self, name: &str, location: Location) -> Result<&Value> {
-        // Search local scopes from innermost to outermost
-        for scope in self.local_stack.iter().rev() {
-            if let Some(value) = scope.get(name) {
-                return Ok(value);
-            }
+    /// Rebind the innermost binding, for the next element of an `each`.
+    pub fn rebind_innermost(&mut self, value: &'d Value) {
+        if let Some((_, slot)) = self.locals.last_mut() {
+            *slot = value;
         }
+    }
 
-        // Fall back to root
-        self.root
-            .get(name)
+    /// Remove the innermost `count` bindings.
+    pub fn pop(&mut self, count: usize) {
+        self.locals
+            .truncate(self.locals.len().saturating_sub(count));
+    }
+
+    fn resolve_name(&self, name: &str, location: Location) -> Result<&'d Value> {
+        self.locals
+            .iter()
+            .rev()
+            .find(|(n, _)| n == name)
+            .map(|&(_, value)| value)
+            .or_else(|| self.root.get(name))
             .ok_or_else(|| NatsuzoraError::UndefinedVariable {
                 message: format!("Undefined variable: {name}"),
                 location,
             })
     }
-
-    /// Validate that bindings don't shadow existing names
-    fn validate_no_shadowing(&self, bindings: &HashMap<String, Value>) -> Result<()> {
-        for name in bindings.keys() {
-            if let Some(origin) = self.binding_origin(name) {
-                return Err(NatsuzoraError::ShadowingError {
-                    name: name.to_string(),
-                    origin,
-                });
-            }
-        }
-        Ok(())
-    }
-
-    /// Find the origin of a binding for shadowing error messages
-    fn binding_origin(&self, name: &str) -> Option<String> {
-        if self.root.contains_key(name) {
-            return Some("root data".to_string());
-        }
-        for scope in &self.local_stack {
-            if scope.contains_key(name) {
-                return Some("outer local scope".to_string());
-            }
-        }
-        None
-    }
 }
 
 /// Access a property on an object value.
-fn access_property<'a>(value: &'a Value, key: &str, location: Location) -> Result<&'a Value> {
+fn access_property<'d>(value: &'d Value, key: &str, location: Location) -> Result<&'d Value> {
     match value {
         Value::Object(obj) => obj
             .get(key)
@@ -127,82 +111,97 @@ fn access_property<'a>(value: &'a Value, key: &str, location: Location) -> Resul
 mod tests {
     use super::*;
 
-    fn test_location() -> Location {
+    fn loc() -> Location {
         Location::new(1, 1, 0)
     }
 
-    fn create_test_context() -> Context {
-        let mut root = HashMap::new();
-        root.insert("name".to_string(), Value::String("Alice".to_string()));
+    fn path(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
 
-        let mut user = HashMap::new();
-        user.insert(
+    fn root() -> Value {
+        let user = HashMap::from([(
             "email".to_string(),
             Value::String("alice@example.com".to_string()),
-        );
-        root.insert("user".to_string(), Value::Object(user));
-
-        Context {
-            root,
-            local_stack: Vec::new(),
-        }
+        )]);
+        Value::Object(HashMap::from([
+            ("name".to_string(), Value::String("Alice".to_string())),
+            ("user".to_string(), Value::Object(user)),
+        ]))
     }
 
     #[test]
     fn test_resolve_simple() {
-        let ctx = create_test_context();
-        let value = ctx.resolve(&["name".to_string()], test_location()).unwrap();
+        let data = root();
+        let ctx = Context::new(&data).unwrap();
+        let value = ctx.resolve(&path(&["name"]), loc()).unwrap();
         assert_eq!(value, &Value::String("Alice".to_string()));
     }
 
     #[test]
     fn test_resolve_path() {
-        let ctx = create_test_context();
-        let value = ctx
-            .resolve(&["user".to_string(), "email".to_string()], test_location())
-            .unwrap();
+        let data = root();
+        let ctx = Context::new(&data).unwrap();
+        let value = ctx.resolve(&path(&["user", "email"]), loc()).unwrap();
         assert_eq!(value, &Value::String("alice@example.com".to_string()));
     }
 
     #[test]
     fn test_undefined_variable() {
-        let ctx = create_test_context();
-        let result = ctx.resolve(&["unknown".to_string()], test_location());
-        assert!(result.is_err());
+        let data = root();
+        let ctx = Context::new(&data).unwrap();
+        assert!(ctx.resolve(&path(&["unknown"]), loc()).is_err());
     }
 
     #[test]
-    fn test_scope_stack() {
-        let mut ctx = create_test_context();
-        let mut bindings = HashMap::new();
-        bindings.insert("item".to_string(), Value::Integer(42));
-        ctx.push_scope(bindings).unwrap();
-
-        let value = ctx.resolve(&["item".to_string()], test_location()).unwrap();
-        assert_eq!(value, &Value::Integer(42));
-
-        ctx.pop_scope();
-        assert!(ctx.resolve(&["item".to_string()], test_location()).is_err());
+    fn test_root_must_be_object() {
+        let data = Value::Array(vec![]);
+        assert!(matches!(
+            Context::new(&data),
+            Err(NatsuzoraError::TypeError { .. })
+        ));
     }
 
     #[test]
-    fn test_shadowing_error() {
-        let mut ctx = create_test_context();
-        let mut bindings = HashMap::new();
-        bindings.insert("name".to_string(), Value::String("Bob".to_string()));
+    fn test_bindings() {
+        let data = root();
+        let (one, two) = (Value::Integer(1), Value::Integer(2));
+        let mut ctx = Context::new(&data).unwrap();
 
-        let result = ctx.push_scope(bindings);
-        assert!(matches!(result, Err(NatsuzoraError::ShadowingError { .. })));
+        ctx.push("item", &one);
+        assert_eq!(ctx.resolve(&path(&["item"]), loc()).unwrap(), &one);
+        ctx.rebind_innermost(&two);
+        assert_eq!(ctx.resolve(&path(&["item"]), loc()).unwrap(), &two);
+
+        ctx.pop(1);
+        assert!(ctx.resolve(&path(&["item"]), loc()).is_err());
     }
 
     #[test]
-    fn test_include_scope_allows_shadowing() {
-        let mut ctx = create_test_context();
-        let mut bindings = HashMap::new();
-        bindings.insert("name".to_string(), Value::String("Bob".to_string()));
+    fn test_shadowing() {
+        let data = root();
+        let one = Value::Integer(1);
+        let mut ctx = Context::new(&data).unwrap();
 
-        ctx.push_include_scope(bindings);
-        let value = ctx.resolve(&["name".to_string()], test_location()).unwrap();
-        assert_eq!(value, &Value::String("Bob".to_string()));
+        assert!(matches!(
+            ctx.check_shadowing("name"),
+            Err(NatsuzoraError::ShadowingError { .. })
+        ));
+        assert!(ctx.check_shadowing("item").is_ok());
+        ctx.push("item", &one);
+        assert!(matches!(
+            ctx.check_shadowing("item"),
+            Err(NatsuzoraError::ShadowingError { .. })
+        ));
+    }
+
+    #[test]
+    fn test_binding_hides_root() {
+        // Include arguments are bound without the shadowing check.
+        let data = root();
+        let bob = Value::String("Bob".to_string());
+        let mut ctx = Context::new(&data).unwrap();
+        ctx.push("name", &bob);
+        assert_eq!(ctx.resolve(&path(&["name"]), loc()).unwrap(), &bob);
     }
 }

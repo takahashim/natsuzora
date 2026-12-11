@@ -5,6 +5,7 @@ use crate::error::{NatsuzoraError, Result};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 struct IncludePathResolver {
     include_root: PathBuf,
@@ -106,7 +107,7 @@ fn split_existing_parent(path: &Path) -> (PathBuf, Vec<String>) {
 /// Template loader for handling include directives
 pub struct TemplateLoader {
     path_resolver: IncludePathResolver,
-    cache: HashMap<String, Template>,
+    cache: HashMap<String, Rc<Template>>,
     include_stack: Vec<String>,
 }
 
@@ -120,8 +121,9 @@ impl TemplateLoader {
         })
     }
 
-    /// Load a partial template by name
-    pub fn load(&mut self, name: &str) -> Result<Template> {
+    /// Load a partial template by name. A partial is read and parsed once
+    /// per render and shared after that.
+    pub fn load(&mut self, name: &str) -> Result<Rc<Template>> {
         validate_include_name(name)?;
 
         if self.include_stack.iter().any(|n| n == name) {
@@ -131,11 +133,11 @@ impl TemplateLoader {
         }
 
         if let Some(template) = self.cache.get(name) {
-            return Ok(template.clone());
+            return Ok(Rc::clone(template));
         }
 
-        let template = self.load_and_parse(name)?;
-        self.cache.insert(name.to_string(), template.clone());
+        let template = Rc::new(self.load_and_parse(name)?);
+        self.cache.insert(name.to_string(), Rc::clone(&template));
         Ok(template)
     }
 
@@ -190,7 +192,9 @@ impl TemplateLoader {
 
 impl IncludeLoader for TemplateLoader {
     fn load(&mut self, name: &str) -> std::result::Result<Template, LoaderError> {
-        TemplateLoader::load(self, name).map_err(|e| Box::new(e) as LoaderError)
+        TemplateLoader::load(self, name)
+            .map(|template| Template::clone(&template))
+            .map_err(|e| Box::new(e) as LoaderError)
     }
 }
 

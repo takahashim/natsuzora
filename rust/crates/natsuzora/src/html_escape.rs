@@ -1,24 +1,32 @@
 //! HTML escaping for template output.
 
-/// Escape HTML special characters: & < > " '
-pub fn escape(input: &str) -> String {
-    let mut output = String::with_capacity(input.len());
-    for c in input.chars() {
-        match c {
-            '&' => output.push_str("&amp;"),
-            '<' => output.push_str("&lt;"),
-            '>' => output.push_str("&gt;"),
-            '"' => output.push_str("&quot;"),
-            '\'' => output.push_str("&#39;"),
-            _ => output.push(c),
-        }
+/// Append `input` to `out` with the HTML special characters escaped:
+/// `&` `<` `>` `"` `'` (spec 4.4). Runs without them are copied whole.
+pub fn escape_into(out: &mut String, input: &str) {
+    let mut rest = input;
+    while let Some(i) = rest.find(['&', '<', '>', '"', '\'']) {
+        out.push_str(&rest[..i]);
+        out.push_str(match rest.as_bytes()[i] {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' => "&quot;",
+            _ => "&#39;",
+        });
+        rest = &rest[i + 1..];
     }
-    output
+    out.push_str(rest);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn escape(input: &str) -> String {
+        let mut out = String::new();
+        escape_into(&mut out, input);
+        out
+    }
 
     #[test]
     fn test_escape_ampersand() {

@@ -107,7 +107,7 @@ impl Natsuzora {
             .map(TemplateLoader::new)
             .transpose()?;
         let mut renderer = Renderer::new(loader);
-        renderer.render(&self.template, value)
+        renderer.render(&self.template, &value)
     }
 
     /// Get a reference to the parsed template

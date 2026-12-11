@@ -15,6 +15,10 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   `NatsuzoraError::ParseError(e)` and read `e.message` and `e.location`.
 - Rust: lexical errors say what is wrong (`Unexpected character: '$'`,
   `Unclosed tag`, `Unclosed comment`) instead of a generic syntax error.
+- Rust: rendering appends to one buffer and borrows the data: `each` no
+  longer copies its array, and a partial is parsed once per render and
+  shared rather than copied at each include. Long lists render about twice
+  as fast (`rust/docs/engine-design.md`).
 
 ### Fixed
 - Rust: the location of a parse error from `Natsuzora::parse` and from a
