@@ -6,6 +6,7 @@ import Natsuzora.TrimSpec
 import Natsuzora.Theorems
 import Natsuzora.Contract.LexProofs
 import Natsuzora.Contract.ValidateProofs
+import Natsuzora.Contract.RefsProofs
 import Natsuzora.Contract.Theorems
 
 /-! 主要な定理が、Lean 標準の公理（`propext`、`Classical.choice`、`Quot.sound`）以外に
@@ -54,3 +55,5 @@ open Natsuzora
 #print axioms Natsuzora.Contract.validateDoc_valid
 #print axioms Natsuzora.Contract.parse_iff
 #print axioms Natsuzora.Contract.contract_parse_correct
+#print axioms Natsuzora.Contract.refsCheck_iff
+#print axioms Natsuzora.Contract.validateDoc_correct

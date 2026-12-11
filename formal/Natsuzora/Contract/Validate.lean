@@ -11,38 +11,42 @@ inductive VResult where
   | ok
   | error (path : String)
 
+-- 型に現れる型参照の名前。
 mutual
-  def Ty.size : Ty → Nat
-    | .arr t => t.size + 1
-    | .obj ps => ps.size + 1
-    | _ => 1
+  def Ty.refs : Ty → List String
+    | .ref k => [k]
+    | .arr t => t.refs
+    | .obj ps => ps.refs
+    | .scalar _ _ => []
 
-  def Props.size : Props → Nat
-    | .nil => 0
-    | .cons _ t r => t.size + r.size + 1
+  def Props.refs : Props → List String
+    | .nil => []
+    | .cons _ t r => t.refs ++ r.refs
 end
 
--- 型の到達性：ルートから辿れる型参照が、すべて、世代で使える型を指す。`fuel` は、型の節の総数より多ければ足りる。
--- `seen` は、辿った型。
-mutual
-  def Ty.refsAvailable (defs : List (String × Props)) : Nat → List String → Ty → Option (List String)
-    | 0, _, _ => none
-    | n + 1, seen, .ref k =>
-      if seen.contains k then some seen
-      else match lookupType k defs with
-        | some ps => Props.refsAvailable defs n (k :: seen) ps
-        | none => none
-    | n + 1, seen, .arr t => Ty.refsAvailable defs n seen t
-    | n + 1, seen, .obj ps => Props.refsAvailable defs n seen ps
-    | _ + 1, seen, .scalar _ _ => some seen
+/-- 型の到達性の確認の結果。 -/
+inductive RRes where
+  | ok (seen : List String)
+  | bad
+  | fuel
 
-  def Props.refsAvailable (defs : List (String × Props)) : Nat → List String → Props → Option (List String)
-    | 0, _, _ => none
-    | _ + 1, seen, .nil => some seen
-    | n + 1, seen, .cons _ t r => do
-      let seen' ← Ty.refsAvailable defs n seen t
-      Props.refsAvailable defs n seen' r
-end
+/-- 型の到達性：作業リスト `todo` の名前から辿れる型参照が、すべて、使える型を指す。`seen` は、展開した名前。
+`fuel` は、`refsFuel` より大きければ足りる。 -/
+def refsGo (defs : List (String × Props)) : Nat → List String → List String → RRes
+  | 0, _, _ => .fuel
+  | _ + 1, seen, [] => .ok seen
+  | f + 1, seen, k :: rest =>
+    if seen.contains k then refsGo defs f seen rest
+    else match lookupType k defs with
+      | none => .bad
+      | some ps => refsGo defs f (k :: seen) (ps.refs ++ rest)
+
+/-- 展開していない型定義の、参照の数と 1 の合計。 -/
+def pending : List (String × Props) → List String → Nat
+  | [], _ => 0
+  | (k, ps) :: r, seen => (if seen.contains k then 0 else ps.refs.length + 1) + pending r seen
+
+def refsFuel (defs : List (String × Props)) (root : Props) : Nat := root.refs.length + pending defs [] + 1
 
 -- 値の大きさ（検証の `fuel` を決める）。
 mutual
@@ -129,7 +133,9 @@ def validate (defs : List (String × Props)) : Nat → Ty → Value → String �
 def refsCheck (d : Doc) (g : Target) : Option (List String) :=
   let defs := availableTypes d g
   let root := propsOfFields g d.fields
-  Props.refsAvailable defs (defs.foldl (fun a (_, ps) => a + ps.size) 0 + root.size + 8) [] root
+  match refsGo defs (refsFuel defs root) [] root.refs with
+  | .ok s => some s
+  | _ => none
 
 /-- 検証：世代の契約で、データ（ルートはオブジェクト）を検証する。 -/
 def validateDoc (d : Doc) (g : Target) (data : Value) : VResult :=

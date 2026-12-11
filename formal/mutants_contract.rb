@@ -105,9 +105,12 @@ mut 'validate', VALIDATE, "    | none => validateProps rec kvs p ps\n  | _ => .e
     'オブジェクトの型が、オブジェクトでない値を受け入れる'
 mut 'validate', VALIDATE, "    | .arr xs => validateItems rec t p xs 0\n    | _ => .error p", "    | .arr xs => validateItems rec t p xs 0\n    | _ => .ok",
     '配列の型が、配列でない値を受け入れる'
-mut 'validate', VALIDATE, 'Props.refsAvailable defs (defs.foldl (fun a (_, ps) => a + ps.size) 0 + root.size + 8) [] root',
-    'some []', '使えない型の参照を、検出しない'
-mut 'validate', VALIDATE, 'if seen.contains k then some seen', 'if seen.contains k then none', '循環する型を許さない'
+mut 'validate', VALIDATE, "  match refsGo defs (refsFuel defs root) [] root.refs with\n  | .ok s => some s\n  | _ => none",
+    '  some []', '使えない型の参照を、検出しない'
+mut 'validate', VALIDATE, 'if seen.contains k then refsGo defs f seen rest', 'if false then refsGo defs f seen rest',
+    '展開した型を、もう一度展開する（循環で燃料が尽きる）'
+mut 'validate', VALIDATE, 'refsGo defs f (k :: seen) (ps.refs ++ rest)', 'refsGo defs f (k :: seen) rest',
+    '型定義の中の型参照を辿らない'
 
 # --- 世代の表 ---
 mut 'target', SPEC_VALIDATE, '| some .added, .current => false', '| some .added, .current => true', '`+` の型が現行世代で使える'
