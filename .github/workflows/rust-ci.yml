@@ -32,7 +32,8 @@ jobs:
         run: cargo test --workspace --exclude natsuzora-difftest
 
   msrv:
-    # The rust-version in each Cargo.toml: natsuzora 1.74, natsuzora-contract 1.85.
+    # The rust-version in each Cargo.toml: natsuzora 1.77, natsuzora-contract 1.85.
+    # Cargo.lock is not committed, so this checks the newest dependencies, as a user gets them.
     name: Minimum Rust versions
     runs-on: ubuntu-latest
     defaults:
@@ -42,18 +43,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Rust 1.74
+      - name: Setup Rust 1.77
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.74"
+          toolchain: "1.77"
 
       - name: Setup Rust 1.85
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.85"
 
-      - name: natsuzora with Rust 1.74
-        run: cargo +1.74 check -p natsuzora
+      - name: natsuzora with Rust 1.77
+        run: cargo +1.77 check -p natsuzora
 
       - name: natsuzora-contract with Rust 1.85
         run: cargo +1.85 check -p natsuzora-contract
