@@ -265,7 +265,7 @@ def check_rules
   names = rows.flat_map { |r| r[3] }.to_set
   decls = {}
   ctors = {}
-  Dir[File.join(ROOT, 'formal/Natsuzora/Spec/*.lean')].sort.each do |f|
+  Dir[File.join(ROOT, 'formal/Natsuzora/Spec/*.lean')].reject { |f| File.basename(f).start_with?('Contract') }.sort.each do |f|
     owner = nil
     File.foreach(f) do |l|
       if (m = l.match(/^(?:inductive|structure|def|abbrev)\s+([\w.]+)/))

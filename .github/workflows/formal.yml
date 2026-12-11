@@ -84,3 +84,9 @@ jobs:
         env:
           NATSUZORA_DIFFTEST_LEAN_CMD: formal/.lake/build/bin/worker
         working-directory: rust
+
+      - name: Contract - the Lean worker against Rust and Ruby
+        run: cargo test --release -p natsuzora-difftest --test contract_differential
+        env:
+          NATSUZORA_CONTRACT_DIFFTEST_LEAN_CMD: formal/.lake/build/bin/contract_worker
+        working-directory: rust
