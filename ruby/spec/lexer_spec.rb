@@ -274,6 +274,28 @@ RSpec.describe Natsuzora::Lexer do
         non_text = tokens.find { |t| t.type != :TEXT }
         expect(non_text.column).to eq(6)
       end
+
+      # Columns count characters, not bytes (spec section 6.1).
+      it 'counts columns in characters' do
+        ident = tokenize('日本語{[ if ]}').find { |t| t.type == :KW_IF }
+        expect([ident.line, ident.column]).to eq([1, 7])
+      end
+
+      it 'gives the tokens after a comment their character columns' do
+        tokens = tokenize("あ{[% コメント -]}\n  い{[ x ]}")
+        expect(tokens.find { |t| t.type == :IDENT }.then { |t| [t.line, t.column] }).to eq([2, 7])
+      end
+
+      it 'places EOF after the last character of the source' do
+        expect(tokenize('かな{[{]}x').last.then { |t| [t.line, t.column] }).to eq([1, 9])
+        expect(tokenize("あ\r\nい{[ x -]}  ").last.then { |t| [t.line, t.column] }).to eq([2, 12])
+      end
+
+      it 'reports an unexpected character whole, at its character column' do
+        expect { tokenize("あい\nう{[ 日 ]}") }.to raise_error(Natsuzora::LexerError) { |e|
+          expect([e.message, e.line, e.column]).to eq(["Unexpected character: '日' at line 2, column 5", 2, 5])
+        }
+      end
     end
   end
 end

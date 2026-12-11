@@ -27,11 +27,12 @@ module Natsuzora
           raise ParseError.new('invalid UTF-8', 0, 0)
         end
 
-        @stream = CompiledLexer.instance.stream(input)
-        # Position of the most recently consumed token; used for EOF error messages
+        # Columns count characters (`spec/contract.md`, "パースエラーの位置").
+        @stream = CompiledLexer.instance.stream(input.b.force_encoding(Encoding::UTF_8), column: :char)
+        # Byte offset of the most recently consumed token; used for EOF error messages
         # and for errors that point back at the just-read identifier (e.g. unknown scalar type).
-        @last_line = 1
-        @last_col = 1
+        # Its line and column are found only for an error.
+        @last_start = 0
         # Type of the most recently consumed token (nil before the first one)
         @prev_type = nil
         # Nesting depth of the blocks being parsed (`spec/contract.md`, "リソースの上限")
@@ -117,7 +118,7 @@ module Natsuzora
       end
 
       def advance
-        @last_line, @last_col = @stream.line_col unless eof?
+        @last_start = @stream.start unless eof?
         @prev_type = current_type unless eof?
         text = @stream.text
         @stream.advance
@@ -128,7 +129,9 @@ module Natsuzora
         return unless @stream.error?
 
         line, col = @stream.line_col
-        raise ParseError.new("unexpected character '#{@stream.text}'", line, col)
+        # The token is one byte: the message shows the whole character it starts.
+        char = @stream.input.byteslice(@stream.start, 4).force_encoding(Encoding::UTF_8).scrub[0]
+        raise ParseError.new("unexpected character '#{char}'", line, col)
       end
 
       # A field (or type definition) starts on a new line (`spec/contract.md`, "フィールド区切り").
@@ -330,7 +333,7 @@ module Natsuzora
       end
 
       def raise_at_current_or_last(message)
-        line, col = eof? ? [@last_line, @last_col] : @stream.line_col
+        line, col = eof? ? @stream.line_col_at(@last_start) : @stream.line_col
         raise ParseError.new(message, line, col)
       end
 
@@ -392,7 +395,7 @@ module Natsuzora
                       else
                         raise ParseError.new(
                           "unknown type '#{type_name}' (did you mean to use uppercase for a type reference?)",
-                          @last_line, @last_col
+                          *@stream.line_col_at(@last_start)
                         )
                       end
 

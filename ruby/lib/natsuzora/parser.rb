@@ -36,7 +36,7 @@ module Natsuzora
 
     def parse_text
       token = consume(:TEXT)
-      AST::Text.new(token.value, line: token.line, column: token.column)
+      AST::Text.new(token.value, at: token)
     end
 
     def parse_tag_content_if_present
@@ -97,8 +97,6 @@ module Natsuzora
 
     def parse_if_block
       token = consume(:KW_IF)
-      line = token.line
-      column = token.column
 
       consume_required_whitespace
       condition = parse_path
@@ -119,8 +117,7 @@ module Natsuzora
         condition: condition,
         then_nodes: then_nodes,
         else_nodes: else_nodes,
-        line: line,
-        column: column
+        at: token
       )
     end
 
@@ -132,8 +129,6 @@ module Natsuzora
 
     def parse_unless_block
       token = consume(:KW_UNLESS)
-      line = token.line
-      column = token.column
 
       consume_required_whitespace
       condition = parse_path
@@ -147,8 +142,7 @@ module Natsuzora
       AST::UnlessBlock.new(
         condition: condition,
         body_nodes: body_nodes,
-        line: line,
-        column: column
+        at: token
       )
     end
 
@@ -179,8 +173,6 @@ module Natsuzora
 
     def parse_each_block
       token = consume(:KW_EACH)
-      line = token.line
-      column = token.column
 
       consume_required_whitespace
       collection = parse_path
@@ -200,8 +192,7 @@ module Natsuzora
         collection: collection,
         item_name: item_name,
         body_nodes: body_nodes,
-        line: line,
-        column: column
+        at: token
       )
     end
 
@@ -213,21 +204,17 @@ module Natsuzora
 
     def parse_unsecure_output
       token = consume(:BANG_UNSECURE)
-      line = token.line
-      column = token.column
 
       consume_required_whitespace
       path = parse_path
       skip_whitespace
       consume(:CLOSE)
 
-      AST::UnsecureOutput.new(path: path, line: line, column: column)
+      AST::UnsecureOutput.new(path: path, at: token)
     end
 
     def parse_include
       token = consume(:BANG_INCLUDE)
-      line = token.line
-      column = token.column
 
       consume_required_whitespace
       name = parse_include_name
@@ -235,7 +222,7 @@ module Natsuzora
       skip_whitespace
       consume(:CLOSE)
 
-      AST::Include.new(name: name, args: args, line: line, column: column)
+      AST::Include.new(name: name, args: args, at: token)
     end
 
     def parse_include_name
@@ -248,7 +235,7 @@ module Natsuzora
       segments << parse_include_segment while current_type == :SLASH
 
       path = segments.join
-      Validator.validate_include_name_syntax!(path, line: first_token.line, column: first_token.column)
+      Validator.validate_include_name_syntax!(path, first_token)
       path
     end
 
@@ -295,7 +282,7 @@ module Natsuzora
 
     def parse_include_arg
       key_token = consume(:IDENT)
-      Validator.validate_identifier!(key_token.value, line: key_token.line, column: key_token.column)
+      Validator.validate_identifier!(key_token.value, key_token)
 
       skip_whitespace
       consume(:EQUAL)
@@ -324,7 +311,7 @@ module Natsuzora
       modifier = nil
       modifier = parse_modifier if allow_modifier
 
-      AST::Variable.new(segments, modifier: modifier, line: first_token.line, column: first_token.column)
+      AST::Variable.new(segments, modifier: modifier, at: first_token)
     end
 
     def parse_modifier
@@ -352,7 +339,7 @@ module Natsuzora
         raise ReservedWordError.new("'#{token.value}' is a reserved word", line: token.line, column: token.column)
       end
 
-      Validator.validate_identifier!(token.value, line: token.line, column: token.column)
+      Validator.validate_identifier!(token.value, token)
       token.value
     end
 

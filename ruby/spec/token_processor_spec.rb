@@ -1,8 +1,13 @@
 # frozen_string_literal: true
 
 RSpec.describe Natsuzora::Lexer::TokenProcessor do
-  def tok(type, value, line: 1, column: 1)
-    Natsuzora::Token.new(type, value, line: line, column: column)
+  # A source map that puts every offset at one position.
+  fixed_position = Struct.new(:line, :column) do
+    def line_col(_offset) = [line, column]
+  end
+
+  define_method(:tok) do |type, value, line: 1, column: 1|
+    Natsuzora::Token.new(type, value, 0, fixed_position.new(line, column))
   end
 
   def process(tokens)

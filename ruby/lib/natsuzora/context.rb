@@ -12,18 +12,18 @@ module Natsuzora
 
     def resolve(variable)
       path = variable.path
-      line = variable.line
-      column = variable.column
-
       name = path.first
-      raise UndefinedVariableError.new('Undefined variable: <empty path>', line: line, column: column) unless name
-
-      value = resolve_name(name, line: line, column: column)
-
-      path[1..].each do |segment|
-        value = access_property(value, segment, line: line, column: column)
+      unless name
+        raise UndefinedVariableError.new('Undefined variable: <empty path>', line: variable.line,
+                                                                             column: variable.column)
       end
 
+      value = resolve_name(name, variable)
+      i = 1
+      while i < path.size
+        value = access_property(value, path[i], variable)
+        i += 1
+      end
       value
     end
 
@@ -53,14 +53,15 @@ module Natsuzora
 
     private
 
-    def resolve_name(name, line: nil, column: nil)
+    # +at+ is the variable being resolved: its position goes into the error.
+    def resolve_name(name, at)
       @local_stack.reverse_each do |scope|
         return scope[name] if scope.key?(name)
       end
 
       return @root[name] if @root.key?(name)
 
-      raise UndefinedVariableError.new("Undefined variable: #{name}", line: line, column: column)
+      raise UndefinedVariableError.new("Undefined variable: #{name}", line: at.line, column: at.column)
     end
 
     def validate_no_shadowing!(bindings)
@@ -83,11 +84,11 @@ module Natsuzora
       nil
     end
 
-    def access_property(value, key, line: nil, column: nil)
+    def access_property(value, key, at)
       raise TypeError, "Cannot access property '#{key}' on non-object" unless value.is_a?(Hash)
 
       unless value.key?(key)
-        raise UndefinedVariableError.new("Undefined property: #{key}", line: line, column: column)
+        raise UndefinedVariableError.new("Undefined property: #{key}", line: at.line, column: at.column)
       end
 
       value[key]

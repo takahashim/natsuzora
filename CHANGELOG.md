@@ -3,7 +3,7 @@
 Monorepo-wide changelog (spec, Rust, Ruby, tree-sitter).
 Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
-## Unreleased
+## 0.6.0
 
 ### Changed
 - Rust: `NatsuzoraError::ParseError` wraps the parser's `ParseError`
@@ -45,6 +45,13 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   the separate TokenProcessor pass and the `-` and `%` token types are
   gone. What a trim removes is in `ast/trim.rs`, written after
   `Spec/Trim.lean`.
+- Ruby: error columns count characters, not bytes (spec 6.1), as in Rust.
+  Parsing is faster: the line and column are found only for an error.
+- Ruby: needs `lexer_kit` 0.9 and Ruby 3.3 or later.
+- Rust: the minimum Rust version is 1.77 for `natsuzora` (thiserror 2.0.21
+  needs it) and 1.85 for `natsuzora-contract` (clap, its default `cli`
+  feature). Both declared 1.74 and did not build with it once their
+  dependencies were updated. CI checks both, with the newest dependencies.
 
 ### Fixed
 - Rust, Ruby: a `-` inside a tag other than right after `{[` or right

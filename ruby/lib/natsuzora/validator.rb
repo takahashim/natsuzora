@@ -10,14 +10,17 @@ module Natsuzora
       # - Cannot be a reserved word (if, unless, else, each, as, in, of, unsecure, true, false, null, include)
       # - Cannot start with '_' (reserved for internal use)
       # - Cannot contain '@' (reserved for future use)
-      def validate_identifier!(name, line: nil, column: nil)
-        raise ReservedWordError.new("'#{name}' is a reserved word", line: line, column: column) if Token::RESERVED_WORDS.include?(name)
+      #
+      # +at+ is the token the name comes from: its position goes into the error, and is
+      # found only then.
+      def validate_identifier!(name, at = nil)
+        raise ReservedWordError.new("'#{name}' is a reserved word", line: at&.line, column: at&.column) if Token::RESERVED_WORDS.include?(name)
 
-        raise ParseError.new("Identifier cannot start with '_': #{name}", line: line, column: column) if name.start_with?('_')
+        raise ParseError.new("Identifier cannot start with '_': #{name}", line: at&.line, column: at&.column) if name.start_with?('_')
 
         return unless name.include?('@')
 
-        raise ParseError.new("Identifier cannot contain '@': #{name}", line: line, column: column)
+        raise ParseError.new("Identifier cannot contain '@': #{name}", line: at&.line, column: at&.column)
       end
 
       # Validate an include name at parse time
@@ -26,12 +29,12 @@ module Natsuzora
       # This validates additional constraints:
       # - Must start with '/'
       # - Must have at least one segment after '/'
-      def validate_include_name_syntax!(name, line: nil, column: nil)
-        raise ParseError.new("Include name must start with '/'", line: line, column: column) unless name.start_with?('/')
+      def validate_include_name_syntax!(name, at = nil)
+        raise ParseError.new("Include name must start with '/'", line: at&.line, column: at&.column) unless name.start_with?('/')
 
         return unless name == '/'
 
-        raise ParseError.new('Include name must have at least one segment', line: line, column: column)
+        raise ParseError.new('Include name must have at least one segment', line: at&.line, column: at&.column)
       end
 
       # Validate an include name at load time
