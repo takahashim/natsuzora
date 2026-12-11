@@ -32,7 +32,7 @@
 | パース（文字の列から文書まで） | 証明（`parse_iff`、`contract_parse_correct`） | 済み |
 | 検証（`Valid`、`Bad`、`RefsAvailable`） | 証明（`validate_correct`、`refsCheck_iff`、`validateDoc_correct`） | 済み |
 | Lean の参照実装と Rust、Ruby | 差分テスト（`spec/contract-difftest.md`） | 共有テストと生成した入力で一致 |
-| 共有テストの強さ | 変異検査（`formal/mutation_contract.rb`、62 件）。実装の 1 か所を書き換えた Lean ワーカーを、共有テストが検出する | 61 件を検出。1 件は到達できない（等価） |
+| 共有テストの強さ | 変異検査（`formal/mutation_contract.rb`）。実装の 1 か所を書き換えた Lean ワーカーを、共有テストが検出する | 62 件のうち 61 件を検出。1 件は到達できない（等価） |
 | `spec/contract.md` と `Spec/`、共有テスト | 規則 ID の対応表（`gen_contract_rules.rb`） | 済み（20 件）。文法の値から `contract-bnf.md` を生成することは、していない |
 
 実装（Rust、Ruby）と Lean の参照実装は、共有テスト（`tests/contract/*.json`）と、生成した入力（`natsuzora-difftest`）で照合する。
@@ -80,5 +80,5 @@ Rust と Ruby の実装は、差分テストで、この参照実装と突き合
 | `validate.array` | 配列の要素を、1 つずつ検証する | `ValidItems` | `array of strings valid`、`array element type mismatch`、`array element path` |
 | `validate.error-position` | 誤りの位置は、`$`、`.キー`、`[添字]` の連なり | `Bad` `BadItems` `BadProps` | `missing field path`、`array element path`、`root must be an object` |
 | `target.table` | `current` と `next` で、マーカーごとに、フィールドと型の有無と型が決まる | `Target` `TypeDoc.available` `TypeDoc.bodyFor` `FieldDoc.forTarget` `propsOfFields` `availableTypes` `lookupType` `ValidDoc` | `added field is ignored in current`、`removed field is ignored in next`、`changed field uses the new type in next`、`removed type used by a kept field` |
-| `target.refs-available` | 検証する世代で使えない型を参照するときは、データによらず、検証の誤り（位置は `$`） | `RefsAvailable` | `added type used by a kept field in current`、`removed type used by a kept field in next`、`unavailable type that is not referenced` |
+| `target.refs-available` | 検証する世代で使えない型を参照するときは、データによらず、検証の誤り（位置は `$`） | `RefsAvailable` | `added type used by a kept field in current`、`removed type used by a kept field in next`、`unavailable type that is not referenced`、`unavailable type referenced through another type` |
 <!-- rules:end -->

@@ -35,7 +35,7 @@ CONTRACT_RULES = [
    %w[Target TypeDoc.available TypeDoc.bodyFor FieldDoc.forTarget propsOfFields availableTypes lookupType ValidDoc],
    ['added field is ignored in current', 'removed field is ignored in next', 'changed field uses the new type in next', 'removed type used by a kept field']],
   ['target.refs-available', '検証する世代で使えない型を参照するときは、データによらず、検証の誤り（位置は `$`）', %w[RefsAvailable],
-   ['added type used by a kept field in current', 'removed type used by a kept field in next', 'unavailable type that is not referenced']]
+   ['added type used by a kept field in current', 'removed type used by a kept field in next', 'unavailable type that is not referenced', 'unavailable type referenced through another type']]
 ].freeze
 
 # 仕様の定義のうち、どの規則の行にも書かない（語彙。型と、補助）

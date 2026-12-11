@@ -702,6 +702,7 @@
     {"name": "a comment on the last line without a newline", "schema": "a: string\n# end", "should_parse": true},
     {"name": "a field after only a comment on the last line", "schema": "a: string\n# end\nb: string", "should_parse": true},
     {"name": "the body of an added type is the next generation", "schema": "+ type T {\n  + x: string\n}\nt: T\n", "data": {"t": {}}, "target": "next", "valid": false, "error_path": "$.t.x"},
-    {"name": "an undefined type in the next side of a changed field", "schema": "* a: string -> Missing\n", "should_parse": false}
+    {"name": "an undefined type in the next side of a changed field", "schema": "* a: string -> Missing\n", "should_parse": false},
+    {"name": "an unavailable type referenced through another type", "schema": "type A {\n  b: B\n}\n+ type B {\n  x: string\n}\na: A\n", "data": {"a": {}}, "target": "current", "valid": false, "error_path": "$"}
   ]
 }
