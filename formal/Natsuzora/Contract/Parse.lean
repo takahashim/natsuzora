@@ -216,7 +216,9 @@ def Doc.refsDefined (d : Doc) : Bool :=
     d.fields.all fun (_, f) => f.cur.refsDefined defs && (f.nxt.all (·.refsDefined defs))
 
 /-- 名前が重複しない。 -/
-def nodupNames (xs : List String) : Bool := xs.eraseDups.length == xs.length
+def nodupNames : List String → Bool
+  | [] => true
+  | x :: xs => !xs.contains x && nodupNames xs
 
 /-- ルートの節：`(field? line_end)* (field? comment?)`。 -/
 def rootLines (n : Nat) (ts : List Tok) : Option (List Entry) :=

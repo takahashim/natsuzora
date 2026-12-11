@@ -17,6 +17,9 @@
 |  | `Spec/ContractValidate.lean` | 検証：`Valid`（合う）、`Bad`（誤りの位置）、`ValidDoc`、世代の表（`available`、`bodyFor`、`forTarget`） |
 | 実装 | `Contract/Lex.lean`、`Parse.lean`、`Validate.lean`、`Run.lean` | 実行できる参照実装（Rust、Ruby と同じ振る舞い）。`Worker/ContractMain.lean` が JSONL ワーカー |
 | 証明 | `Contract/LexProofs.lean` | `lex_iff`：`lex cs = some ts ↔ Lexes cs ts` |
+|  | `Contract/ParseProofs.lean` | `parse_iff`：`parseTokens ts = some d ↔ DocP ts d` |
+|  | `Contract/ValidateProofs.lean` | `validate_correct`：検証が成功するのは `Valid` のときだけで、誤りの位置は `Bad` が許す位置 |
+|  | `Contract/Theorems.lean` | `contract_parse_correct`：スキーマ（文字の列）のパースは、字句規則と文法のとおり |
 
 `Spec/` は、Natsuzora 本体と同じく、定義だけを置く（`check_spec.rb` が検査する）。
 
@@ -25,8 +28,9 @@
 | 対象 | 確かめ方 | 状態 |
 |------|----------|------|
 | 字句解析 | 証明（`lex_iff`） | 済み |
-| パース（`Spec/ContractParse.lean` と `Contract/Parse.lean`） | Rust、Ruby、Lean の差分テスト（`spec/contract-difftest.md`） | 証明は未着手 |
-| 検証（`Spec/ContractValidate.lean` と `Contract/Validate.lean`） | 同上 | 証明は未着手 |
+| パース（文字の列から文書まで） | 証明（`parse_iff`、`contract_parse_correct`） | 済み |
+| 検証（`Valid`、`Bad`） | 証明（`validate_correct`、`validateDoc_valid`） | 済み。ただし、型参照の到達性の確認（`refsCheck`）が、仕様の `RefsAvailable` と一致することは、証明していない |
+| Lean の参照実装と Rust、Ruby | 差分テスト（`spec/contract-difftest.md`） | 共有テストと生成した入力で一致 |
 | `spec/contract.md` と `Spec/` | 規則 ID の対応、文法の値からの生成 | 未着手 |
 
 実装（Rust、Ruby）と Lean の参照実装は、共有テスト（`tests/contract/*.json`）と、生成した入力（`natsuzora-difftest`）で照合する。
@@ -35,8 +39,8 @@ Lean ワーカーは `lake build contract_worker` で作り、環境変数 `NATS
 ## 位置づけ
 
 `Spec/` の関係式は、`spec/contract.md` と `spec/contract-bnf.md` の規則を Lean で書き直したものである。
-証明が済んだ範囲（字句規則）は、`Spec/` が、実装の振る舞いを保証する。
-証明がまだの範囲は、`Spec/` と実装を、差分テストが突き合わせている段階で、食い違いが見つかったときは、文書（`contract.md`）を正として、実装と `Spec/` を直す。
+証明が済んだ範囲（字句規則、文法、検証。型参照の到達性の確認を除く）は、`Spec/` が、Lean の参照実装の振る舞いを保証する。
+Rust と Ruby の実装は、差分テストで、この参照実装と突き合わせる。食い違いが見つかったときは、文書（`contract.md`）を正として、実装と `Spec/` を直す。
 
 ## 仕様の選択
 

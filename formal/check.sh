@@ -11,7 +11,7 @@ for m in Spec.Types Spec.Chars Spec.Utf8 Spec.Lex Spec.Trim Spec.Grammar Spec.Pr
          LexGrammar LexProofs TrimProofs EndToEnd TrimSpec RenderExamples RenderInclude RenderParsed RenderGolden \
          Semantics SemanticsProofs SemanticsProperties PrimSpec Independent Literal Decode Run Utf8 RenderBytes \
          SpecLemmas SpecAccepts SpecRender BnfLang BnfDocProofs BnfForward Theorems \
-         Contract.Ast Contract.Lex Contract.Parse Contract.Validate Contract.Run Contract.LexProofs Contract.ValidateProofs; do
+         Contract.Ast Contract.Lex Contract.Parse Contract.Validate Contract.Run Contract.LexProofs Contract.ValidateProofs Contract.ParseProofs Contract.Theorems; do
   ./guard.sh lake build "Natsuzora.$m"
 done
 # 主要な定理の公理：標準の 3 つ以外（sorryAx、Lean.ofReduceBool など）に頼らない

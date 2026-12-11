@@ -510,4 +510,516 @@ theorem lines_complete {pre : List Tok} {es : List Entry} (h : LinesP pre es) (r
     (hs : LinesStop r) (hn : 3 * (pre ++ r).length + 4 ≤ n) : lines n (pre ++ r) = some (es, r) :=
   linesP_complete LinesStop lines_stop h r n hs hn
 
+
+theorem nodupNames_iff : ∀ xs : List String, nodupNames xs = true ↔ xs.Nodup
+  | [] => by simp [nodupNames]
+  | x :: xs => by
+    simp only [nodupNames, Bool.and_eq_true, Bool.not_eq_true', List.nodup_cons, nodupNames_iff xs]
+    simp [List.contains_eq_any_beq]
+
+mutual
+  theorem Ty.refsDefined_iff (defs : List String) : ∀ t : Ty, t.refsDefined defs = true ↔ ∀ k, RefIn t k → k ∈ defs
+    | .ref n => by
+      simp only [Ty.refsDefined, List.contains_eq_any_beq, List.any_eq_true, beq_iff_eq]
+      constructor
+      · rintro ⟨a, ha, rfl⟩ k hk
+        cases hk; exact ha
+      · intro h; exact ⟨n, h n (.ref n), rfl⟩
+    | .arr t => by
+      simp only [Ty.refsDefined]
+      rw [Ty.refsDefined_iff defs t]
+      constructor
+      · intro h k hk; cases hk with | arr _ _ h' => exact h k h'
+      · intro h k hk; exact h k (.arr t k hk)
+    | .obj ps => by
+      simp only [Ty.refsDefined]
+      rw [Props.refsDefined_iff defs ps]
+      constructor
+      · intro h k hk; cases hk with | obj _ _ h' => exact h k h'
+      · intro h k hk; exact h k (.obj ps k hk)
+    | .scalar s m => by
+      simp only [Ty.refsDefined]
+      constructor
+      · intro _ k hk; cases hk
+      · intro _; trivial
+
+  theorem Props.refsDefined_iff (defs : List String) : ∀ ps : Props, ps.refsDefined defs = true ↔ ∀ k, RefInProps ps k → k ∈ defs
+    | .nil => by
+      simp only [Props.refsDefined]
+      constructor
+      · intro _ k hk; cases hk
+      · intro _; trivial
+    | .cons n t r => by
+      simp only [Props.refsDefined, Bool.and_eq_true]
+      rw [Ty.refsDefined_iff defs t, Props.refsDefined_iff defs r]
+      constructor
+      · rintro ⟨h1, h2⟩ k hk
+        cases hk with
+        | head _ _ _ _ h => exact h1 k h
+        | tail _ _ _ _ h => exact h2 k h
+      · intro h
+        exact ⟨fun k hk => h k (.head n t r k hk), fun k hk => h k (.tail n t r k hk)⟩
+end
+
+theorem optAll_iff {α : Type} (o : Option α) (p : α → Bool) : o.all p = true ↔ ∀ x, o = some x → p x = true := by
+  cases o <;> simp
+
+theorem refsDefined_iff (d : Doc) : d.refsDefined = true ↔ Doc.RefsDefined d := by
+  unfold Doc.refsDefined Doc.RefsDefined
+  simp only [Bool.and_eq_true, List.all_eq_true, Prod.forall, optAll_iff]
+  constructor
+  · rintro ⟨h1, h2⟩
+    refine ⟨fun n t k hnt hk => ?_, fun n f k hnf hk => ?_⟩
+    · obtain ⟨hb, hx⟩ := h1 n t hnt
+      rcases hk with hk | ⟨x, hx', hk⟩
+      · exact (Props.refsDefined_iff _ _).mp hb k hk
+      · exact (Props.refsDefined_iff _ _).mp (hx x hx') k hk
+    · obtain ⟨hb, hx⟩ := h2 n f hnf
+      rcases hk with hk | ⟨x, hx', hk⟩
+      · exact (Ty.refsDefined_iff _ _).mp hb k hk
+      · exact (Ty.refsDefined_iff _ _).mp (hx x hx') k hk
+  · rintro ⟨h1, h2⟩
+    refine ⟨fun n t hnt => ⟨?_, fun x hx => ?_⟩, fun n f hnf => ⟨?_, fun x hx => ?_⟩⟩
+    · exact (Props.refsDefined_iff _ _).mpr fun k hk => h1 n t k hnt (.inl hk)
+    · exact (Props.refsDefined_iff _ _).mpr fun k hk => h1 n t k hnt (.inr ⟨x, hx, hk⟩)
+    · exact (Ty.refsDefined_iff _ _).mpr fun k hk => h2 n f k hnf (.inl hk)
+    · exact (Ty.refsDefined_iff _ _).mpr fun k hk => h2 n f k hnf (.inr ⟨x, hx, hk⟩)
+
+
+theorem typeDoc_cond (m : Option Marker) (x c : Props) :
+    (⟨m, if (m == some Marker.added) = true then x else c,
+      if (m == none && x != c) = true then some x else none⟩ : TypeDoc) =
+    ⟨m, if m = some .added then x else c, if m = none ∧ x ≠ c then some x else none⟩ := by
+  simp only [beq_iff_eq, Bool.and_eq_true, bne_iff_ne, ne_eq]
+
+theorem typeDef_sound (n : Nat) (ts : List Tok) (t : String × TypeDoc) (r : List Tok)
+    (h : typeDef n ts = some (t, r)) : ∃ d, ts = d ++ r ∧ TypeDefP d t := by
+  unfold typeDef at h
+  generalize hmk : markerOf ts = mk at h
+  obtain ⟨m, ts1⟩ := mk
+  simp only at h
+  split at h
+  · rename_i name ts2
+    by_cases hm : m = some .changed
+    · subst hm; simp at h
+    · have hm' : (m == some Marker.changed) = false := by simpa using hm
+      rw [hm'] at h
+      simp only [Bool.false_eq_true, if_false] at h
+      split at h
+      · rename_i t3
+        split at h
+        · rename_i c x r0 hbb
+          cases h
+          obtain ⟨pre, es, e1, hblk, hf⟩ := (sound_all n).2.2.1 _ _ _ _ hbb
+          have e0 := markerOf_sound _ _ _ hmk
+          refine ⟨markToks m ++ .ident "type" :: .typeName name :: pre, ?_, ?_⟩
+          · rw [e0]
+            simp [e1]
+          · have := TypeDefP.mk m name pre es c x hm hblk hf
+            rw [← typeDoc_cond] at this
+            exact this
+        · cases h
+      · cases h
+  · cases h
+
+
+theorem typesLoop_sound : ∀ (n : Nat) (ts : List Tok) (types : List (String × TypeDoc)) (rest : List Tok),
+    typesLoop n ts = some (types, rest) → ∃ t1, ts = t1 ++ rest ∧ TypesP t1 types := by
+  intro n
+  induction n with
+  | zero => intro ts types rest h; simp [typesLoop] at h
+  | succ n ih =>
+    intro ts types rest h
+    unfold typesLoop at h
+    split at h
+    · rename_i r0 hle
+      obtain ⟨le, e1, hle'⟩ := lineEnd_sound _ _ hle
+      obtain ⟨t1, e2, hT⟩ := ih _ _ _ h
+      exact ⟨le ++ t1, by rw [e1, e2]; simp, .blank le t1 types hle' hT⟩
+    · rename_i hle
+      by_cases hd : typeDefStart ts = true
+      · rw [if_pos hd] at h
+        split at h
+        · cases h
+        · rename_i t r0 hdef
+          obtain ⟨d, e0, hD⟩ := typeDef_sound _ _ _ _ hdef
+          split at h
+          · rename_i r' hle2
+            split at h
+            · rename_i ts' r'' hli
+              cases h
+              obtain ⟨le, e3, hle'⟩ := lineEnd_sound _ _ hle2
+              obtain ⟨t1, e2, hT⟩ := ih _ _ _ hli
+              exact ⟨d ++ le ++ t1, by rw [e0, e3, e2]; simp, .def d le t1 t ts' hD hle' hT⟩
+            · cases h
+          · cases h
+            exact ⟨[], rfl, .nil⟩
+      · rw [if_neg hd] at h
+        cases h
+        exact ⟨[], rfl, .nil⟩
+
+theorem rootLines_sound (n : Nat) (ts : List Tok) (es : List Entry) (h : rootLines n ts = some es) :
+    RootP ts es := by
+  unfold rootLines at h
+  split at h
+  · cases h
+  · rename_i es0 rest hli
+    obtain ⟨pre, e1, hL⟩ := (sound_all n).2.2.2.2 _ _ _ hli
+    by_cases hr : (rest == [] || rest == [Tok.comment]) = true
+    · rw [if_pos hr] at h
+      cases h
+      simp only [Bool.or_eq_true, beq_iff_eq] at hr
+      rcases hr with rfl | rfl
+      · rw [e1]; simpa using RootP.lines pre es hL
+      · rw [e1]; exact RootP.onlyComment pre es hL
+    · rw [if_neg hr] at h
+      split at h
+      · rename_i e r hfld
+        obtain ⟨f, e2, hF⟩ := (sound_all n).2.2.2.1 _ _ _ hfld
+        by_cases hr2 : (r == [] || r == [Tok.comment]) = true
+        · rw [if_pos hr2] at h
+          cases h
+          simp only [Bool.or_eq_true, beq_iff_eq] at hr2
+          rcases hr2 with rfl | rfl
+          · rw [e1, e2]; simpa using RootP.last pre f es0 e hL hF
+          · rw [e1, e2]; simpa using RootP.lastComment pre f es0 e hL hF
+        · rw [if_neg hr2] at h; cases h
+      · cases h
+
+
+/-- `fin` の結果：重複がなく、型参照が定義済みなら、文書。 -/
+theorem fin_cases (types : List (String × TypeDoc)) (es : List Entry) (d : Doc)
+    (h : (if nodupNames (types.map (·.1)) && nodupNames (es.map (·.2.1)) then
+      (if (({ types := types, fields := es.map Entry.toField } : Doc).refsDefined) = true then
+        some ({ types := types, fields := es.map Entry.toField } : Doc) else none) else none) = some d) :
+    (types.map (·.1)).Nodup ∧ (es.map (·.2.1)).Nodup ∧ Doc.RefsDefined ⟨types, es.map Entry.toField⟩ ∧
+      d = ⟨types, es.map Entry.toField⟩ := by
+  by_cases h1 : (nodupNames (types.map (·.1)) && nodupNames (es.map (·.2.1))) = true
+  · rw [if_pos h1] at h
+    by_cases h2 : (({ types := types, fields := es.map Entry.toField } : Doc).refsDefined) = true
+    · rw [if_pos h2] at h
+      cases h
+      simp only [Bool.and_eq_true, nodupNames_iff] at h1
+      exact ⟨h1.1, h1.2, (refsDefined_iff _).mp h2, rfl⟩
+    · rw [if_neg h2] at h; cases h
+  · rw [if_neg h1] at h; cases h
+
+theorem parseTokens_sound (ts : List Tok) (d : Doc) (h : parseTokens ts = some d) : DocP ts d := by
+  unfold parseTokens at h
+  simp only [] at h
+  split at h
+  · cases h
+  · rename_i types rest hty
+    obtain ⟨t1, e1, hT⟩ := typesLoop_sound _ _ _ _ hty
+    split at h
+    · rename_i hds
+      split at h
+      · rename_i t r hdef
+        obtain ⟨dd, e2, hD⟩ := typeDef_sound _ _ _ _ hdef
+        by_cases hr : (r == [] || r == [Tok.comment]) = true
+        · rw [if_pos hr] at h
+          obtain ⟨hn1, _, hr1, rfl⟩ := fin_cases (types ++ [t]) [] d (by simpa using h)
+          simp only [List.map_nil] at hr1 ⊢
+          simp only [Bool.or_eq_true, beq_iff_eq] at hr
+          rcases hr with rfl | rfl
+          · rw [e1, e2]; simpa using DocP.endsWithType t1 dd types t hT hD hn1 hr1
+          · rw [e1, e2]; simpa using DocP.endsWithTypeComment t1 dd types t hT hD hn1 hr1
+        · rw [if_neg hr] at h; cases h
+      · cases h
+    · split at h
+      · rename_i es hroot
+        obtain ⟨hn1, hn2, hr1, rfl⟩ := fin_cases types es d (by simpa using h)
+        rw [e1]
+        exact DocP.mk t1 rest types es hT (rootLines_sound _ _ _ hroot) hn1 hn2 hr1
+      · cases h
+
+
+theorem typeDefP_head : ∀ {d : List Tok} {t : String × TypeDoc}, TypeDefP d t →
+    ∃ tk d', d = tk :: d' ∧ (tk = .plus ∨ tk = .minus ∨ tk = .star ∨ tk = .ident "type")
+  | _, _, .mk m nm bs es c x _ _ _ => by
+    cases m with
+    | none => exact ⟨.ident "type", _, rfl, .inr (.inr (.inr rfl))⟩
+    | some m => cases m <;> simp [markToks]
+
+theorem typeDefStart_mark (m : Option Marker) (nm : String) (bs : List Tok) :
+    typeDefStart (markToks m ++ .ident "type" :: .typeName nm :: bs) = true := by
+  unfold typeDefStart
+  rw [markerOf_mark]
+  rfl
+
+theorem typeDefStart_of {d : List Tok} {t : String × TypeDoc} (hD : TypeDefP d t) (x : List Tok) :
+    typeDefStart (d ++ x) = true := by
+  cases hD with
+  | mk m' nm bs es c x' hm hB hf => simpa using typeDefStart_mark m' nm (bs ++ x)
+
+theorem lineEnd_none_of_head {tk : Tok} {ts : List Tok} (h : tk ≠ .newline ∧ tk ≠ .comment) :
+    lineEnd (tk :: ts) = none := by
+  cases tk <;> simp [lineEnd] at h ⊢
+
+theorem lineEnd_none_field {f : List Tok} {e : Entry} (hF : FieldP f e) (x : List Tok) :
+    lineEnd (f ++ x) = none := by
+  obtain ⟨t, f', rfl, ht⟩ := fieldP_head hF
+  apply lineEnd_none_of_head
+  rcases ht with rfl | rfl | rfl | ⟨s, rfl⟩ <;> simp
+
+theorem lineEnd_none_typeDef {d : List Tok} {t : String × TypeDoc} (hD : TypeDefP d t) (x : List Tok) :
+    lineEnd (d ++ x) = none := by
+  obtain ⟨tk, d', rfl, ht⟩ := typeDefP_head hD
+  apply lineEnd_none_of_head
+  rcases ht with rfl | rfl | rfl | rfl <;> simp
+
+theorem typeDefStart_false_field {f : List Tok} {e : Entry} (hF : FieldP f e) (x : List Tok) :
+    typeDefStart (f ++ x) = false := by
+  cases hF with
+  | typ m nm ts c x' hm hT =>
+    unfold typeDefStart
+    simp only [List.append_assoc, List.cons_append]
+    rw [markerOf_mark]
+    simp
+  | change nm t1 t2 c c' x' x'' hT1 hT2 =>
+    simp [typeDefStart, markerOf]
+  | block m nm ts es c x' hm hB hf =>
+    obtain ⟨t, rfl⟩ := blockP_head hB
+    unfold typeDefStart
+    simp only [List.append_assoc, List.cons_append]
+    rw [markerOf_mark]
+    simp
+
+theorem typeDef_complete (n : Nat) (d r : List Tok) (t : String × TypeDoc) (hD : TypeDefP d t)
+    (hn : 3 * (d ++ r).length + 2 ≤ n) : typeDef n (d ++ r) = some (t, r) := by
+  cases hD with
+  | mk m nm bs es c x hm hB hf =>
+    obtain ⟨t0, rfl⟩ := blockP_head hB
+    have hml := markToks_len m
+    have hb := blockP_complete hB r n c x hf (by
+      simp only [List.length_append, List.length_cons] at hn ⊢; omega)
+    have hm' : (m == some Marker.changed) = false := by simpa using hm
+    have e : (markToks m ++ .ident "type" :: .typeName nm :: .lbrace :: t0) ++ r =
+        markToks m ++ .ident "type" :: .typeName nm :: .lbrace :: (t0 ++ r) := by simp
+    rw [e]
+    unfold typeDef
+    rw [markerOf_mark]
+    simp only [hm', Bool.false_eq_true, if_false]
+    simp only [List.cons_append] at hb
+    simp only [hb]
+    rw [typeDoc_cond]
+
+/-- 型定義の節が止まる位置：行末でなく、型定義の始まりでないか、行末のない最後の型定義。 -/
+def TypesStop (r : List Tok) : Prop :=
+  lineEnd r = none ∧ (typeDefStart r = false ∨
+    ∃ d t r0, TypeDefP d t ∧ (r0 = [] ∨ r0 = [.comment]) ∧ r = d ++ r0)
+
+theorem typesLoop_complete {t1 : List Tok} {types : List (String × TypeDoc)} (h : TypesP t1 types) :
+    ∀ (r : List Tok) (n : Nat), TypesStop r → 3 * (t1 ++ r).length + 4 ≤ n →
+      typesLoop n (t1 ++ r) = some (types, r) := by
+  induction h with
+  | nil =>
+    intro r n hs hn
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    obtain ⟨hl, hs2⟩ := hs
+    rcases hs2 with hf | ⟨d, t, r0, hD, hr0, rfl⟩
+    · simp [typesLoop, hl, hf]
+    · have hdef := typeDef_complete m d r0 t hD (by simp at hn ⊢; omega)
+      have hst := typeDefStart_of hD r0
+      have l0 : lineEnd ([] : List Tok) = none := rfl
+      have l1 : lineEnd [Tok.comment] = none := rfl
+      rcases hr0 with rfl | rfl
+      · simp only [List.nil_append, typesLoop, hl, hst, hdef, l0, if_true]
+      · simp only [List.nil_append, typesLoop, hl, hst, hdef, l1, if_true]
+  | blank le rest ts hle hT ih =>
+    intro r n hs hn
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    have hlen : 1 ≤ le.length := by obtain ⟨t, le', rfl, _⟩ := lineEnd_head hle; simp
+    have ih' := ih r m hs (by simp only [List.length_append] at hn ⊢; omega)
+    have e1 := lineEnd_complete le (rest ++ r) hle
+    simp only [List.append_assoc]
+    unfold typesLoop
+    rw [e1]
+    exact ih'
+  | «def» d le rest t ts hD hle hT ih =>
+    intro r n hs hn
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    have hlen : 1 ≤ le.length := by obtain ⟨t, le', rfl, _⟩ := lineEnd_head hle; simp
+    have hdl : 2 ≤ d.length := by
+      cases hD with
+      | mk m' nm bs es c x hm hB hf =>
+        have := markToks_len m'
+        simp only [List.length_append, List.length_cons]
+        omega
+    have ih' := ih r m hs (by simp only [List.length_append] at hn ⊢; omega)
+    have hdef := typeDef_complete m d (le ++ rest ++ r) t hD (by simp only [List.length_append] at hn ⊢; omega)
+    have hst := typeDefStart_of hD (le ++ rest ++ r)
+    have e1 := lineEnd_complete le (rest ++ r) hle
+    have hne := lineEnd_none_typeDef hD (le ++ rest ++ r)
+    simp only [List.append_assoc] at hdef hst hne ⊢
+    unfold typesLoop
+    rw [hne]
+    simp only [hst, if_true, hdef, e1, ih']
+
+
+theorem lines_split : ∀ {pre : List Tok} {es : List Entry}, LinesP pre es →
+    ∃ b pre', LinesP b [] ∧ pre = b ++ pre' ∧ LinesP pre' es ∧ (pre' = [] ∨ ∃ f e x, FieldP f e ∧ pre' = f ++ x)
+  | _, _, .nil => ⟨[], [], .nil, rfl, .nil, .inl rfl⟩
+  | _, _, .blank le rest es hle hL => by
+    obtain ⟨b, p', hb, e, hL', hh⟩ := lines_split hL
+    exact ⟨le ++ b, p', .blank le b [] hle hb, by rw [e]; simp, hL', hh⟩
+  | _, _, .field f le rest e es hF hle hL =>
+    ⟨[], f ++ le ++ rest, .nil, rfl, .field f le rest e es hF hle hL, .inr ⟨f, e, le ++ rest, hF, by simp⟩⟩
+
+theorem linesNil_types : ∀ {b : List Tok} {es : List Entry}, LinesP b es → es = [] → TypesP b []
+  | _, _, .nil, _ => .nil
+  | _, _, .blank le rest es hle hL, h => .blank le rest [] hle (linesNil_types hL h)
+  | _, _, .field .., h => by cases h
+
+theorem typesP_append {t1 : List Tok} {types : List (String × TypeDoc)} (h : TypesP t1 types) :
+    ∀ b, TypesP b [] → TypesP (t1 ++ b) types := by
+  induction h with
+  | nil => intro b hb; simpa using hb
+  | blank le rest ts hle hT ih =>
+    intro b hb
+    simpa using TypesP.blank le (rest ++ b) ts hle (ih b hb)
+  | «def» d le rest t ts hD hle hT ih =>
+    intro b hb
+    simpa using TypesP.def d le (rest ++ b) t ts hD hle (ih b hb)
+
+/-- ルートの節の先頭：空、コメントだけ、またはフィールドの始まり。 -/
+def RootHead (t : List Tok) : Prop :=
+  t = [] ∨ t = [.comment] ∨ ∃ f e x, FieldP f e ∧ t = f ++ x
+
+theorem rootP_split {t2 : List Tok} {es : List Entry} (h : RootP t2 es) :
+    ∃ b t2', LinesP b [] ∧ t2 = b ++ t2' ∧ RootP t2' es ∧ RootHead t2' := by
+  cases h with
+  | lines ts es hL =>
+    obtain ⟨b, p', hb, e, hL', hh⟩ := lines_split hL
+    refine ⟨b, p', hb, e, .lines p' es hL', ?_⟩
+    rcases hh with rfl | ⟨f, e', x, hF, rfl⟩
+    · exact .inl rfl
+    · exact .inr (.inr ⟨f, e', x, hF, rfl⟩)
+  | last a f es e hL hF =>
+    obtain ⟨b, a', hb, ea, hL', hh⟩ := lines_split hL
+    refine ⟨b, a' ++ f, hb, by rw [ea]; simp, .last a' f es e hL' hF, ?_⟩
+    rcases hh with rfl | ⟨f0, e0, x, hF0, rfl⟩
+    · exact .inr (.inr ⟨f, e, [], hF, by simp⟩)
+    · exact .inr (.inr ⟨f0, e0, x ++ f, hF0, by simp⟩)
+  | lastComment a f es e hL hF =>
+    obtain ⟨b, a', hb, ea, hL', hh⟩ := lines_split hL
+    refine ⟨b, a' ++ f ++ [.comment], hb, by rw [ea]; simp, .lastComment a' f es e hL' hF, ?_⟩
+    rcases hh with rfl | ⟨f0, e0, x, hF0, rfl⟩
+    · exact .inr (.inr ⟨f, e, [.comment], hF, by simp⟩)
+    · exact .inr (.inr ⟨f0, e0, x ++ f ++ [.comment], hF0, by simp⟩)
+  | onlyComment a es hL =>
+    obtain ⟨b, a', hb, ea, hL', hh⟩ := lines_split hL
+    refine ⟨b, a' ++ [.comment], hb, by rw [ea]; simp, .onlyComment a' es hL', ?_⟩
+    rcases hh with rfl | ⟨f0, e0, x, hF0, rfl⟩
+    · exact .inr (.inl (by simp))
+    · exact .inr (.inr ⟨f0, e0, x ++ [.comment], hF0, by simp⟩)
+
+theorem typesStop_of_rootHead {t : List Tok} (h : RootHead t) : TypesStop t := by
+  rcases h with rfl | rfl | ⟨f, e, x, hF, rfl⟩
+  · exact ⟨rfl, .inl rfl⟩
+  · exact ⟨rfl, .inl rfl⟩
+  · exact ⟨lineEnd_none_field hF x, .inl (typeDefStart_false_field hF x)⟩
+
+theorem field_not_stop {f : List Tok} {e : Entry} (hF : FieldP f e) (r0 : List Tok) :
+    (f ++ r0 == [] || f ++ r0 == [Tok.comment]) = false → True := fun _ => trivial
+
+theorem field_ne (f : List Tok) (e : Entry) (hF : FieldP f e) (r0 : List Tok) (hr0 : r0 = [] ∨ r0 = [.comment]) :
+    (f ++ r0 == [] || f ++ r0 == [Tok.comment]) = false := by
+  obtain ⟨t, f', rfl, ht⟩ := fieldP_head hF
+  rcases hr0 with rfl | rfl <;> rcases ht with rfl | rfl | rfl | ⟨s, rfl⟩ <;> simp
+
+theorem rootLines_complete {t : List Tok} {es : List Entry} (h : RootP t es) (n : Nat)
+    (hn : 3 * t.length + 4 ≤ n) : rootLines n t = some es := by
+  unfold rootLines
+  cases h with
+  | lines ts es hL =>
+    have := lines_complete hL [] n (.inl rfl) (by simpa using hn)
+    simp only [List.append_nil] at this
+    simp [this]
+  | last a f es e hL hF =>
+    have hl := lines_complete hL (f ++ []) n (.inr (.inr (.inr ⟨f, e, [], hF, .inl rfl, rfl⟩))) (by
+      simp only [List.append_nil, List.length_append] at hn ⊢; omega)
+    have hfld := fieldP_complete hF [] n (.inl rfl) (by
+      simp only [List.append_nil, List.length_append] at hn ⊢; omega)
+    simp only [List.append_nil] at hl hfld
+    obtain ⟨t, f', rfl, ht⟩ := fieldP_head hF
+    rcases ht with rfl | rfl | rfl | ⟨s, rfl⟩ <;> simp [hl, hfld]
+  | lastComment a f es e hL hF =>
+    have hl := lines_complete hL (f ++ [.comment]) n (.inr (.inr (.inr ⟨f, e, [.comment], hF, .inr rfl, rfl⟩))) (by
+      simp only [List.append_assoc, List.length_append, List.length_cons, List.length_nil] at hn ⊢; omega)
+    have hfld := fieldP_complete hF [.comment] n (.inr (.inr ⟨[], rfl⟩)) (by
+      simp only [List.append_assoc, List.length_append, List.length_cons, List.length_nil] at hn ⊢; omega)
+    simp only [List.append_assoc, List.cons_append, List.nil_append] at hl hfld ⊢
+    obtain ⟨t, f', rfl, ht⟩ := fieldP_head hF
+    simp only [List.cons_append] at hl hfld
+    rcases ht with rfl | rfl | rfl | ⟨s, rfl⟩ <;> simp [hl, hfld]
+  | onlyComment a es hL =>
+    have := lines_complete hL [.comment] n (.inr (.inl rfl)) (by
+      simp only [List.length_append, List.length_cons, List.length_nil] at hn ⊢; omega)
+    simp [this]
+
+
+theorem fin_complete (types : List (String × TypeDoc)) (es : List Entry)
+    (hn1 : (types.map (·.1)).Nodup) (hn2 : (es.map (·.2.1)).Nodup) (hr : Doc.RefsDefined ⟨types, es.map Entry.toField⟩) :
+    (if nodupNames (types.map (·.1)) && nodupNames (es.map (·.2.1)) then
+      (if (({ types := types, fields := es.map Entry.toField } : Doc).refsDefined) = true then
+        some ({ types := types, fields := es.map Entry.toField } : Doc) else none) else none) =
+      some ⟨types, es.map Entry.toField⟩ := by
+  have h1 : (nodupNames (types.map (·.1)) && nodupNames (es.map (·.2.1))) = true := by
+    simp [nodupNames_iff, hn1, hn2]
+  rw [if_pos h1, if_pos ((refsDefined_iff _).mpr hr)]
+
+theorem parseTokens_complete {ts : List Tok} {d : Doc} (h : DocP ts d) : parseTokens ts = some d := by
+  cases h with
+  | mk t1 t2 types es hT hR hn1 hn2 hr =>
+    obtain ⟨b, t2', hb, e2, hR', hh⟩ := rootP_split hR
+    have hT' := typesP_append hT b (linesNil_types hb rfl)
+    have hts := typesStop_of_rootHead hh
+    have hst : typeDefStart t2' = false := by
+      rcases hh with rfl | rfl | ⟨f, e, x, hF, rfl⟩
+      · rfl
+      · rfl
+      · exact typeDefStart_false_field hF x
+    have e3 : t1 ++ t2 = (t1 ++ b) ++ t2' := by rw [e2]; simp
+    rw [e3]
+    have hty := typesLoop_complete hT' t2' (3 * ((t1 ++ b) ++ t2').length + 8) hts (by omega)
+    have hroot := rootLines_complete hR' (3 * ((t1 ++ b) ++ t2').length + 8) (by
+      simp only [List.length_append]; omega)
+    unfold parseTokens
+    simp only [] 
+    rw [hty]
+    simp only [hst, Bool.false_eq_true, if_false, hroot]
+    exact fin_complete types es hn1 hn2 hr
+  | endsWithType t1 dd types t hT hD hn hr =>
+    have hts : TypesStop dd := ⟨by simpa using lineEnd_none_typeDef hD [], .inr ⟨dd, t, [], hD, .inl rfl, by simp⟩⟩
+    have hty := typesLoop_complete hT dd (3 * (t1 ++ dd).length + 8) hts (by omega)
+    have hdef := typeDef_complete (3 * (t1 ++ dd).length + 8) dd [] t hD (by simp only [List.append_nil, List.length_append] at *; omega)
+    simp only [List.append_nil] at hdef
+    have hst := typeDefStart_of hD []
+    simp only [List.append_nil] at hst
+    unfold parseTokens
+    simp only []
+    rw [hty]
+    simp only [hst, if_true, hdef]
+    simpa using fin_complete (types ++ [t]) [] hn (by simp) (by simpa using hr)
+  | endsWithTypeComment t1 dd types t hT hD hn hr =>
+    have hts : TypesStop (dd ++ [.comment]) :=
+      ⟨lineEnd_none_typeDef hD _, .inr ⟨dd, t, [.comment], hD, .inr rfl, rfl⟩⟩
+    have e3 : t1 ++ dd ++ [Tok.comment] = t1 ++ (dd ++ [Tok.comment]) := by simp
+    rw [e3]
+    have hty := typesLoop_complete hT (dd ++ [.comment]) (3 * (t1 ++ (dd ++ [Tok.comment])).length + 8) hts (by
+      omega)
+    have hdef := typeDef_complete (3 * (t1 ++ (dd ++ [Tok.comment])).length + 8) dd [Tok.comment] t hD (by
+      simp only [List.length_append, List.length_cons, List.length_nil] at *; omega)
+    have hst := typeDefStart_of hD [Tok.comment]
+    unfold parseTokens
+    simp only []
+    rw [hty]
+    simp only [hst, if_true, hdef]
+    simpa using fin_complete (types ++ [t]) [] hn (by simp) (by simpa using hr)
+
+/-- パース（トークンの列から文書へ）は、文法（`Spec/ContractParse.lean`）と一致する。 -/
+theorem parse_iff (ts : List Tok) (d : Doc) : parseTokens ts = some d ↔ DocP ts d :=
+  ⟨parseTokens_sound ts d, parseTokens_complete⟩
+
 end Natsuzora.Contract

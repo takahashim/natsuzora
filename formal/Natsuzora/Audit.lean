@@ -6,6 +6,7 @@ import Natsuzora.TrimSpec
 import Natsuzora.Theorems
 import Natsuzora.Contract.LexProofs
 import Natsuzora.Contract.ValidateProofs
+import Natsuzora.Contract.Theorems
 
 /-! 主要な定理が、Lean 標準の公理（`propext`、`Classical.choice`、`Quot.sound`）以外に
 依存しないことの検査。`check.sh` が出力を調べ、`sorryAx`（未証明）や `Lean.ofReduceBool`
@@ -51,3 +52,5 @@ open Natsuzora
 #print axioms Natsuzora.Contract.lex_iff
 #print axioms Natsuzora.Contract.validate_correct
 #print axioms Natsuzora.Contract.validateDoc_valid
+#print axioms Natsuzora.Contract.parse_iff
+#print axioms Natsuzora.Contract.contract_parse_correct
