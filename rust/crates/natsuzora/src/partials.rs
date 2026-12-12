@@ -106,7 +106,7 @@ fn split_existing_parent(path: &Path) -> (PathBuf, Vec<String>) {
 
 /// A partial the verified core parsed, and the names its `include` tags give.
 pub(crate) struct CoreLoaded {
-    pub(crate) tree: crate::verified::CoreNodes,
+    pub(crate) tree: crate::core_tree::CoreNodes,
     pub(crate) includes: Vec<String>,
     /// The text it was parsed from, to see whether the file has changed since.
     pub(crate) source: String,
@@ -121,6 +121,10 @@ pub(crate) enum CoreEntry {
     /// Not there (or not readable). Not kept.
     Missing,
 }
+
+/// A partial a template reaches: its name, and its parsed body (`None` if
+/// the core does not parse it).
+pub(crate) type Reached = (String, Option<Arc<CoreLoaded>>);
 
 /// What a partial's file holds, for the verified core.
 pub(crate) enum PartialText {
@@ -222,11 +226,11 @@ impl Partials {
         let PartialText::Text(text) = self.read_text(name) else {
             return CoreEntry::Missing;
         };
-        let Some(tree) = crate::verified::parse(&text) else {
+        let Some(tree) = crate::core_tree::parse(&text) else {
             return CoreEntry::Unparsable;
         };
         let loaded = Arc::new(CoreLoaded {
-            includes: crate::verified::include_names(&tree),
+            includes: crate::core_tree::include_names(&tree),
             tree,
             source: text,
         });
@@ -240,6 +244,36 @@ impl Partials {
         CoreEntry::Loaded(Arc::clone(
             cache.entry(name.to_string()).or_insert(loaded),
         ))
+    }
+
+    /// The partials a template can reach, by the names its `include` tags and
+    /// theirs give: each one the core parses, and each one it does not
+    /// (`None`; the core reports a parse error if it is evaluated). One that
+    /// is not there is left out, and the core reports an include error if it
+    /// is evaluated.
+    pub(crate) fn reachable(&self, includes: &[String]) -> Vec<Reached> {
+        let mut found: Vec<Reached> = Vec::new();
+        // Every name looked up, including those that are not there: a missing
+        // partial named by several `include` tags is looked for once.
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut queue: Vec<String> = includes.to_vec();
+        let mut next = 0;
+        while next < queue.len() {
+            let name = queue[next].clone();
+            next += 1;
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            match self.core_entry(&name) {
+                CoreEntry::Loaded(loaded) => {
+                    queue.extend(loaded.includes.iter().cloned());
+                    found.push((name, Some(loaded)));
+                }
+                CoreEntry::Unparsable => found.push((name, None)),
+                CoreEntry::Missing => {}
+            }
+        }
+        found
     }
 
     /// The include stack as a trace for error messages.
@@ -286,7 +320,7 @@ impl Partials {
 
         let bytes = fs::read(&path)?;
         // Invalid UTF-8 is a parse error of the partial (spec 2.0), like a syntax error in it.
-        let source = crate::decode_utf8(&bytes).map_err(|e| NatsuzoraError::WithIncludeTrace {
+        let source = crate::error::decode_utf8(&bytes).map_err(|e| NatsuzoraError::WithIncludeTrace {
             trace: format!("{name} ({})", path.display()),
             source: Box::new(e),
         })?;

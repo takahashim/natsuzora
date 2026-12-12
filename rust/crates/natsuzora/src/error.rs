@@ -51,3 +51,60 @@ pub enum NatsuzoraError {
 
 /// Result type alias for Natsuzora operations
 pub type Result<T> = std::result::Result<T, NatsuzoraError>;
+
+impl NatsuzoraError {
+    /// The verified core's class of this error.
+    pub(crate) fn core_kind(&self) -> natsuzora_core::types::Error {
+        use natsuzora_core::types::Error;
+        match self {
+            // The refusal of a checked template is not one of the core's
+            // classes; it is never the error of this crate's renderer, which
+            // this maps.
+            Self::ParseError(_) | Self::UnsecureNotAllowed { .. } => Error::Parse,
+            Self::UndefinedVariable { .. } => Error::UndefinedVariable,
+            Self::TypeError { .. } => Error::Type,
+            Self::ShadowingError { .. } => Error::Shadowing,
+            Self::IncludeError { .. } | Self::IoError(_) => Error::Include,
+            Self::WithIncludeTrace { source, .. } => source.core_kind(),
+        }
+    }
+
+    /// An error of the core's class with no details, for when this crate's own
+    /// renderer cannot explain it (which the differential tests say does not
+    /// happen).
+    pub(crate) fn plain(kind: natsuzora_core::types::Error) -> Self {
+        use natsuzora_core::types::Error;
+        let start = Location::new(1, 1, 0);
+        match kind {
+            Error::Parse => Self::ParseError(crate::ast::ParseError::syntax(
+                "syntax error in the template",
+                start,
+            )),
+            Error::UndefinedVariable => Self::UndefinedVariable {
+                message: "Undefined variable".to_string(),
+                location: start,
+            },
+            Error::Type => Self::TypeError {
+                message: "Type error".to_string(),
+            },
+            Error::Shadowing => Self::ShadowingError {
+                name: String::new(),
+                origin: "an outer scope".to_string(),
+            },
+            Error::Include => Self::IncludeError {
+                message: "Include error".to_string(),
+            },
+        }
+    }
+}
+
+/// Check that bytes are valid UTF-8 (RFC 3629). Anything else is a parse
+/// error, reported before lexing (spec 2.0).
+pub(crate) fn decode_utf8(bytes: &[u8]) -> Result<&str> {
+    std::str::from_utf8(bytes).map_err(|e| {
+        NatsuzoraError::ParseError(crate::ast::ParseError::syntax(
+            format!("invalid UTF-8: {e}"),
+            Location::of_invalid_utf8(bytes, &e),
+        ))
+    })
+}

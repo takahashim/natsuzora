@@ -38,7 +38,7 @@ pub(crate) mod html_escape;
 pub(crate) mod partials;
 pub(crate) mod renderer;
 pub(crate) mod value;
-pub(crate) mod verified;
+pub(crate) mod core_tree;
 mod checked;
 
 // Public modules
@@ -47,10 +47,22 @@ pub mod error;
 
 pub use ast::{Location, ParseError, ParseErrorKind};
 pub use error::{NatsuzoraError, Result};
+use error::decode_utf8;
 pub use checked::{render_checked, CheckedTemplate};
 pub use partials::Partials;
 
+use partials::Reached;
 use renderer::Renderer;
+
+type CoreValue<'a> = natsuzora_core::types::Value<'a>;
+/// The partials as the core takes them.
+type CorePartials<'a> = Vec<(String, Option<&'a core_tree::CoreNodes>)>;
+
+fn borrow_reached(held: &[Reached]) -> CorePartials<'_> {
+    held.iter()
+        .map(|(name, loaded)| (name.clone(), loaded.as_ref().map(|l| &l.tree)))
+        .collect()
+}
 
 /// A parsed template, ready to render many times. `Send + Sync`: one
 /// template can render in several threads at once.
@@ -59,7 +71,7 @@ use renderer::Renderer;
 /// see the `verified` module.
 pub struct Template {
     pub(crate) source: String,
-    pub(crate) nodes: verified::CoreNodes,
+    pub(crate) nodes: core_tree::CoreNodes,
     /// The names its `include` tags give.
     pub(crate) includes: Vec<String>,
     pub(crate) partials: Option<Partials>,
@@ -81,17 +93,17 @@ impl Template {
     /// assert_eq!(result, "Hello, Alice!");
     /// ```
     pub fn parse(source: &str) -> Result<Self> {
-        match verified::parse(source) {
+        match core_tree::parse(source) {
             Some(nodes) => Ok(Self {
                 source: source.to_string(),
-                includes: verified::include_names(&nodes),
+                includes: core_tree::include_names(&nodes),
                 nodes,
                 partials: None,
                 legacy: std::sync::OnceLock::new(),
             }),
             None => Err(match ast::parse(source) {
                 Err(e) => NatsuzoraError::ParseError(e),
-                Ok(_) => verified::plain_error(natsuzora_core::types::Error::Parse),
+                Ok(_) => NatsuzoraError::plain(natsuzora_core::types::Error::Parse),
             }),
         }
     }
@@ -110,22 +122,35 @@ impl Template {
     }
 
     /// The partials the template can reach, kept by `Partials` once read.
-    pub(crate) fn reached(&self) -> Vec<verified::Reached> {
+    pub(crate) fn reached(&self) -> Vec<Reached> {
         match &self.partials {
-            Some(partials) => verified::reach(partials, &self.includes),
+            Some(partials) => partials.reachable(&self.includes),
             None => Vec::new(),
         }
     }
 
-    /// Render the template with the given JSON data.
-    pub fn render(&self, data: &serde_json::Value) -> Result<String> {
+    /// Read the data and the partials the template can reach, call the core
+    /// with them, and explain what it reports as an error (`fail` is given
+    /// the partials, to say which one a refusal is about).
+    pub(crate) fn run<T, E>(
+        &self,
+        data: &serde_json::Value,
+        call: impl FnOnce(&core_tree::CoreNodes, &CoreValue, &CorePartials) -> std::result::Result<T, E>,
+        fail: impl FnOnce(E, &[Reached]) -> NatsuzoraError,
+    ) -> Result<T> {
         let value = natsuzora_core::json::from_serde(data);
         let held = self.reached();
-        let prepared = verified::borrowed(&held);
-        match natsuzora_core::api::render_prepared(&self.nodes, &value, &prepared) {
-            Ok(output) => Ok(output),
-            Err(kind) => Err(self.explain(data, kind)),
-        }
+        let prepared = borrow_reached(&held);
+        call(&self.nodes, &value, &prepared).map_err(|e| fail(e, &held))
+    }
+
+    /// Render the template with the given JSON data.
+    pub fn render(&self, data: &serde_json::Value) -> Result<String> {
+        self.run(
+            data,
+            natsuzora_core::api::render_prepared,
+            |kind, _| self.explain(data, kind),
+        )
     }
 
     /// The details of an error the core reported: this crate's own renderer
@@ -141,7 +166,7 @@ impl Template {
             .ok()
             .and_then(|ast| Renderer::new(self.partials.as_ref()).render(ast, data).err());
         match detailed {
-            Some(e) if verified::kind_of(&e) == kind => e,
+            Some(e) if e.core_kind() == kind => e,
             other => {
                 // This renderer has its own copies of the partials, so it can
                 // disagree with the core when a partial was edited on disk
@@ -150,7 +175,7 @@ impl Template {
                     self.partials_edited(),
                     "the verified core reported {kind:?} where this crate's renderer gave {other:?}"
                 );
-                verified::plain_error(kind)
+                NatsuzoraError::plain(kind)
             }
         }
     }
@@ -182,24 +207,6 @@ impl Template {
         self.legacy_ast()
             .expect("the AST of a template the verified parser accepts can be built")
     }
-}
-
-/// Check that bytes are valid UTF-8 (RFC 3629). Anything else is a parse
-/// error, reported before lexing (spec 2.0).
-pub(crate) fn decode_utf8(bytes: &[u8]) -> Result<&str> {
-    std::str::from_utf8(bytes).map_err(|e| {
-        // The position of the first invalid byte (spec 6.1): lines are split by
-        // LF and columns count the characters before it on its line.
-        let valid = &bytes[..e.valid_up_to()];
-        let valid = std::str::from_utf8(valid).unwrap_or_default();
-        let line_start = valid.rfind('\n').map_or(0, |i| i + 1);
-        let location = Location::new(
-            valid.matches('\n').count() + 1,
-            valid[line_start..].chars().count() + 1,
-            valid.len(),
-        );
-        NatsuzoraError::ParseError(ParseError::syntax(format!("invalid UTF-8: {e}"), location))
-    })
 }
 
 /// Parse and render in one call.
