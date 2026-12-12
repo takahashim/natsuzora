@@ -208,7 +208,7 @@ pub fn stack_contains(stack: &Vec<&str>, name: &str) -> (r: bool)
 }
 
 /// The first partial with this name: its parsed body, or `None` if it does not parse.
-pub fn find_partial_exec<'p>(partials: &Vec<(String, Option<&'p Nodes>)>, name: &String)
+pub fn find_partial_exec<'p>(partials: &Vec<(&'p str, Option<&'p Nodes>)>, name: &String)
     -> (r: Option<Option<&'p Nodes>>)
     ensures
         match r {
@@ -226,7 +226,7 @@ pub fn find_partial_exec<'p>(partials: &Vec<(String, Option<&'p Nodes>)>, name: 
             find_partial(pview(partials@), name@) == find_partial_from(pview(partials@), name@, k as int),
         decreases partials@.len() - k,
     {
-        if partials[k].0.as_str() == name.as_str() {
+        if partials[k].0 == name.as_str() {
             return Some(partials[k].1);
         }
         k += 1;
@@ -338,7 +338,7 @@ pub fn resolve_args_exec<'a>(
 /// partials.
 pub struct Ctx<'a, 'p> {
     pub root: &'a Vec<(&'a str, Value<'a>)>,
-    pub partials: &'p Vec<(String, Option<&'a Nodes>)>,
+    pub partials: &'p Vec<(&'a str, Option<&'a Nodes>)>,
 }
 
 /// What a render changes as it goes: the local bindings (innermost last) and
@@ -733,7 +733,7 @@ pub fn eval_include_exec<'a>(
 /// or the error it gives.
 pub fn render<'a>(
     root: &'a Vec<(&'a str, Value<'a>)>,
-    partials: &Vec<(String, Option<&'a Nodes>)>,
+    partials: &Vec<(&'a str, Option<&'a Nodes>)>,
     nodes: &'a Nodes,
 ) -> (r: Result<String, Error>)
     ensures
@@ -829,7 +829,7 @@ mod tests {
             s("/p"),
             vec![(s("x"), path(&["name"])), (s("x"), path(&["n"]))],
         )]);
-        let partials = vec![(s("/p"), None)];
+        let partials = vec![("/p", None)];
         assert!(matches!(render(&root(), &partials, &t), Err(Error::Parse)));
         // With distinct names it is the partial that is missing.
         let t = list(vec![Node::Include(s("/p"), vec![(s("x"), path(&["name"])), (s("y"), path(&["n"]))])]);

@@ -69,10 +69,10 @@ pub fn prepare_partials(partials: &Vec<(String, String)>) -> (r: Vec<(String, Op
 
 /// The prepared partials as borrowed trees, for `render_prepared`.
 pub fn borrow_partials<'p>(owned: &'p Vec<(String, Option<Nodes>)>)
-    -> (r: Vec<(String, Option<&'p Nodes>)>)
+    -> (r: Vec<(&'p str, Option<&'p Nodes>)>)
     ensures pview(r@) == oview(owned@),
 {
-    let mut out: Vec<(String, Option<&'p Nodes>)> = Vec::new();
+    let mut out: Vec<(&'p str, Option<&'p Nodes>)> = Vec::new();
     proof { assert(pview(out@) =~= Seq::<(Seq<char>, Option<SNodes>)>::empty()); }
     let mut k = 0;
     while k < owned.len()
@@ -82,7 +82,7 @@ pub fn borrow_partials<'p>(owned: &'p Vec<(String, Option<Nodes>)>)
             forall|m: int| 0 <= m < k ==> pview(out@)[m] == oview(owned@)[m],
         decreases owned@.len() - k,
     {
-        let name = crate::block::string_of_vec(&chars_of(owned[k].0.as_str()));
+        let name: &'p str = owned[k].0.as_str();
         let tree: Option<&'p Nodes> = match &owned[k].1 {
             Some(n) => Some(n),
             None => None,
@@ -105,7 +105,7 @@ pub fn borrow_partials<'p>(owned: &'p Vec<(String, Option<Nodes>)>)
 pub fn render_prepared(
     nodes: &Nodes,
     data: &Value,
-    prepared: &Vec<(String, Option<&Nodes>)>,
+    prepared: &Vec<(&str, Option<&Nodes>)>,
 ) -> (r: Result<String, Error>)
     ensures
         !root_ok(*data) ==> r == Err::<String, Error>(Error::Type),

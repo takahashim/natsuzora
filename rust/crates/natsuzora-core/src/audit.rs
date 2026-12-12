@@ -84,7 +84,7 @@ pub fn audit_nodes(ns: &Nodes) -> (r: bool)
 
 /// The first partial that parses and has `unsecure` output, if there is one.
 /// `None` is `partials_safe`.
-pub fn first_unsafe_partial(ps: &Vec<(String, Option<&Nodes>)>) -> (r: Option<usize>)
+pub fn first_unsafe_partial(ps: &Vec<(&str, Option<&Nodes>)>) -> (r: Option<usize>)
     ensures
         r is None <==> partials_safe(pview(ps@)),
         r is Some ==> r->Some_0 < ps@.len(),
@@ -148,7 +148,7 @@ pub open spec fn specials_from_text(out: Seq<char>, nodes: SNodes, ps: Seq<(Seq<
 pub fn render_checked(
     nodes: &Nodes,
     data: &Value,
-    prepared: &Vec<(String, Option<&Nodes>)>,
+    prepared: &Vec<(&str, Option<&Nodes>)>,
 ) -> (r: Result<String, Checked>)
     ensures
         match r {

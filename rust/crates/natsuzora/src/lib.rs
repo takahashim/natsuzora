@@ -56,11 +56,11 @@ use renderer::Renderer;
 
 type CoreValue<'a> = natsuzora_core::types::Value<'a>;
 /// The partials as the core takes them.
-type CorePartials<'a> = Vec<(String, Option<&'a core_tree::CoreNodes>)>;
+type CorePartials<'a> = Vec<(&'a str, Option<&'a core_tree::CoreNodes>)>;
 
 fn borrow_reached(held: &[Reached]) -> CorePartials<'_> {
     held.iter()
-        .map(|(name, loaded)| (name.clone(), loaded.as_ref().map(|l| &l.tree)))
+        .map(|(name, loaded)| (name.as_str(), loaded.as_ref().map(|l| &l.tree)))
         .collect()
 }
 

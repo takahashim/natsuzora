@@ -18,7 +18,7 @@ pub open spec fn ds<'a>(scopes: Seq<(&'a str, &'a Value<'a>)>) -> Seq<(Seq<char>
 }
 
 /// The parsed partials the executable code holds, as the spec sees them.
-pub open spec fn pview(ps: Seq<(String, Option<&Nodes>)>) -> Seq<(Seq<char>, Option<SNodes>)> {
+pub open spec fn pview(ps: Seq<(&str, Option<&Nodes>)>) -> Seq<(Seq<char>, Option<SNodes>)> {
     Seq::new(ps.len(), |k: int| (ps[k].0@, match ps[k].1 {
         Some(n) => Some(view_nodes(*n)),
         None => None,
@@ -32,7 +32,7 @@ pub open spec fn sview(st: Seq<&str>) -> Seq<Seq<char>> {
 /// The specification's environment for the executable state.
 pub open spec fn env_of<'a>(
     root: Seq<(&'a str, Value<'a>)>,
-    partials: Seq<(String, Option<&Nodes>)>,
+    partials: Seq<(&str, Option<&Nodes>)>,
     scopes: Seq<(&'a str, &'a Value<'a>)>,
     stack: Seq<&str>,
 ) -> Env<'a> {
