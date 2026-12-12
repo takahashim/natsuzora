@@ -14,6 +14,8 @@ pub mod data;
 pub mod xss;
 pub mod audit;
 pub mod props;
+pub mod prov;
+pub mod literal;
 #[cfg(feature = "serde_json")]
 pub mod json;
 pub mod lex;

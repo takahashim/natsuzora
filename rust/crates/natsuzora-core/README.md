@@ -32,10 +32,12 @@ input. The layers, each proved equal to its specification:
   resolved in the caller's scope before any is bound, and the body rendered
   with the partial's name on the stack. Port of `Spec/Prim.lean` and
   `Spec/Eval.lean`, as functions since evaluation is deterministic.
-- `lexrel.rs`, `trimrel.rs`, `props.rs`: what the Lean development proves of
-  its reference, proved here of the specification: the lexer's output is well
-  formed and writes back to the source; trimming keeps the tags; the order of
-  evaluation, the `include` scopes, where errors come from.
+- `lexrel.rs`, `trimrel.rs`, `props.rs`, `prov.rs`, `literal.rs`: what the Lean
+  development proves of its reference, proved here of the specification: the
+  lexer's output is well formed and writes back to the source; trimming keeps
+  the tags; the order of evaluation, the `include` scopes, where errors come
+  from; the output is text and escaped data (and unescaped data only with
+  `unsecure`); any text can be output as a literal.
 - `audit.rs`: the audit behind checked templates. `audit_nodes` and
   `audit_partials` are proved equal to `no_unsecure_nodes` and
   `partials_safe`, and `render_checked` renders only if both hold, and then

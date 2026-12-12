@@ -176,3 +176,81 @@ fn noise_is_diverse() {
         assert!(seen.get(kind).copied().unwrap_or(0) >= 5, "{kind} too rare: {seen:?}");
     }
 }
+
+/// Every sequence of up to `max` of these pieces, as a template, against the
+/// Lean worker: the core accepts and rejects the same templates, and gives the
+/// same result. Returns how many it compared, and how many were read as templates.
+fn enumerate_against_lean(pieces: &[&str], max: u32) -> (u64, u64) {
+    use natsuzora_difftest::{Outcome, TestCase};
+    let data = serde_json::json!({"a": "x", "x": 1, "y": [1, 2], "z": {"x": "b"}});
+    let (mut seen, mut accepted) = (0u64, 0u64);
+    for len in 0..=max {
+        let mut digits = vec![0usize; len as usize];
+        loop {
+            let template: String = digits.iter().map(|&i| pieces[i]).collect();
+            let case = TestCase {
+                template: template.clone(),
+                template_hex: None,
+                data: data.clone(),
+                partials: Default::default(),
+                partials_hex: Default::default(),
+            };
+            let Some(lean) = run_lean(&case) else {
+                eprintln!("no Lean worker (NATSUZORA_DIFFTEST_LEAN_CMD): nothing compared");
+                return (0, 0);
+            };
+            let core = run_core(&case);
+            seen += 1;
+            accepted += u64::from(core != Outcome::Error("ParseError".into()));
+            assert_eq!(
+                against_lean(&core, &lean),
+                LeanVerdict::Agree,
+                "core and lean diverged on {template:?}\ncore: {core:?}\nlean: {lean:?}"
+            );
+            // The next sequence of this length.
+            let mut k = digits.len();
+            let mut carried = true;
+            while k > 0 {
+                k -= 1;
+                digits[k] += 1;
+                if digits[k] < pieces.len() {
+                    carried = false;
+                    break;
+                }
+                digits[k] = 0;
+            }
+            if carried {
+                break;
+            }
+        }
+    }
+    (seen, accepted)
+}
+
+/// The lexical and grammar rules of the Lean development accept the same
+/// strings as the grammar of `bnf.md` (`bnf_language_eq`), and its worker gives
+/// their result; this is that, for the code, on every string an alphabet makes.
+/// An `#[ignore]` test: run it with `NATSUZORA_DIFFTEST_LEAN_CMD` set and
+/// `--ignored` (the length with `NATSUZORA_ENUM_LEN`, 6 by default).
+#[test]
+#[ignore]
+fn every_short_string_agrees_with_lean() {
+    let max: u32 = std::env::var("NATSUZORA_ENUM_LEN").ok().and_then(|v| v.parse().ok()).unwrap_or(6);
+    let chars: Vec<String> = "{[]}-% a".chars().map(String::from).collect();
+    let pieces: Vec<&str> = chars.iter().map(String::as_str).collect();
+    let (seen, accepted) = enumerate_against_lean(&pieces, max);
+    eprintln!("{seen} strings of characters compared with Lean, {accepted} read as templates");
+}
+
+/// The same, over pieces of tags, so that the tags are met more than the text.
+#[test]
+#[ignore]
+fn every_short_run_of_tag_pieces_agrees_with_lean() {
+    let max: u32 = std::env::var("NATSUZORA_ENUM_PIECES").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
+    let pieces = [
+        "{[", "]}", " ", "#if", "/if", "#else", "x", ".", "?", "!", "-", "#each", "as", "%",
+        "!include", "/p", "=", "!unsecure",
+    ];
+    let (seen, accepted) = enumerate_against_lean(&pieces, max);
+    eprintln!("{seen} runs of pieces compared with Lean, {accepted} read as templates");
+}

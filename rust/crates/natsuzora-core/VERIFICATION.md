@@ -38,9 +38,9 @@ Lean proofs carry that to the Lean *relations* only if the port is faithful.
 | `parse_correct` (`parse = some ↔ Derives`) | — | not proved. The port of `parseTag` and `PState` is checked by tests |
 | `render_deterministic`, `render_total` | the specification is a total function | by construction |
 | `render_xss_safe` | `xss::xss_nodes`, and for the code that runs `audit::render_checked` | **proved** |
-| `render_provenance`, `render_provenance_safe` | — | not ported (`xss` is its consequence) |
-| `literal_output` | — | not ported |
-| `bnf_language_eq` | — | not ported |
+| `render_provenance`, `render_provenance_safe` | `prov::prov_nodes`, `prov_node`, `prov_each`, `prov_nodes_safe` | **proved**, for the specification |
+| `literal_output` | `literal::literal_output` (with `literal_loads`, `literal_eval`) | **proved**: through the lexer, the trimming, the parser and the evaluation |
+| `bnf_language_eq` (the grammar of `bnf.md` accepts what the rules of `Spec/` accept) | — | **not proved** (about 2,700 lines in Lean). Checked on every string of 8 characters up to length 6 (299,593) and every run of 18 tag pieces up to length 5 (2,000,719), against the Lean worker (`every_short_string_agrees_with_lean`, ignored by default) |
 
 ## Lean's properties of the evaluation (`SemanticsProperties.lean`)
 
@@ -117,6 +117,9 @@ reading data (`json::from_serde`). See `README.md`.
    (`tokenize` ⇐, `trim_correct`, `parse_correct`). Each is a development of
    its own in Lean (`LexProofs`, `TrimSpec`, `ParseTag`, 2,000 lines between
    them). Until then the differential tests are what carries it.
-2. `render_provenance`, `literal_output`: smaller, not yet done.
+2. `bnf_language_eq`: the grammar of `bnf.md` as a language (a character-level
+   EBNF) and its equality with the lexical rules and the grammar. It is the
+   other side of the item above, and as large (`BnfLang`, `BnfForward`,
+   `BnfDocProofs`: 2,700 lines). The exhaustive test above stands in for it.
 3. `ValidUtf8` of Lean against `vstd`'s `valid_utf8` (both say RFC 3629; the
    two are not compared).
