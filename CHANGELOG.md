@@ -7,6 +7,9 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
 **Breaking: the minimum supported Rust version is 1.85 (it was 1.77)**, because
 `natsuzora` now builds on `natsuzora-core`, whose `vstd` needs it.
+**Breaking: `NatsuzoraError` is `#[non_exhaustive]`**, and has a new variant,
+`UnsecureNotAllowed` (see below), so that adding one later is not a break. A
+`match` on it needs a `_` arm.
 `natsuzora-core` is a crate of its own, released with `natsuzora` and meant
 only for it.
 
@@ -36,9 +39,10 @@ only for it.
   `Template::ast` (the AST with locations, used by `natsuzora-contract`) are
   built from what the core parsed, with the same nodes and the same locations
   (checked against the old parser on the shared tests and on generated and
-  random templates). This crate's own renderer remains, for the details of a
-  runtime error (line and column, the name of an undefined variable, the
-  include trace); it runs only after the core reports an error.
+  random templates). The details of a runtime error (line and column, the
+  name of an undefined variable, the include trace) are made from where the
+  core says it failed (the node, the names visible there, the `include`s
+  being evaluated); the crate has no second renderer.
 - Rust: the messages of syntax errors are reworded, and say where and what is
   wrong without the old parser's internal token names: for example
   `Expected 'as', got ']}'` for `Expected KwAs, got Close`, and
@@ -50,9 +54,11 @@ only for it.
 - Rust: the minimum Rust version is 1.85 (it was 1.77), for `vstd`, which
   `natsuzora-core` builds on.
 - Rust: rendering reads the data into the core's value first (borrowing its
-  strings), so a render takes longer: on komadome-rs's pages 6 to 22% (at
-  most about a microsecond on a page of a few KB). Parsing takes about 7%
-  longer.
+  strings), so a render takes a little longer: on komadome-rs's pages up to
+  about 10% (at most half a microsecond on a page of a few KB), and 16% on a
+  list of 10,000 rows (2.0 ms to 2.4 ms). Parsing takes about 10% longer.
+  (Medians of three interleaved runs against 0.6.0, `cargo bench -p natsuzora
+  --bench engine`; the noise is about 10%, and one page came out faster.)
 
 ## 0.6.0
 

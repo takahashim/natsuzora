@@ -23,9 +23,10 @@ pub(crate) fn why_refused(data: &Value) -> Option<NatsuzoraError> {
 fn first_forbidden(data: &Value) -> Option<NatsuzoraError> {
     match data {
         Value::Number(n) if integer(n).is_none() => Some(NatsuzoraError::TypeError {
-            message: match n.as_i64() {
-                Some(i) => format!("Integer out of range: {i}"),
-                None => format!("Floating point numbers are not supported: {n}"),
+            message: if n.is_i64() || n.is_u64() {
+                format!("Integer out of range: {n}")
+            } else {
+                format!("Floating point numbers are not supported: {n}")
             },
         }),
         Value::Array(items) => items.iter().find_map(first_forbidden),
@@ -60,6 +61,8 @@ mod tests {
         assert!(why_refused(&json!([])).is_some());
         assert!(why_refused(&json!({"a": 1.5})).is_some());
         assert!(why_refused(&json!({"a": [9007199254740992i64]})).is_some());
+        let big = why_refused(&json!({"a": u64::MAX})).unwrap().to_string();
+        assert!(big.contains("Integer out of range"), "{big}");
         assert!(why_refused(&json!({"a": 3.0})).is_none());
     }
 }

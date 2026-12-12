@@ -7,7 +7,7 @@ use crate::error::{NatsuzoraError, Result};
 use source::PartialSource;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 /// Partials kept by name once they are read and parsed.
 struct Kept<T> {
@@ -41,8 +41,22 @@ impl<T> Kept<T> {
 pub(crate) struct CoreLoaded {
     pub(crate) tree: crate::core_tree::CoreNodes,
     pub(crate) includes: Vec<String>,
-    /// The text it was parsed from, to see whether the file has changed since.
+    /// The text it was parsed from.
     pub(crate) source: String,
+    /// The AST with locations, of that same text, built when an error in
+    /// the partial is explained.
+    ast: OnceLock<Option<Template>>,
+}
+
+impl CoreLoaded {
+    /// The AST of the text the core parsed, for locating an error in it.
+    /// Built from `source`, not read again: the file may have changed since,
+    /// and the core's tree and this AST must be of the same text.
+    pub(crate) fn ast(&self) -> Option<&Template> {
+        self.ast
+            .get_or_init(|| crate::ast::parse(&self.source).ok())
+            .as_ref()
+    }
 }
 
 /// What `Partials::core_entry` finds.
@@ -131,6 +145,7 @@ impl Partials {
             includes: crate::core_tree::include_names(&tree),
             tree,
             source: text,
+            ast: OnceLock::new(),
         });
         CoreEntry::Loaded(self.inner.core.keep(name, loaded))
     }
@@ -183,19 +198,6 @@ impl Partials {
         }
         let template = Arc::new(self.load_and_parse(name)?);
         Ok(self.inner.asts.keep(name, template))
-    }
-
-    /// The AST of the partial `name`, for locating an error in it (read and
-    /// parsed if it is not kept yet).
-    pub(crate) fn ast_of(&self, name: &str) -> Option<Arc<Template>> {
-        self.get(name).ok()
-    }
-
-    /// Whether the partial `name` still reads as it did when the verified core
-    /// parsed it (a partial that was not read, or does not parse, counts as
-    /// unchanged: there is nothing to compare).
-    pub(crate) fn unchanged_since_read(&self, name: &str, loaded: &CoreLoaded) -> bool {
-        matches!(self.read_text(name), PartialText::Text(now) if now == loaded.source)
     }
 
     /// `name (path)`, for the trace of an error in that partial.

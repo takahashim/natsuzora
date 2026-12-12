@@ -62,6 +62,8 @@ pub fn canonical_error(error: &NatsuzoraError) -> String {
         NatsuzoraError::UnsecureNotAllowed { .. } => "UnsecureNotAllowed".to_string(),
         NatsuzoraError::IoError(e) => format!("Unmapped(IoError: {e})"),
         NatsuzoraError::WithIncludeTrace { source, .. } => canonical_error(source),
+        // `NatsuzoraError` is non-exhaustive: a variant added later is not mapped.
+        other => format!("Unmapped({other})"),
     }
 }
 

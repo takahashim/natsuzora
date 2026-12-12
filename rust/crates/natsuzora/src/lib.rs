@@ -72,7 +72,7 @@ fn borrow_reached(held: &[Reached]) -> CorePartials<'_> {
 /// template can render in several threads at once.
 ///
 /// Parsing and rendering are done by the verified core (`natsuzora-core`);
-/// see the `verified` module.
+/// this crate explains its errors (`runtime_error`).
 pub struct Template {
     pub(crate) source: String,
     pub(crate) nodes: core_tree::CoreNodes,
@@ -158,19 +158,6 @@ impl Template {
         self.run(data, |nodes, value, prepared| {
             natsuzora_core::api::render_prepared_detailed(nodes, value, prepared)
                 .map_err(Refusal::Failed)
-        })
-    }
-
-    /// Whether a partial this template reaches has changed on disk since the
-    /// core read it.
-    pub(crate) fn partials_edited(&self) -> bool {
-        let Some(partials) = &self.partials else {
-            return false;
-        };
-        self.reached().iter().any(|(name, loaded)| {
-            loaded
-                .as_ref()
-                .is_some_and(|l| !partials.unchanged_since_read(name, l))
         })
     }
 

@@ -83,13 +83,15 @@ impl Template {
     /// The error for the partial the core found `unsecure` output in (the
     /// index is into the partials it was given, which are `held`).
     pub(crate) fn partial_rejection(&self, which: Option<usize>, held: &[Reached]) -> NatsuzoraError {
-        let (Some(partials), Some((name, _))) = (&self.partials, which.and_then(|k| held.get(k)))
+        let (Some(partials), Some((name, loaded))) = (&self.partials, which.and_then(|k| held.get(k)))
         else {
             return unlocated();
         };
-        // The location is the partial's own; the trace says which partial.
-        let location = partials
-            .ast_of(name)
+        // The location is the partial's own, in the text the core audited;
+        // the trace says which partial.
+        let location = loaded
+            .as_ref()
+            .and_then(|loaded| loaded.ast())
             .and_then(|ast| first_unsecure(ast.nodes()))
             .unwrap_or(Location::new(1, 1, 0));
         NatsuzoraError::WithIncludeTrace {

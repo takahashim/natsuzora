@@ -36,13 +36,12 @@ impl Template {
         match detailed {
             Some(e) if e.core_kind() == kind => e,
             other => {
-                // Partials are read again for the details, so a partial that
-                // was edited on disk between the two reads can disagree with
-                // the core. Otherwise it is a bug of one of them.
-                debug_assert!(
-                    self.partials_edited(),
-                    "the verified core reported {kind:?} where the details say {other:?}"
-                );
+                // The details of an `include` that failed (a partial that is
+                // missing or does not parse) are found by reading the file
+                // again, and a file can appear or change between the two
+                // reads; so a disagreement is not an error. The core's class
+                // is reported without details.
+                let _ = other;
                 NatsuzoraError::plain(kind)
             }
         }
@@ -61,8 +60,8 @@ impl Template {
         let node = match at.stack.last() {
             Some(name) => {
                 let (_, loaded) = held.iter().find(|(n, _)| n == name)?;
-                let ast = self.partials.as_ref()?.ast_of(name)?;
-                locate(&loaded.as_ref()?.tree, ast.nodes(), at.node).map(|n| n.clone())?
+                let loaded = loaded.as_ref()?;
+                locate(&loaded.tree, loaded.ast()?.nodes(), at.node)?.clone()
             }
             None => locate(&self.nodes, self.ast_nodes().ok()?, at.node)?.clone(),
         };
@@ -122,7 +121,23 @@ impl Template {
                     });
                 }
                 if let Err(e) = partials.get(&n.name) {
-                    return Some(e);
+                    // A partial that does not parse is traced by its own name;
+                    // the includes that led to it come first.
+                    return Some(match e {
+                        NatsuzoraError::WithIncludeTrace { source, .. } if !stack.is_empty() => {
+                            let route: Vec<String> = stack
+                                .iter()
+                                .copied()
+                                .chain([n.name.as_str()])
+                                .map(|name| partials.describe(name))
+                                .collect();
+                            NatsuzoraError::WithIncludeTrace {
+                                trace: route.join(" > "),
+                                source,
+                            }
+                        }
+                        other => other,
+                    });
                 }
                 // Arguments are evaluated in the caller's scope (spec 4.6).
                 n.args.iter().find_map(|arg| seen.resolve(&arg.value, arg.location).err())
