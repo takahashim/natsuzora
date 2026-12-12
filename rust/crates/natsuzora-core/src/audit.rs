@@ -6,10 +6,9 @@
 //! character of the data reaches the output unescaped. `render_checked`
 //! states it for the code that runs.
 
-use crate::api::render_prepared;
+use crate::api::render_prepared_detailed;
 #[cfg(verus_only)]
 use crate::data::*;
-#[cfg(verus_only)]
 use crate::eval::*;
 use crate::types::*;
 #[cfg(verus_only)]
@@ -125,13 +124,13 @@ pub fn first_unsafe_partial(ps: &Vec<(&str, Option<&Nodes>)>) -> (r: Option<usiz
 }
 
 /// Why a checked render did not produce a page.
-pub enum Checked {
+pub enum Checked<'a> {
     /// The template, or a partial it can reach, has `unsecure` output. The
     /// index is the first partial (of those given) that has some; `None` if
     /// it is the template itself.
     Unsecure(Option<usize>),
     /// The evaluation failed (or the data was refused).
-    Failed(Error),
+    Failed(Failed<'a>),
 }
 
 /// Every special character (`<`, `>`, `"`, `'`) in `out` was written in the
@@ -145,11 +144,11 @@ pub open spec fn specials_from_text(out: Seq<char>, nodes: SNodes, ps: Seq<(Seq<
 /// no `unsecure` output. Then no character of the data reaches the output
 /// unescaped: every `<`, `>`, `"` and `'` in it was written in the template
 /// or in a partial.
-pub fn render_checked(
-    nodes: &Nodes,
-    data: &Value,
-    prepared: &Vec<(&str, Option<&Nodes>)>,
-) -> (r: Result<String, Checked>)
+pub fn render_checked<'a>(
+    nodes: &'a Nodes,
+    data: &'a Value<'a>,
+    prepared: &Vec<(&'a str, Option<&'a Nodes>)>,
+) -> (r: Result<String, Checked<'a>>)
     ensures
         match r {
             Ok(s) => no_unsecure_nodes(view_nodes(*nodes))
@@ -166,7 +165,7 @@ pub fn render_checked(
     if let Some(k) = first_unsafe_partial(prepared) {
         return Err(Checked::Unsecure(Some(k)));
     }
-    match render_prepared(nodes, data, prepared) {
+    match render_prepared_detailed(nodes, data, prepared) {
         Ok(s) => {
             proof {
                 // Rendered: the data was fine, and the string is the evaluation's.
@@ -181,7 +180,7 @@ pub fn render_checked(
             }
             Ok(s)
         }
-        Err(e) => Err(Checked::Failed(e)),
+        Err(f) => Err(Checked::Failed(f)),
     }
 }
 

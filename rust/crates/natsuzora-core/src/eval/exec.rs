@@ -1,6 +1,7 @@
 //! Evaluation, as the code runs it: the renderer, proved equal to the
 //! specification in `spec.rs` (seen through `view.rs`).
 
+use super::failure::*;
 use super::spec::*;
 #[cfg(verus_only)]
 use super::view::*;
@@ -346,6 +347,29 @@ pub struct Ctx<'a, 'p> {
 pub struct Frames<'a> {
     pub scopes: Vec<(&'a str, &'a Value<'a>)>,
     pub stack: Vec<&'a str>,
+    /// Where the first (innermost) failure happened. Not part of the
+    /// specification: see `Failure`.
+    pub failure: Option<Failure<'a>>,
+}
+
+/// Remember the node a failure happened at, unless one is remembered.
+///
+/// **Trusted** only in that nothing is proved about the record: the body
+/// reads the scopes and the stack and writes `failure`, and the
+/// specification says they are left as they were.
+#[verifier::external_body]
+fn record_failure<'a>(fr: &mut Frames<'a>, node: &'a Node)
+    ensures
+        final(fr).scopes@ == old(fr).scopes@,
+        final(fr).stack@ == old(fr).stack@,
+{
+    if fr.failure.is_none() {
+        fr.failure = Some(Failure {
+            node,
+            scopes: fr.scopes.clone(),
+            stack: fr.stack.clone(),
+        });
+    }
 }
 
 /// Render one node, appending to `out`. On `Err`, `out` is unspecified.
@@ -521,6 +545,7 @@ pub fn eval_nodes_exec<'a>(
                             assert(eval_node(env, view_node(**h)) == Err::<Seq<char>, Error>(e));
                             assert(start == Err::<Seq<char>, Error>(e));
                         }
+                        record_failure(fr, &**h);
                         return Err(e);
                     }
                     Ok(()) => {
@@ -730,22 +755,22 @@ pub fn eval_include_exec<'a>(
 /// Render `nodes` against the root object `root`, with these partials.
 ///
 /// The result is the string the specification (`eval_nodes`) gives,
-/// or the error it gives.
-pub fn render<'a>(
+/// or the error it gives; for an error, where it happened is recorded too.
+pub fn render_detailed<'a>(
     root: &'a Vec<(&'a str, Value<'a>)>,
     partials: &Vec<(&'a str, Option<&'a Nodes>)>,
     nodes: &'a Nodes,
-) -> (r: Result<String, Error>)
+) -> (r: Result<String, Failed<'a>>)
     ensures
         match r {
             Ok(s) => eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))
                 == Ok::<Seq<char>, Error>(s@),
-            Err(e) => eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))
-                == Err::<Seq<char>, Error>(e),
+            Err(f) => eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))
+                == Err::<Seq<char>, Error>(f.kind),
         },
 {
     let cx = Ctx { root, partials };
-    let mut fr = Frames { scopes: Vec::new(), stack: Vec::new() };
+    let mut fr = Frames { scopes: Vec::new(), stack: Vec::new(), failure: None };
     let mut out = String::new();
     proof {
         assert(ds(fr.scopes@) =~= Seq::<(Seq<char>, Value<'a>)>::empty());
@@ -759,7 +784,27 @@ pub fn render<'a>(
             }
             Ok(out)
         }
-        Err(e) => Err(e),
+        Err(e) => Err(Failed { kind: e, at: fr.failure }),
+    }
+}
+
+/// `render_detailed`, without where an error happened.
+pub fn render<'a>(
+    root: &'a Vec<(&'a str, Value<'a>)>,
+    partials: &Vec<(&'a str, Option<&'a Nodes>)>,
+    nodes: &'a Nodes,
+) -> (r: Result<String, Error>)
+    ensures
+        match r {
+            Ok(s) => eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))
+                == Ok::<Seq<char>, Error>(s@),
+            Err(e) => eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))
+                == Err::<Seq<char>, Error>(e),
+        },
+{
+    match render_detailed(root, partials, nodes) {
+        Ok(s) => Ok(s),
+        Err(f) => Err(f.kind),
     }
 }
 

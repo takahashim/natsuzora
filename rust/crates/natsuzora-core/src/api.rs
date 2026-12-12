@@ -101,7 +101,32 @@ pub fn borrow_partials<'p>(owned: &'p Vec<(String, Option<Nodes>)>)
 ///
 /// Data that is not an object, or that holds a number that is not a safe
 /// integer, is a type error (spec 3.2, 6), reported before anything is
-/// evaluated.
+/// evaluated. For an error that comes from the evaluation, where it happened
+/// is recorded too (`Failed::at`).
+pub fn render_prepared_detailed<'a>(
+    nodes: &'a Nodes,
+    data: &'a Value<'a>,
+    prepared: &Vec<(&'a str, Option<&'a Nodes>)>,
+) -> (r: Result<String, Failed<'a>>)
+    ensures
+        !root_ok(*data) ==> r is Err && r->Err_0.kind == Error::Type,
+        root_ok(*data) ==> match r {
+            Ok(s) => eval_nodes(start_env(root_of(*data), pview(prepared@)), view_nodes(*nodes))
+                == Ok::<Seq<char>, Error>(s@),
+            Err(f) => eval_nodes(start_env(root_of(*data), pview(prepared@)), view_nodes(*nodes))
+                == Err::<Seq<char>, Error>(f.kind),
+        },
+{
+    if !check_root(data) {
+        return Err(Failed { kind: Error::Type, at: None });
+    }
+    match data {
+        Value::Obj(root) => render_detailed(root, prepared, nodes),
+        _ => Err(Failed { kind: Error::Type, at: None }),
+    }
+}
+
+/// `render_prepared_detailed`, without where an error happened.
 pub fn render_prepared(
     nodes: &Nodes,
     data: &Value,
@@ -116,12 +141,9 @@ pub fn render_prepared(
                 == Err::<Seq<char>, Error>(e),
         },
 {
-    if !check_root(data) {
-        return Err(Error::Type);
-    }
-    match data {
-        Value::Obj(root) => render(root, prepared, nodes),
-        _ => Err(Error::Type),
+    match render_prepared_detailed(nodes, data, prepared) {
+        Ok(s) => Ok(s),
+        Err(f) => Err(f.kind),
     }
 }
 
