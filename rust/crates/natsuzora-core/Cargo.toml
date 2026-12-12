@@ -2,7 +2,9 @@
 name = "natsuzora-core"
 version.workspace = true
 edition.workspace = true
-description = "Verus-verified core of the Natsuzora renderer"
+description = "The Verus-verified core of the natsuzora template engine (an implementation detail of the natsuzora crate: use that)"
+# The shared tests live at the root of the repository, outside this package.
+exclude = ["tests/"]
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
