@@ -13,3 +13,4 @@ pub mod eval;
 pub mod xss;
 pub mod lex;
 pub mod trim;
+pub mod tag;
