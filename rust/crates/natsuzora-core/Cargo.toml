@@ -1,0 +1,19 @@
+[package]
+name = "natsuzora-core"
+version.workspace = true
+edition.workspace = true
+description = "Verus-verified core of the Natsuzora renderer"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+vstd = "=0.0.0-2026-11-01-0251"
+verus_builtin = "=0.0.0-2026-11-01-0251"
+verus_builtin_macros = "=0.0.0-2026-11-01-0251"
+
+[package.metadata.verus]
+verify = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_only)'] }

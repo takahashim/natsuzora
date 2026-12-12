@@ -1,0 +1,13 @@
+//! The verified core of the Natsuzora renderer.
+//!
+//! Everything here is Rust code that is also checked by Verus
+//! (`cargo verus verify -p natsuzora-core`): the executable functions
+//! are proved to compute what the specification functions state, and
+//! the specification (`spec` in each module) is a port of the Lean
+//! reference in `formal/Natsuzora/Spec/`. A plain `cargo build` erases
+//! the proof annotations.
+
+pub mod types;
+pub mod text;
+pub mod eval;
+pub mod xss;
