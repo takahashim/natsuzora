@@ -3,6 +3,26 @@
 Monorepo-wide changelog (spec, Rust, Ruby, tree-sitter).
 Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
+## Unreleased
+
+### Changed
+- Rust: parsing and rendering are done by `natsuzora-core`, a renderer whose
+  lexer, whitespace control, tag parser, block matching, evaluation (with
+  `include`), data check and HTML escaping are proved, with Verus, equal to
+  the Lean specification (`formal/`) for every input, and which is checked
+  against the Lean worker, the Ruby implementation and the shared tests
+  (`rust/crates/natsuzora-core/README.md`). What is accepted, the output and
+  the class of every error are the core's. The public API is unchanged. This
+  crate's own parser and renderer remain for the AST with locations
+  (`Template::ast`, used by `natsuzora-contract`) and for the details of an
+  error (line and column, the name of an undefined variable, the include
+  trace); they run only when the AST or an error is asked for.
+- Rust: the minimum Rust version is 1.85 (it was 1.77), for `vstd`, which
+  `natsuzora-core` builds on.
+- Rust: rendering copies the data into the core's value first, so a render
+  takes longer: on komadome-rs's pages 30 to 60% (a few microseconds), and
+  about twice for a 650 KB list. Parsing takes about 7% longer.
+
 ## 0.6.0
 
 ### Changed

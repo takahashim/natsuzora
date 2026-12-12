@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use natsuzora::{Partials, Template};
-use natsuzora_core::api::{prepare_partials, render_prepared, render_source};
+use natsuzora_core::api::{borrow_partials, prepare_partials, render_prepared, render_source};
 use natsuzora_core::json::from_serde;
 use natsuzora_core::parse::{chars_of, parse_chars};
 use serde_json::{json, Value as Json};
@@ -71,7 +71,8 @@ fn main() {
     let mut partial_sources = Vec::new();
     collect(&templates, &templates, &mut partial_sources);
     let old_partials = Partials::new(&templates).unwrap();
-    let prepared = prepare_partials(&partial_sources);
+    let owned = prepare_partials(&partial_sources);
+    let prepared = borrow_partials(&owned);
 
     let rows: Vec<Json> = (1..=10_000)
         .map(|i| json!({"id": i, "title": format!("作品<{i}>&"), "author": {"name": format!("著者{i}")}}))

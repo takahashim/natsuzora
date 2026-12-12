@@ -40,18 +40,26 @@ pub open spec fn srcview(ps: Seq<(String, String)>) -> Seq<(Seq<char>, Seq<char>
     Seq::new(ps.len(), |k: int| (ps[k].0@, ps[k].1@))
 }
 
+/// The parsed partials the executable code owns, as the spec sees them.
+pub open spec fn oview(ps: Seq<(String, Option<Nodes>)>) -> Seq<(Seq<char>, Option<SNodes>)> {
+    Seq::new(ps.len(), |k: int| (ps[k].0@, match ps[k].1 {
+        Some(n) => Some(view_nodes(n)),
+        None => None,
+    }))
+}
+
 /// Parse the partials once. Whether a partial reads is known to every
 /// `include` of it, which reports a syntax error when the partial does not.
 pub fn prepare_partials(partials: &Vec<(String, String)>) -> (r: Vec<(String, Option<Nodes>)>)
-    ensures pview(r@) == pparse_seq(srcview(partials@)),
+    ensures oview(r@) == pparse_seq(srcview(partials@)),
 {
     let mut out: Vec<(String, Option<Nodes>)> = Vec::new();
-    proof { assert(pview(out@) =~= Seq::<(Seq<char>, Option<SNodes>)>::empty()); }
+    proof { assert(oview(out@) =~= Seq::<(Seq<char>, Option<SNodes>)>::empty()); }
     let mut k = 0;
     while k < partials.len()
         invariant
             k <= partials@.len(),
-            pview(out@) == pparse_seq(srcview(partials@.subrange(0, k as int))),
+            oview(out@) == pparse_seq(srcview(partials@.subrange(0, k as int))),
         decreases partials@.len() - k,
     {
         let name = crate::block::string_of_vec(&chars_of(partials[k].0.as_str()));
@@ -59,7 +67,7 @@ pub fn prepare_partials(partials: &Vec<(String, String)>) -> (r: Vec<(String, Op
             Ok(n) => Some(n),
             Err(_) => None,
         };
-        let ghost before = pview(out@);
+        let ghost before = oview(out@);
         let ghost vtree = match &tree {
             Some(n) => Some(view_nodes(*n)),
             None => None,
@@ -69,13 +77,43 @@ pub fn prepare_partials(partials: &Vec<(String, String)>) -> (r: Vec<(String, Op
             let sub1 = partials@.subrange(0, k as int + 1);
             let sub0 = partials@.subrange(0, k as int);
             assert(sub1 =~= sub0.push(partials@[k as int]));
-            assert(pview(out@) =~= before.push((partials@[k as int].0@, vtree)));
+            assert(oview(out@) =~= before.push((partials@[k as int].0@, vtree)));
             assert(pparse_seq(srcview(sub1))
                 =~= pparse_seq(srcview(sub0)).push((partials@[k as int].0@, vtree)));
         }
         k += 1;
     }
     proof { assert(partials@.subrange(0, partials@.len() as int) =~= partials@); }
+    out
+}
+
+/// The prepared partials as borrowed trees, for `render_prepared`.
+pub fn borrow_partials<'p>(owned: &'p Vec<(String, Option<Nodes>)>)
+    -> (r: Vec<(String, Option<&'p Nodes>)>)
+    ensures pview(r@) == oview(owned@),
+{
+    let mut out: Vec<(String, Option<&'p Nodes>)> = Vec::new();
+    proof { assert(pview(out@) =~= Seq::<(Seq<char>, Option<SNodes>)>::empty()); }
+    let mut k = 0;
+    while k < owned.len()
+        invariant
+            k <= owned@.len(),
+            out@.len() == k,
+            forall|m: int| 0 <= m < k ==> pview(out@)[m] == oview(owned@)[m],
+        decreases owned@.len() - k,
+    {
+        let name = crate::block::string_of_vec(&chars_of(owned[k].0.as_str()));
+        let tree: Option<&'p Nodes> = match &owned[k].1 {
+            Some(n) => Some(n),
+            None => None,
+        };
+        out.push((name, tree));
+        proof {
+            assert(forall|m: int| 0 <= m < k + 1 ==> pview(out@)[m] == oview(owned@)[m]);
+        }
+        k += 1;
+    }
+    proof { assert(pview(out@) =~= oview(owned@)); }
     out
 }
 
@@ -87,7 +125,7 @@ pub fn prepare_partials(partials: &Vec<(String, String)>) -> (r: Vec<(String, Op
 pub fn render_prepared(
     nodes: &Nodes,
     data: &Value,
-    prepared: &Vec<(String, Option<Nodes>)>,
+    prepared: &Vec<(String, Option<&Nodes>)>,
 ) -> (r: Result<String, Error>)
     ensures
         !root_ok(*data) ==> r == Err::<String, Error>(Error::Type),
@@ -142,7 +180,8 @@ pub fn render_source(
         Err(e) => return Err(e),
         Ok(nodes) => nodes,
     };
-    let prepared = prepare_partials(partials);
+    let owned = prepare_partials(partials);
+    let prepared = borrow_partials(&owned);
     render_prepared(&nodes, data, &prepared)
 }
 

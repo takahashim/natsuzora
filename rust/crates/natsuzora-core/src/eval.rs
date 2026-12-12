@@ -490,9 +490,9 @@ pub fn truthy_exec(v: &Value) -> (r: bool)
 }
 
 /// The parsed partials the executable code holds, as the spec sees them.
-pub open spec fn pview(ps: Seq<(String, Option<Nodes>)>) -> Seq<(Seq<char>, Option<SNodes>)> {
+pub open spec fn pview(ps: Seq<(String, Option<&Nodes>)>) -> Seq<(Seq<char>, Option<SNodes>)> {
     Seq::new(ps.len(), |k: int| (ps[k].0@, match ps[k].1 {
-        Some(n) => Some(view_nodes(n)),
+        Some(n) => Some(view_nodes(*n)),
         None => None,
     }))
 }
@@ -504,7 +504,7 @@ pub open spec fn sview(st: Seq<String>) -> Seq<Seq<char>> {
 /// The specification's environment for the executable state.
 pub open spec fn env_of(
     root: Seq<(String, Value)>,
-    partials: Seq<(String, Option<Nodes>)>,
+    partials: Seq<(String, Option<&Nodes>)>,
     scopes: Seq<(String, &Value)>,
     stack: Seq<String>,
 ) -> Env {
@@ -554,12 +554,12 @@ pub fn stack_contains(stack: &Vec<String>, name: &String) -> (r: bool)
 }
 
 /// The first partial with this name: its parsed body, or `None` if it does not parse.
-pub fn find_partial_exec<'p>(partials: &'p Vec<(String, Option<Nodes>)>, name: &String)
-    -> (r: Option<&'p Option<Nodes>>)
+pub fn find_partial_exec<'p>(partials: &Vec<(String, Option<&'p Nodes>)>, name: &String)
+    -> (r: Option<Option<&'p Nodes>>)
     ensures
         match r {
-            Some(p) => find_partial(pview(partials@), name@) == Some(match *p {
-                Some(n) => Some(view_nodes(n)),
+            Some(p) => find_partial(pview(partials@), name@) == Some(match p {
+                Some(n) => Some(view_nodes(*n)),
                 None => None,
             }),
             None => find_partial(pview(partials@), name@) is None,
@@ -573,7 +573,7 @@ pub fn find_partial_exec<'p>(partials: &'p Vec<(String, Option<Nodes>)>, name: &
         decreases partials@.len() - k,
     {
         if partials[k].0.as_str() == name.as_str() {
-            return Some(&partials[k].1);
+            return Some(partials[k].1);
         }
         k += 1;
     }
@@ -683,7 +683,7 @@ pub fn resolve_args_exec<'a>(
 /// Render one node, appending to `out`. On `Err`, `out` is unspecified.
 pub fn eval_node_exec<'a>(
     root: &'a Vec<(String, Value)>,
-    partials: &Vec<(String, Option<Nodes>)>,
+    partials: &Vec<(String, Option<&Nodes>)>,
     scopes: &mut Vec<(String, &'a Value)>,
     stack: &mut Vec<String>,
     n: &Node,
@@ -785,7 +785,7 @@ pub fn eval_node_exec<'a>(
 /// Render a list of nodes.
 pub fn eval_nodes_exec<'a>(
     root: &'a Vec<(String, Value)>,
-    partials: &Vec<(String, Option<Nodes>)>,
+    partials: &Vec<(String, Option<&Nodes>)>,
     scopes: &mut Vec<(String, &'a Value)>,
     stack: &mut Vec<String>,
     ns: &Nodes,
@@ -831,7 +831,7 @@ pub fn eval_nodes_exec<'a>(
 /// The iterations of `each`.
 pub fn eval_each_exec<'a>(
     root: &'a Vec<(String, Value)>,
-    partials: &Vec<(String, Option<Nodes>)>,
+    partials: &Vec<(String, Option<&Nodes>)>,
     scopes: &mut Vec<(String, &'a Value)>,
     stack: &mut Vec<String>,
     name: &String,
@@ -924,7 +924,7 @@ pub fn eval_each_exec<'a>(
 /// and its body is rendered with the partial's name on the stack.
 pub fn eval_include_exec<'a>(
     root: &'a Vec<(String, Value)>,
-    partials: &Vec<(String, Option<Nodes>)>,
+    partials: &Vec<(String, Option<&Nodes>)>,
     scopes: &mut Vec<(String, &'a Value)>,
     stack: &mut Vec<String>,
     n: &Node,
@@ -1003,7 +1003,7 @@ pub fn eval_include_exec<'a>(
 /// or the error it gives.
 pub fn render(
     root: &Vec<(String, Value)>,
-    partials: &Vec<(String, Option<Nodes>)>,
+    partials: &Vec<(String, Option<&Nodes>)>,
     nodes: &Nodes,
 ) -> (r: Result<String, Error>)
     ensures

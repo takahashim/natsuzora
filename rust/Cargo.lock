@@ -457,6 +457,7 @@ name = "natsuzora"
 version = "0.6.0"
 dependencies = [
  "criterion",
+ "natsuzora-core",
  "pretty_assertions",
  "serde",
  "serde_json",
