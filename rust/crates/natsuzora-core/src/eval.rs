@@ -45,6 +45,93 @@ pub open spec fn find_partial(ps: Seq<(Seq<char>, Option<SNodes>)>, name: Seq<ch
     find_partial_from(ps, name, 0)
 }
 
+/// The number of partials (counted by name, as listed) that are not on the
+/// stack of `include`s in progress: what the evaluation's recursion through
+/// `include` decreases (`remaining` in `formal/Natsuzora/Proofs.lean`).
+pub open spec fn remaining_from(ps: Seq<(Seq<char>, Option<SNodes>)>, stack: Seq<Seq<char>>, i: int) -> nat
+    decreases ps.len() - i,
+{
+    if i < 0 || i >= ps.len() {
+        0
+    } else {
+        (if stack.contains(ps[i].0) { 0nat } else { 1nat }) + remaining_from(ps, stack, i + 1)
+    }
+}
+
+pub open spec fn remaining(ps: Seq<(Seq<char>, Option<SNodes>)>, stack: Seq<Seq<char>>) -> nat {
+    remaining_from(ps, stack, 0)
+}
+
+pub proof fn lemma_contains_push(s: Seq<Seq<char>>, name: Seq<char>, x: Seq<char>)
+    ensures s.push(name).contains(x) == (s.contains(x) || x == name),
+{
+    if s.push(name).contains(x) {
+        let i = choose|i: int| 0 <= i < s.push(name).len() && s.push(name)[i] == x;
+        if i < s.len() {
+            assert(s[i] == x);
+        }
+    }
+    if s.contains(x) {
+        let i = choose|i: int| 0 <= i < s.len() && s[i] == x;
+        assert(s.push(name)[i] == x);
+    }
+    if x == name {
+        assert(s.push(name)[s.len() as int] == x);
+    }
+}
+
+/// Putting a name on the stack never raises `remaining`.
+pub proof fn lemma_remaining_push_le(
+    ps: Seq<(Seq<char>, Option<SNodes>)>,
+    stack: Seq<Seq<char>>,
+    name: Seq<char>,
+    i: int,
+)
+    ensures remaining_from(ps, stack.push(name), i) <= remaining_from(ps, stack, i),
+    decreases ps.len() - i,
+{
+    if 0 <= i < ps.len() {
+        lemma_contains_push(stack, name, ps[i].0);
+        lemma_remaining_push_le(ps, stack, name, i + 1);
+    }
+}
+
+/// A partial that is found has its name in the list.
+pub proof fn lemma_find_partial_name(ps: Seq<(Seq<char>, Option<SNodes>)>, name: Seq<char>, i: int)
+    requires find_partial_from(ps, name, i) is Some,
+    ensures exists|k: int| i <= k < ps.len() && (#[trigger] ps[k]).0 == name,
+    decreases ps.len() - i,
+{
+    if 0 <= i < ps.len() && ps[i].0 != name {
+        lemma_find_partial_name(ps, name, i + 1);
+    }
+}
+
+/// Putting on the stack the name of a partial that is listed and is not on it
+/// lowers `remaining` (`remaining_lt`).
+pub proof fn lemma_remaining_lt(
+    ps: Seq<(Seq<char>, Option<SNodes>)>,
+    stack: Seq<Seq<char>>,
+    name: Seq<char>,
+    i: int,
+)
+    requires
+        0 <= i,
+        exists|k: int| i <= k < ps.len() && (#[trigger] ps[k]).0 == name,
+        !stack.contains(name),
+    ensures remaining_from(ps, stack.push(name), i) < remaining_from(ps, stack, i),
+    decreases ps.len() - i,
+{
+    lemma_contains_push(stack, name, ps[i].0);
+    if ps[i].0 == name {
+        lemma_remaining_push_le(ps, stack, name, i + 1);
+    } else {
+        let k = choose|k: int| i <= k < ps.len() && (#[trigger] ps[k]).0 == name;
+        assert(k > i);
+        lemma_remaining_lt(ps, stack, name, i + 1);
+    }
+}
+
 /// `ArgsSpec`: the arguments are resolved left to right, in the caller's
 /// scope, and the first failure stops.
 pub open spec fn eval_args<'a>(
@@ -178,7 +265,7 @@ pub open spec fn plain(v: Value) -> Result<Seq<char>, Error> {
 
 /// `Eval` for one node.
 pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
-    decreases env.partials.len() - env.stack.len(), n, 2int,
+    decreases remaining(env.partials, env.stack), n, 2int,
 {
     match n {
         SNode::Text(s) => Ok(s),
@@ -221,10 +308,11 @@ pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
                 Some(None) => Err(Error::Parse),
                 Some(Some(body)) => match eval_args(env, args, 0) {
                     Err(e) => Err(e),
-                    Ok(bound) => if env.stack.len() >= env.partials.len() {
-                        // Unreachable: the stack holds distinct names of partials.
-                        Err(Error::Include)
-                    } else {
+                    Ok(bound) => {
+                        proof {
+                            lemma_find_partial_name(env.partials, name, 0);
+                            lemma_remaining_lt(env.partials, env.stack, name, 0);
+                        }
                         eval_nodes(
                             Env {
                                 scopes: env.scopes + bound,
@@ -242,7 +330,7 @@ pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
 
 /// `Eval` for a list of nodes: left to right, stopping at the first error.
 pub open spec fn eval_nodes(env: Env, ns: SNodes) -> Result<Seq<char>, Error>
-    decreases env.partials.len() - env.stack.len(), ns, 0int,
+    decreases remaining(env.partials, env.stack), ns, 0int,
 {
     match ns {
         SNodes::Nil => Ok(Seq::empty()),
@@ -267,7 +355,7 @@ pub open spec fn eval_each<'a>(
     i: int,
     acc: Seq<char>,
 ) -> Result<Seq<char>, Error>
-    decreases env.partials.len() - env.stack.len(), body, items.len() - i,
+    decreases remaining(env.partials, env.stack), body, items.len() - i,
 {
     if i < 0 || i >= items.len() {
         Ok(acc)
@@ -740,7 +828,7 @@ pub fn eval_node_exec<'a>(
             old(out)@,
             final(out)@,
         ),
-    decreases partials@.len() - stack@.len(), *n, 2int,
+    decreases remaining(pview(partials@), sview(stack@)), *n, 2int,
 {
     match n {
         Node::Text(s) => {
@@ -842,7 +930,7 @@ pub fn eval_nodes_exec<'a>(
             old(out)@,
             final(out)@,
         ),
-    decreases partials@.len() - stack@.len(), *ns, 0int,
+    decreases remaining(pview(partials@), sview(stack@)), *ns, 0int,
 {
     let ghost env = env_of(root@, partials@, scopes@, stack@);
     let ghost start = eval_nodes_from(env, view_nodes(*ns), Seq::<char>::empty());
@@ -945,7 +1033,7 @@ pub fn eval_each_exec<'a>(
             old(out)@,
             final(out)@,
         ),
-    decreases partials@.len() - stack@.len(), *body, 1int,
+    decreases remaining(pview(partials@), sview(stack@)), *body, 1int,
 {
     let ghost env = env_of(root@, partials@, scopes@, stack@);
     let ghost start = eval_each(env, name@, view_nodes(*body), items@, 0, Seq::<char>::empty());
@@ -1030,7 +1118,7 @@ pub fn eval_include_exec<'a>(
             old(out)@,
             final(out)@,
         ),
-    decreases partials@.len() - stack@.len(), *n, 1int,
+    decreases remaining(pview(partials@), sview(stack@)), *n, 1int,
 {
     let (name, args) = match n {
         Node::Include(name, args) => (name, args),
@@ -1052,9 +1140,6 @@ pub fn eval_include_exec<'a>(
         Ok(b) => b,
         Err(e) => return Err(e),
     };
-    if stack.len() >= partials.len() {
-        return Err(Error::Include);
-    }
     let base = scopes.len();
     let mut bound = bound;
     let ghost bound_view = ds(bound@);
@@ -1063,6 +1148,9 @@ pub fn eval_include_exec<'a>(
     proof {
         assert(ds(scopes@) =~= ds(old(scopes)@) + bound_view);
         assert(sview(stack@) =~= sview(old(stack)@).push(name@));
+        // The partial is listed and not on the stack, so `remaining` goes down.
+        lemma_find_partial_name(pview(partials@), name@, 0);
+        lemma_remaining_lt(pview(partials@), sview(old(stack)@), name@, 0);
     }
     let ghost before = out@;
     let r = eval_nodes_exec(root, partials, scopes, stack, body, out);
