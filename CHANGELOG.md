@@ -14,7 +14,8 @@ only for it.
 - Rust: checked templates. `Template::parse_checked` / `parse_bytes_checked`
   give a `CheckedTemplate`, and `render_checked` parses and renders in one
   call. A template with `{[!unsecure ... ]}` output anywhere, in any branch,
-  is refused (a parse error at that tag), and rendering a `CheckedTemplate`
+  is refused (`NatsuzoraError::UnsecureNotAllowed`, with that tag's place: not a
+  parse error, since the template is well formed), and rendering a `CheckedTemplate`
   refuses it if a partial it can reach has any (an error with the include
   trace), before anything is evaluated. Then every `<`, `>`, `"` and `'` in
   the output was written in the template or in a partial: no character of

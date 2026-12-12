@@ -27,6 +27,17 @@ pub enum NatsuzoraError {
     )]
     ShadowingError { name: String, origin: String },
 
+    /// A checked template (`Template::parse_checked`), or a partial it reaches,
+    /// has `unsecure` output. A refusal by the checked API, not an error of the
+    /// language: it is none of the five classes of spec 6, and the template is
+    /// well formed.
+    #[error(
+        "Unsecure output is not allowed in a checked template at line {}, column {}",
+        location.line,
+        location.column
+    )]
+    UnsecureNotAllowed { location: Location },
+
     #[error("IO error: {0}")]
     IoError(#[from] std::io::Error),
 

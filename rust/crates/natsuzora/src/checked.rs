@@ -1,7 +1,8 @@
 //! Checked templates: no `unsecure` output anywhere.
 //!
 //! `Template::parse_checked` refuses a template that has `{[!unsecure ... ]}`
-//! output anywhere, in any branch, and rendering a `CheckedTemplate` refuses it
+//! output anywhere (with `NatsuzoraError::UnsecureNotAllowed`, which is not a
+//! parse error: the template is well formed), in any branch, and rendering a `CheckedTemplate` refuses it
 //! if a partial it can reach has any. The partials are read and audited before
 //! anything is evaluated. Then no character of the data reaches the output
 //! unescaped: every `<`, `>`, `"` and `'` in the output is one that was
@@ -11,7 +12,7 @@
 //! The audit and that guarantee are proved for the code that runs
 //! (`natsuzora-core`, `audit::render_checked`).
 
-use crate::ast::{AstNode, Location, ParseError};
+use crate::ast::{AstNode, Location};
 use crate::error::{NatsuzoraError, Result};
 use crate::{verified, Partials, Template};
 use natsuzora_core::audit::{audit_nodes, Checked};
@@ -108,10 +109,9 @@ pub fn render_checked(source: &str, data: &serde_json::Value) -> Result<String> 
 }
 
 fn rejection(location: Option<Location>) -> NatsuzoraError {
-    NatsuzoraError::ParseError(ParseError::syntax(
-        "unsecure output is not allowed in a checked template",
-        location.unwrap_or(Location::new(1, 1, 0)),
-    ))
+    NatsuzoraError::UnsecureNotAllowed {
+        location: location.unwrap_or(Location::new(1, 1, 0)),
+    }
 }
 
 /// For an audit that failed with nothing to point at (which the audit's own

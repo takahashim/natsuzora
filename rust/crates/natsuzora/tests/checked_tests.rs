@@ -1,15 +1,16 @@
 //! Checked templates: no `unsecure` output anywhere, in the template or in the
 //! partials it can reach.
 
-use natsuzora::{render_checked, NatsuzoraError, ParseErrorKind, Partials, Template};
+use natsuzora::{render_checked, NatsuzoraError, Partials, Template};
 use serde_json::json;
 use std::fs;
 
-fn parse_error(result: natsuzora::Result<natsuzora::CheckedTemplate>) -> natsuzora::ParseError {
+/// Where an `unsecure` refusal is, (line, column).
+fn refused_at(result: natsuzora::Result<natsuzora::CheckedTemplate>) -> (usize, usize) {
     match result {
-        Err(NatsuzoraError::ParseError(e)) => e,
-        Err(e) => panic!("expected a parse error, got {e:?}"),
-        Ok(_) => panic!("expected a parse error, got a template"),
+        Err(NatsuzoraError::UnsecureNotAllowed { location }) => (location.line, location.column),
+        Err(e) => panic!("expected a refusal of unsecure output, got {e:?}"),
+        Ok(_) => panic!("expected a refusal of unsecure output, got a template"),
     }
 }
 
@@ -35,10 +36,8 @@ fn unsecure_is_refused_wherever_it_is() {
         ("{[#each xs as x]}{[!unsecure x ]}{[/each]}", 1, 20),
         ("{[#if a]}{[#each xs as x]}{[#unless b]}{[!unsecure x ]}{[/unless]}{[/each]}{[/if]}", 1, 42),
     ] {
-        let e = parse_error(Template::parse_checked(source));
-        assert_eq!(e.kind, ParseErrorKind::Syntax, "{source}");
-        assert!(e.message.contains("unsecure"), "{source}: {}", e.message);
-        assert_eq!((e.location.line, e.location.column), (line, column), "{source}");
+        // Not a syntax error: the template is well formed, and the plain parse accepts it.
+        assert_eq!(refused_at(Template::parse_checked(source)), (line, column), "{source}");
         // The plain parse accepts it.
         assert!(Template::parse(source).is_ok());
     }
@@ -86,11 +85,10 @@ fn a_partial_with_unsecure_is_refused_before_anything_is_rendered() {
         panic!("expected a trace, got {e:?}");
     };
     assert!(trace.starts_with("/inner ("), "{trace}");
-    let NatsuzoraError::ParseError(p) = *source else {
-        panic!("expected a parse error");
+    let NatsuzoraError::UnsecureNotAllowed { location } = *source else {
+        panic!("expected a refusal of unsecure output");
     };
-    assert!(p.message.contains("unsecure"));
-    assert_eq!((p.location.line, p.location.column), (2, 12));
+    assert_eq!((location.line, location.column), (2, 12));
 }
 
 #[test]
@@ -108,4 +106,14 @@ fn the_data_check_and_other_errors_still_come_through() {
         Template::parse_checked("{[ x ]}").unwrap().render(&json!({"x": 1.5})),
         Err(NatsuzoraError::TypeError { .. })
     ));
+}
+
+#[test]
+fn the_refusal_is_not_a_syntax_error() {
+    let e = Template::parse_checked("t\n{[!unsecure x ]}").err().unwrap();
+    assert!(!matches!(e, NatsuzoraError::ParseError(_)));
+    assert_eq!(
+        e.to_string(),
+        "Unsecure output is not allowed in a checked template at line 2, column 3"
+    );
 }

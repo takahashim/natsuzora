@@ -89,7 +89,9 @@ pub(crate) fn reach(
 /// The core's error class of an error of this crate.
 pub(crate) fn kind_of(error: &NatsuzoraError) -> Error {
     match error {
-        NatsuzoraError::ParseError(_) => Error::Parse,
+        // The refusal of a checked template is not one of the core's classes; it is
+        // never the error of this crate's renderer, which this maps.
+        NatsuzoraError::ParseError(_) | NatsuzoraError::UnsecureNotAllowed { .. } => Error::Parse,
         NatsuzoraError::UndefinedVariable { .. } => Error::UndefinedVariable,
         NatsuzoraError::TypeError { .. } => Error::Type,
         NatsuzoraError::ShadowingError { .. } => Error::Shadowing,
