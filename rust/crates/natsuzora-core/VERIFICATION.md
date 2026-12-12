@@ -38,7 +38,7 @@ Lean proofs carry that to the Lean *relations* only if the port is faithful.
 | `parse_correct` (`parse = some ↔ Derives`) | — | not proved. The port of `parseTag` and `PState` is checked by tests |
 | `render_deterministic`, `render_total` | the specification is a total function | by construction |
 | `render_xss_safe` | `xss::xss_nodes`, and for the code that runs `audit::render_checked` | **proved** |
-| `render_provenance`, `render_provenance_safe` | `prov::prov_nodes`, `prov_node`, `prov_each`, `prov_nodes_safe` | **proved**, for the specification |
+| `render_provenance`, `render_provenance_safe` | `prov::prov_node`, `prov_nodes`, `prov_each_all` and the `_safe` ones (`prov_node_safe`, `prov_nodes_safe`, `prov_each_safe`): Lean's statement for each kind of judgment | **proved**, for the specification |
 | `literal_output` | `literal::literal_output` (with `literal_loads`, `literal_eval`) | **proved**: through the lexer, the trimming, the parser and the evaluation |
 | `bnf_language_eq` (the grammar of `bnf.md` accepts what the rules of `Spec/` accept) | — | **not proved** (about 2,700 lines in Lean). Checked on every string of 8 characters up to length 6 (299,593) and every run of 18 tag pieces up to length 5 (2,000,719), against the Lean worker (`every_short_string_agrees_with_lean`, ignored by default) |
 

@@ -458,9 +458,43 @@ pub proof fn prov_each(
     }
 }
 
-/// `output_provenance_safe`: with no `unsecure` output in the nodes or the
-/// partials, the output is text and escaped data only: no piece is data that
-/// was not escaped.
+/// `output_provenance` for the iterations of an `each`, from the first: the
+/// judgment `Judge.each name body items` of the Lean development.
+pub proof fn prov_each_all(env: Env, name: Seq<char>, body: SNodes, items: Seq<Value>)
+    requires eval_each(env, name, body, items, 0, Seq::empty()) is Ok,
+    ensures
+        exists|segs: Seq<Seg>| join_segs(segs) == eval_each(env, name, body, items, 0, Seq::empty())->Ok_0
+            && segs_ok(env.partials, body, segs),
+{
+    reveal_with_fuel(join_segs, 2);
+    let none = Seq::<Seg>::empty();
+    assert(segs_ok(env.partials, body, none));
+    prov_each(env, name, body, items, 0, Seq::empty(), none);
+}
+
+/// The pieces are text allowed for `ctx` and the partials, or escaped data:
+/// none is data that was not escaped (`output_provenance_safe`).
+pub open spec fn segs_safe(ps: Seq<(Seq<char>, Option<SNodes>)>, ctx: SNodes, segs: Seq<Seg>) -> bool {
+    forall|k: int| 0 <= k < segs.len() ==> (#[trigger] segs[k] is Text
+        && (nodes_text(ctx, segs[k]->Text_0) || partial_text_of(ps, segs[k]->Text_0)))
+        || segs[k] is Esc
+}
+
+/// With no `unsecure` output in `ctx` or the partials, the pieces allowed for
+/// them are of that kind.
+pub proof fn lemma_segs_ok_safe(ps: Seq<(Seq<char>, Option<SNodes>)>, ctx: SNodes, segs: Seq<Seg>)
+    requires segs_ok(ps, ctx, segs), no_unsecure_nodes(ctx), partials_safe(ps),
+    ensures segs_safe(ps, ctx, segs),
+{
+    assert forall|k: int| 0 <= k < segs.len() implies (#[trigger] segs[k] is Text
+        && (nodes_text(ctx, segs[k]->Text_0) || partial_text_of(ps, segs[k]->Text_0)))
+        || segs[k] is Esc by {
+        assert(seg_ok(ps, ctx, segs[k]));
+    }
+}
+
+/// `output_provenance_safe` for a list of nodes: with no `unsecure` output in
+/// the nodes or the partials, the output is text and escaped data only.
 pub proof fn prov_nodes_safe(env: Env, ns: SNodes)
     requires
         eval_nodes(env, ns) is Ok,
@@ -468,18 +502,45 @@ pub proof fn prov_nodes_safe(env: Env, ns: SNodes)
         partials_safe(env.partials),
     ensures
         exists|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, ns)->Ok_0
-            && forall|k: int| 0 <= k < segs.len() ==> (#[trigger] segs[k] is Text
-                && (nodes_text(ns, segs[k]->Text_0) || partial_text_of(env.partials, segs[k]->Text_0)))
-                || segs[k] is Esc,
+            && segs_safe(env.partials, ns, segs),
 {
     prov_nodes(env, ns);
     let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, ns)->Ok_0
         && segs_ok(env.partials, ns, segs);
-    assert forall|k: int| 0 <= k < segs.len() implies (#[trigger] segs[k] is Text
-        && (nodes_text(ns, segs[k]->Text_0) || partial_text_of(env.partials, segs[k]->Text_0)))
-        || segs[k] is Esc by {
-        assert(seg_ok(env.partials, ns, segs[k]));
-    }
+    lemma_segs_ok_safe(env.partials, ns, segs);
+}
+
+/// `output_provenance_safe` for one node.
+pub proof fn prov_node_safe(env: Env, n: SNode)
+    requires
+        eval_node(env, n) is Ok,
+        no_unsecure_node(n),
+        partials_safe(env.partials),
+    ensures
+        exists|segs: Seq<Seg>| join_segs(segs) == eval_node(env, n)->Ok_0
+            && segs_safe(env.partials, single(n), segs),
+{
+    prov_node(env, n);
+    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_node(env, n)->Ok_0
+        && segs_ok(env.partials, single(n), segs);
+    lemma_single_safe(n);
+    lemma_segs_ok_safe(env.partials, single(n), segs);
+}
+
+/// `output_provenance_safe` for the iterations of an `each`.
+pub proof fn prov_each_safe(env: Env, name: Seq<char>, body: SNodes, items: Seq<Value>)
+    requires
+        eval_each(env, name, body, items, 0, Seq::empty()) is Ok,
+        no_unsecure_nodes(body),
+        partials_safe(env.partials),
+    ensures
+        exists|segs: Seq<Seg>| join_segs(segs) == eval_each(env, name, body, items, 0, Seq::empty())->Ok_0
+            && segs_safe(env.partials, body, segs),
+{
+    prov_each_all(env, name, body, items);
+    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_each(env, name, body, items, 0, Seq::empty())->Ok_0
+        && segs_ok(env.partials, body, segs);
+    lemma_segs_ok_safe(env.partials, body, segs);
 }
 
 } // verus!
