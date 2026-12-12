@@ -32,6 +32,12 @@ input. The layers, each proved equal to its specification:
   resolved in the caller's scope before any is bound, and the body rendered
   with the partial's name on the stack. Port of `Spec/Prim.lean` and
   `Spec/Eval.lean`, as functions since evaluation is deterministic.
+- `data.rs`: the data check (spec 3.2): the root is an object and every number
+  is an integer in -(2^53-1)..=2^53-1. Port of `RootOk` / `ValueOk`. A number
+  that is not an integer is a `Value::Float`.
+- `api.rs`: the pipeline in the language's order: a template that does not
+  read, then bad data (`Type`), then evaluation; `render_bytes` also decodes
+  UTF-8.
 - `text.rs`: HTML escaping and decimal integers equal their specifications.
 - `xss.rs`: the Lean `xss_safe` theorem for the evaluation specification. If
   a template and the partials it can read have no `unsecure` node, every `<`,
@@ -42,11 +48,27 @@ The specification of the tree uses `Seq<char>` mirrors of the AST
 (`SNode`), since a spec cannot build a `String`; `view_node` relates an
 executable node to its mirror.
 
+## Reading `serde_json` data
+
+`json::from_serde` (feature `serde_json`, on by default) turns a
+`serde_json::Value` into the core's `Value`. It is not verified and does not
+parse or print JSON: it reads the data as `serde_json` gives it, and only
+decides what a number is (`as_i64`; else an integral `f64` in range is the
+integer it stands for; else `Float`). Everything else about the data is
+checked by the verified `data::check_root`. Trusted: `serde_json`.
+
+It copies the data. Measured on 827 KB of JSON (10,000 records): the copy
+takes about 3.4 ms; rendering every record takes about 1.1 ms; rendering a
+template that reads one field takes about 0.16 ms (the data check, which
+walks all of the data, as it does in the other implementation). So the copy
+is worth avoiding where a render reads little of large data; convert once
+and reuse the `Value` for several renders.
+
 ## Tests
 
 `tests/shared.rs` runs the repository's shared cases (`tests/*.json`)
-against the verified renderer, partials included: 330 pass, none fail.
-Skipped: hex-byte templates and partials, and data with non-integer numbers.
+against the verified renderer, partials included, through `json::from_serde`.
+Skipped: hex-byte templates and partials (the difftest harness runs those).
 
 ## Differential tests
 
@@ -66,9 +88,7 @@ the core agrees with all three.
 
 ## What is not (yet)
 
-- The data check (spec 3.2): the caller must reject numbers that are not
-  integers before building a `Value`. (The difftest harness does.)
-  Invalid UTF-8 (spec 2.0) is handled: `render_bytes` takes the template and
+- Invalid UTF-8 (spec 2.0) is handled: `render_bytes` takes the template and
   the partials as bytes, decodes them with the standard library, and is proved
   to report a template that is not valid UTF-8 as a syntax error and to read
   a partial that is not as `{[`.

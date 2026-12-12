@@ -150,6 +150,7 @@ pub open spec fn truthy(v: Value) -> bool {
         Value::Str(s) => s@.len() > 0,
         Value::Arr(xs) => xs@.len() > 0,
         Value::Obj(kvs) => kvs@.len() > 0,
+        Value::Float => true,
     }
 }
 
@@ -487,6 +488,7 @@ pub fn truthy_exec(v: &Value) -> (r: bool)
         Value::Str(s) => !s.is_empty(),
         Value::Arr(xs) => xs.len() > 0,
         Value::Obj(kvs) => kvs.len() > 0,
+        Value::Float => true,
     }
 }
 

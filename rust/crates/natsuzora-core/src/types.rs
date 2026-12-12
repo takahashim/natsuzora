@@ -24,12 +24,16 @@ pub enum Modifier {
     Required,
 }
 
-/// An input value (spec 3.2), after the data check: floating point
-/// numbers do not occur here.
+/// An input value (spec 3): what a JSON document gives. A number that is
+/// not an integer is `Float` (spec 3.2 forbids it; `data::root_ok` rejects it
+/// before anything is evaluated). An `Int` outside the safe range is forbidden
+/// too and rejected the same way.
 pub enum Value {
     Null,
     Bool(bool),
     Int(i64),
+    /// A number that is not an integer (its value does not matter).
+    Float,
     Str(String),
     Arr(Vec<Value>),
     Obj(Vec<(String, Value)>),

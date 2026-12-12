@@ -1,35 +1,13 @@
 //! The shared test cases (`tests/*.json` at the repository root), run
 //! against the verified renderer.
 //!
-//! Skipped, because the verified core does not cover them yet: cases that
-//! give the template or the partials as hex bytes, and cases whose data
-//! holds a number that is not an integer (the data check is not part of
-//! the core).
+//! Skipped: cases that give the template or the partials as hex bytes (the
+//! difftest harness runs those, through `render_bytes`).
 
 use natsuzora_core::api::render_source;
-use natsuzora_core::types::{Error, Value};
+use natsuzora_core::json::from_serde;
+use natsuzora_core::types::Error;
 use serde_json::Value as Json;
-
-fn to_value(j: &Json) -> Option<Value> {
-    Some(match j {
-        Json::Null => Value::Null,
-        Json::Bool(b) => Value::Bool(*b),
-        Json::Number(n) => {
-            let i = n.as_i64()?;
-            if !(-9_007_199_254_740_991..=9_007_199_254_740_991).contains(&i) {
-                return None;
-            }
-            Value::Int(i)
-        }
-        Json::String(s) => Value::Str(s.clone()),
-        Json::Array(xs) => Value::Arr(xs.iter().map(to_value).collect::<Option<Vec<_>>>()?),
-        Json::Object(m) => Value::Obj(
-            m.iter()
-                .map(|(k, v)| Some((k.clone(), to_value(v)?)))
-                .collect::<Option<Vec<_>>>()?,
-        ),
-    })
-}
 
 fn error_of(name: &str) -> Error {
     match name {
@@ -73,12 +51,9 @@ fn shared_cases() {
                     .collect(),
                 _ => Vec::new(),
             };
-            let Some(Value::Obj(root)) = to_value(&case["data"]) else {
-                skipped += 1;
-                continue;
-            };
+            let data = from_serde(&case["data"]);
             run += 1;
-            let got = render_source(template, &root, &partials);
+            let got = render_source(template, &data, &partials);
             let ok = match (case.get("expected"), case.get("error")) {
                 (Some(e), _) => got.as_deref() == Ok(e.as_str().unwrap()),
                 (None, Some(e)) => got == Err(error_of(e.as_str().unwrap())),

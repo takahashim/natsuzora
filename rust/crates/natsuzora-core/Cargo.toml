@@ -8,15 +8,16 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+serde_json = { workspace = true, optional = true }
 vstd = "=0.0.0-2026-11-01-0251"
 verus_builtin = "=0.0.0-2026-11-01-0251"
 verus_builtin_macros = "=0.0.0-2026-11-01-0251"
+
+[features]
+default = ["serde_json"]
 
 [package.metadata.verus]
 verify = true
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_only)'] }
-
-[dev-dependencies]
-serde_json.workspace = true

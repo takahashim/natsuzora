@@ -9,6 +9,7 @@
 //! UTF-8 check, which is trusted (see `decode_exec`); everything after it
 //! is proved.
 
+use crate::data::*;
 use crate::eval::*;
 use crate::parse::*;
 use crate::types::*;
@@ -20,33 +21,43 @@ verus! {
 
 broadcast use {vstd::std_specs::vec::group_vec_axioms, vstd::seq::group_seq_lemmas};
 
-/// Read and render a template against the root object `root`.
+/// Read and render a template against the data `data`.
 ///
-/// The result is exactly what the specification says: the text of
-/// `eval_nodes` over the tree `parse_source` reads, or the first error.
+/// The order is the language's (spec 6): a template that does not read is
+/// reported first, then data that is not an object or holds a number that is
+/// not a safe integer (`Type`), then the evaluation. The result is exactly
+/// what the specification says.
 pub fn render_source(
     src: &str,
-    root: &Vec<(String, Value)>,
+    data: &Value,
     partials: &Vec<(String, String)>,
 ) -> (r: Result<String, Error>)
     ensures
-        match r {
-            Ok(s) => match parse_source(src@) {
-                Ok(n) => eval_nodes(start_env(root@, partials@), n)
-                    == Ok::<Seq<char>, Error>(s@),
-                Err(_) => false,
-            },
-            Err(e) => match parse_source(src@) {
-                Ok(n) => eval_nodes(start_env(root@, partials@), n)
-                    == Err::<Seq<char>, Error>(e),
-                Err(pe) => pe == e,
+        match parse_source(src@) {
+            Err(pe) => r == Err::<String, Error>(pe),
+            Ok(n) => if !root_ok(*data) {
+                r == Err::<String, Error>(Error::Type)
+            } else {
+                match r {
+                    Ok(s) => eval_nodes(start_env(root_of(*data), partials@), n)
+                        == Ok::<Seq<char>, Error>(s@),
+                    Err(e) => eval_nodes(start_env(root_of(*data), partials@), n)
+                        == Err::<Seq<char>, Error>(e),
+                }
             },
         },
 {
     let cs = chars_of(src);
-    match parse_chars(&cs) {
-        Err(e) => Err(e),
-        Ok(nodes) => render(root, partials, &nodes),
+    let nodes = match parse_chars(&cs) {
+        Err(e) => return Err(e),
+        Ok(nodes) => nodes,
+    };
+    if !check_root(data) {
+        return Err(Error::Type);
+    }
+    match data {
+        Value::Obj(root) => render(root, partials, &nodes),
+        _ => Err(Error::Type),
     }
 }
 
@@ -94,19 +105,22 @@ fn unreadable_partial() -> (s: String)
 /// gives, with each partial read by `partial_text`.
 pub fn render_bytes(
     src: &[u8],
-    root: &Vec<(String, Value)>,
+    data: &Value,
     partials: &Vec<(String, Vec<u8>)>,
 ) -> (r: Result<String, Error>)
     ensures
         !valid_utf8(src@) ==> r == Err::<String, Error>(Error::Parse),
-        valid_utf8(src@) ==> match r {
-            Ok(s) => match parse_source(decode_utf8(src@)) {
-                Ok(n) => eval_nodes(byte_env(root@, partials@), n) == Ok::<Seq<char>, Error>(s@),
-                Err(_) => false,
-            },
-            Err(e) => match parse_source(decode_utf8(src@)) {
-                Ok(n) => eval_nodes(byte_env(root@, partials@), n) == Err::<Seq<char>, Error>(e),
-                Err(pe) => pe == e,
+        valid_utf8(src@) ==> match parse_source(decode_utf8(src@)) {
+            Err(pe) => r == Err::<String, Error>(pe),
+            Ok(n) => if !root_ok(*data) {
+                r == Err::<String, Error>(Error::Type)
+            } else {
+                match r {
+                    Ok(s) => eval_nodes(byte_env(root_of(*data), partials@), n)
+                        == Ok::<Seq<char>, Error>(s@),
+                    Err(e) => eval_nodes(byte_env(root_of(*data), partials@), n)
+                        == Err::<Seq<char>, Error>(e),
+                }
             },
         },
 {
@@ -140,9 +154,9 @@ pub fn render_bytes(
     }
     proof {
         assert(partials@.subrange(0, partials@.len() as int) =~= partials@);
-        assert(byte_env(root@, partials@) == start_env(root@, texts@));
+        assert(byte_env(root_of(*data), partials@) == start_env(root_of(*data), texts@));
     }
-    render_source(text, root, &texts)
+    render_source(text, data, &texts)
 }
 
 /// The environment a render of byte-given partials starts in.
