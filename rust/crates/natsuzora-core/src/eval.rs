@@ -19,7 +19,7 @@ broadcast use {vstd::std_specs::vec::group_vec_axioms, vstd::seq::group_seq_lemm
 /// `Env`: the root object, and the local bindings, innermost last.
 pub ghost struct Env {
     pub root: Seq<(String, Value)>,
-    pub scopes: Seq<(String, Value)>,
+    pub scopes: Seq<(Seq<char>, Value)>,
 }
 
 /// `Find`: the first binding with this key.
@@ -40,12 +40,12 @@ pub open spec fn find(kvs: Seq<(String, Value)>, k: Seq<char>) -> Option<Value> 
 }
 
 /// The last binding with this key at an index <= i (the innermost).
-pub open spec fn find_last(kvs: Seq<(String, Value)>, k: Seq<char>, i: int) -> Option<Value>
+pub open spec fn find_last(kvs: Seq<(Seq<char>, Value)>, k: Seq<char>, i: int) -> Option<Value>
     decreases i + 1,
 {
     if i < 0 || i >= kvs.len() {
         None
-    } else if kvs[i].0@ == k {
+    } else if kvs[i].0 == k {
         Some(kvs[i].1)
     } else {
         find_last(kvs, k, i - 1)
@@ -63,18 +63,18 @@ pub open spec fn lookup(env: Env, k: Seq<char>) -> Option<Value> {
 /// `BindsSpec`: the name is already visible.
 pub open spec fn binds(env: Env, name: Seq<char>) -> bool {
     find(env.root, name) is Some
-        || exists|i: int| 0 <= i < env.scopes.len() && (#[trigger] env.scopes[i]).0@ == name
+        || exists|i: int| 0 <= i < env.scopes.len() && (#[trigger] env.scopes[i]).0 == name
 }
 
 /// `WalkSpec` from segment `i` of `path`.
-pub open spec fn walk(v: Value, path: Seq<String>, i: int) -> Result<Value, Error>
+pub open spec fn walk(v: Value, path: Seq<Seq<char>>, i: int) -> Result<Value, Error>
     decreases path.len() - i,
 {
     if i < 0 || i >= path.len() {
         Ok(v)
     } else {
         match v {
-            Value::Obj(kvs) => match find(kvs@, path[i]@) {
+            Value::Obj(kvs) => match find(kvs@, path[i]) {
                 Some(w) => walk(w, path, i + 1),
                 None => Err(Error::UndefinedVariable),
             },
@@ -84,11 +84,11 @@ pub open spec fn walk(v: Value, path: Seq<String>, i: int) -> Result<Value, Erro
 }
 
 /// `ResolveSpec`.
-pub open spec fn resolve(env: Env, path: Seq<String>) -> Result<Value, Error> {
+pub open spec fn resolve(env: Env, path: Seq<Seq<char>>) -> Result<Value, Error> {
     if path.len() == 0 {
         Err(Error::UndefinedVariable)
     } else {
-        match lookup(env, path[0]@) {
+        match lookup(env, path[0]) {
             None => Err(Error::UndefinedVariable),
             Some(v) => walk(v, path, 1),
         }
@@ -131,23 +131,23 @@ pub open spec fn plain(v: Value) -> Result<Seq<char>, Error> {
 }
 
 /// `Eval` for one node.
-pub open spec fn eval_node(env: Env, n: Node) -> Result<Seq<char>, Error>
+pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
     decreases n, 2int,
 {
     match n {
-        Node::Text(s) => Ok(s@),
-        Node::Var(p, m) => match resolve(env, p@) {
+        SNode::Text(s) => Ok(s),
+        SNode::Var(p, m) => match resolve(env, p) {
             Err(e) => Err(e),
             Ok(v) => match stringify(m, v) {
                 Err(e) => Err(e),
                 Ok(s) => Ok(escape_seq(s)),
             },
         },
-        Node::Unsecure(p) => match resolve(env, p@) {
+        SNode::Unsecure(p) => match resolve(env, p) {
             Err(e) => Err(e),
             Ok(v) => plain(v),
         },
-        Node::If(p, t, e) => match resolve(env, p@) {
+        SNode::If(p, t, e) => match resolve(env, p) {
             Err(er) => Err(er),
             Ok(v) => if truthy(v) {
                 eval_nodes(env, *t)
@@ -158,11 +158,11 @@ pub open spec fn eval_node(env: Env, n: Node) -> Result<Seq<char>, Error>
                 }
             },
         },
-        Node::Unless(p, b) => match resolve(env, p@) {
+        SNode::Unless(p, b) => match resolve(env, p) {
             Err(er) => Err(er),
             Ok(v) => if truthy(v) { Ok(Seq::empty()) } else { eval_nodes(env, *b) },
         },
-        Node::Each(p, name, b) => match resolve(env, p@) {
+        SNode::Each(p, name, b) => match resolve(env, p) {
             Err(er) => Err(er),
             Ok(Value::Arr(xs)) => eval_each(env, name, *b, xs@, 0, Seq::empty()),
             Ok(_) => Err(Error::Type),
@@ -171,12 +171,12 @@ pub open spec fn eval_node(env: Env, n: Node) -> Result<Seq<char>, Error>
 }
 
 /// `Eval` for a list of nodes: left to right, stopping at the first error.
-pub open spec fn eval_nodes(env: Env, ns: Nodes) -> Result<Seq<char>, Error>
+pub open spec fn eval_nodes(env: Env, ns: SNodes) -> Result<Seq<char>, Error>
     decreases ns, 0int,
 {
     match ns {
-        Nodes::Nil => Ok(Seq::empty()),
-        Nodes::Cons(h, t) => match eval_node(env, *h) {
+        SNodes::Nil => Ok(Seq::empty()),
+        SNodes::Cons(h, t) => match eval_node(env, *h) {
             Err(e) => Err(e),
             Ok(a) => match eval_nodes(env, *t) {
                 Err(e) => Err(e),
@@ -191,8 +191,8 @@ pub open spec fn eval_nodes(env: Env, ns: Nodes) -> Result<Seq<char>, Error>
 /// is a shadowing error before the body (`each_shadow`).
 pub open spec fn eval_each(
     env: Env,
-    name: String,
-    body: Nodes,
+    name: Seq<char>,
+    body: SNodes,
     items: Seq<Value>,
     i: int,
     acc: Seq<char>,
@@ -201,7 +201,7 @@ pub open spec fn eval_each(
 {
     if i < 0 || i >= items.len() {
         Ok(acc)
-    } else if binds(env, name@) {
+    } else if binds(env, name) {
         Err(Error::Shadowing)
     } else {
         let inner = Env { root: env.root, scopes: env.scopes.push((name, items[i])) };
@@ -215,8 +215,8 @@ pub open spec fn eval_each(
 // ---------------------------------------------------------------- exec
 
 /// The spec view of the executable scope stack (references are read through).
-pub open spec fn ds(scopes: Seq<(&String, &Value)>) -> Seq<(String, Value)> {
-    Seq::new(scopes.len(), |i: int| (*scopes[i].0, *scopes[i].1))
+pub open spec fn ds(scopes: Seq<(&String, &Value)>) -> Seq<(Seq<char>, Value)> {
+    Seq::new(scopes.len(), |i: int| (scopes[i].0@, *scopes[i].1))
 }
 
 /// First binding with this key.
@@ -284,15 +284,15 @@ pub fn binds_exec<'a>(
     while i < scopes.len()
         invariant
             0 <= i <= scopes@.len(),
-            forall|j: int| 0 <= j < i ==> (#[trigger] ds(scopes@)[j]).0@ != name@,
+            forall|j: int| 0 <= j < i ==> (#[trigger] ds(scopes@)[j]).0 != name@,
         decreases scopes@.len() - i,
     {
         if scopes[i].0.as_str() == name {
             assert(ds(scopes@).len() == scopes@.len());
-            assert(ds(scopes@)[i as int].0@ == name@);
+            assert(ds(scopes@)[i as int].0 == name@);
             let ghost env = Env { root: root@, scopes: ds(scopes@) };
-            assert(env.scopes[i as int].0@ == name@);
-            assert(exists|j: int| 0 <= j < env.scopes.len() && (#[trigger] env.scopes[j]).0@ == name@);
+            assert(env.scopes[i as int].0 == name@);
+            assert(exists|j: int| 0 <= j < env.scopes.len() && (#[trigger] env.scopes[j]).0 == name@);
             assert(binds(env, name@));
             return true;
         }
@@ -306,8 +306,8 @@ pub fn walk_exec<'a>(v: &'a Value, path: &Vec<String>, i: usize) -> (r: Result<&
     requires i <= path@.len(),
     ensures
         match r {
-            Ok(w) => walk(*v, path@, i as int) == Ok::<Value, Error>(*w),
-            Err(e) => walk(*v, path@, i as int) == Err::<Value, Error>(e),
+            Ok(w) => walk(*v, view_path(path@), i as int) == Ok::<Value, Error>(*w),
+            Err(e) => walk(*v, view_path(path@), i as int) == Err::<Value, Error>(e),
         },
 {
     let mut cur = v;
@@ -315,7 +315,7 @@ pub fn walk_exec<'a>(v: &'a Value, path: &Vec<String>, i: usize) -> (r: Result<&
     while j < path.len()
         invariant
             i <= j <= path@.len(),
-            walk(*v, path@, i as int) == walk(*cur, path@, j as int),
+            walk(*v, view_path(path@), i as int) == walk(*cur, view_path(path@), j as int),
         decreases path@.len() - j,
     {
         match cur {
@@ -344,8 +344,8 @@ pub fn resolve_exec<'a>(
 ) -> (r: Result<&'a Value, Error>)
     ensures
         match r {
-            Ok(w) => resolve(Env { root: root@, scopes: ds(scopes@) }, path@) == Ok::<Value, Error>(*w),
-            Err(e) => resolve(Env { root: root@, scopes: ds(scopes@) }, path@) == Err::<Value, Error>(e),
+            Ok(w) => resolve(Env { root: root@, scopes: ds(scopes@) }, view_path(path@)) == Ok::<Value, Error>(*w),
+            Err(e) => resolve(Env { root: root@, scopes: ds(scopes@) }, view_path(path@)) == Err::<Value, Error>(e),
         },
 {
     if path.len() == 0 {
@@ -428,7 +428,7 @@ pub fn eval_node_exec<'a>(
     ensures
         final(scopes)@ == old(scopes)@,
         agrees(
-            eval_node(Env { root: root@, scopes: ds(old(scopes)@) }, *n),
+            eval_node(Env { root: root@, scopes: ds(old(scopes)@) }, view_node(*n)),
             r,
             old(out)@,
             final(out)@,
@@ -525,7 +525,7 @@ pub fn eval_nodes_exec<'a>(
     ensures
         final(scopes)@ == old(scopes)@,
         agrees(
-            eval_nodes(Env { root: root@, scopes: ds(old(scopes)@) }, *ns),
+            eval_nodes(Env { root: root@, scopes: ds(old(scopes)@) }, view_nodes(*ns)),
             r,
             old(out)@,
             final(out)@,
@@ -544,8 +544,8 @@ pub fn eval_nodes_exec<'a>(
                     proof {
                         if r is Ok {
                             let env = Env { root: root@, scopes: ds(old(scopes)@) };
-                            let a = eval_node(env, **h)->Ok_0;
-                            let b = eval_nodes(env, **t)->Ok_0;
+                            let a = eval_node(env, view_node(**h))->Ok_0;
+                            let b = eval_nodes(env, view_nodes(**t))->Ok_0;
                             assert(mid =~= old(out)@ + a);
                             assert(out@ =~= mid + b);
                             assert(out@ =~= old(out)@ + (a + b));
@@ -570,7 +570,7 @@ pub fn eval_each_exec<'a>(
     ensures
         final(scopes)@ == old(scopes)@,
         agrees(
-            eval_each(Env { root: root@, scopes: ds(old(scopes)@) }, *name, *body, items@, 0, Seq::empty()),
+            eval_each(Env { root: root@, scopes: ds(old(scopes)@) }, name@, view_nodes(*body), items@, 0, Seq::empty()),
             r,
             old(out)@,
             final(out)@,
@@ -578,7 +578,7 @@ pub fn eval_each_exec<'a>(
     decreases *body, 1int,
 {
     let ghost env = Env { root: root@, scopes: ds(scopes@) };
-    let ghost start = eval_each(env, *name, *body, items@, 0, Seq::<char>::empty());
+    let ghost start = eval_each(env, name@, view_nodes(*body), items@, 0, Seq::<char>::empty());
     let ghost old_out = out@;
     let ghost mut acc: Seq<char> = Seq::empty();
     let mut i = 0;
@@ -588,8 +588,8 @@ pub fn eval_each_exec<'a>(
             scopes@ == old(scopes)@,
             env == (Env { root: root@, scopes: ds(old(scopes)@) }),
             out@ == old_out + acc,
-            eval_each(env, *name, *body, items@, i as int, acc) == start,
-            start == eval_each(Env { root: root@, scopes: ds(old(scopes)@) }, *name, *body, items@, 0, Seq::<char>::empty()),
+            eval_each(env, name@, view_nodes(*body), items@, i as int, acc) == start,
+            start == eval_each(Env { root: root@, scopes: ds(old(scopes)@) }, name@, view_nodes(*body), items@, 0, Seq::<char>::empty()),
         decreases items@.len() - i,
     {
         if binds_exec(root, scopes, name.as_str()) {
@@ -597,7 +597,7 @@ pub fn eval_each_exec<'a>(
         }
         scopes.push((name, &items[i]));
         proof {
-            assert(ds(scopes@) =~= ds(old(scopes)@).push((*name, items@[i as int])));
+            assert(ds(scopes@) =~= ds(old(scopes)@).push((name@, items@[i as int])));
         }
         let ghost before = out@;
         let r = eval_nodes_exec(root, scopes, body, out);
@@ -608,25 +608,25 @@ pub fn eval_each_exec<'a>(
         match r {
             Err(e) => {
                 proof {
-                    let inner = Env { root: env.root, scopes: env.scopes.push((*name, items@[i as int])) };
-                    assert(eval_nodes(inner, *body) == Err::<Seq<char>, Error>(e));
+                    let inner = Env { root: env.root, scopes: env.scopes.push((name@, items@[i as int])) };
+                    assert(eval_nodes(inner, view_nodes(*body)) == Err::<Seq<char>, Error>(e));
                     assert(!binds(env, name@));
                     reveal_with_fuel(eval_each, 2);
-                    assert(eval_each(env, *name, *body, items@, i as int, acc) == Err::<Seq<char>, Error>(e));
+                    assert(eval_each(env, name@, view_nodes(*body), items@, i as int, acc) == Err::<Seq<char>, Error>(e));
                     assert(start == Err::<Seq<char>, Error>(e));
                     assert(env == (Env { root: root@, scopes: ds(old(scopes)@) }));
-                    assert(start == eval_each(Env { root: root@, scopes: ds(old(scopes)@) }, *name, *body, items@, 0, Seq::<char>::empty()));
+                    assert(start == eval_each(Env { root: root@, scopes: ds(old(scopes)@) }, name@, view_nodes(*body), items@, 0, Seq::<char>::empty()));
                 }
                 return Err(e);
             }
             Ok(()) => {}
         }
         proof {
-            let inner = Env { root: env.root, scopes: env.scopes.push((*name, items@[i as int])) };
+            let inner = Env { root: env.root, scopes: env.scopes.push((name@, items@[i as int])) };
             let a = out@.subrange(before.len() as int, out@.len() as int);
-            assert(eval_nodes(inner, *body) is Ok);
+            assert(eval_nodes(inner, view_nodes(*body)) is Ok);
             assert(out@ =~= before + a);
-            assert(a == eval_nodes(inner, *body)->Ok_0);
+            assert(a == eval_nodes(inner, view_nodes(*body))->Ok_0);
             assert(out@ =~= old_out + (acc + a));
             acc = acc + a;
         }
@@ -642,21 +642,21 @@ pub fn eval_each_exec<'a>(
 pub fn render(root: &Vec<(String, Value)>, nodes: &Nodes) -> (r: Result<String, Error>)
     ensures
         match r {
-            Ok(s) => eval_nodes(Env { root: root@, scopes: Seq::empty() }, *nodes)
+            Ok(s) => eval_nodes(Env { root: root@, scopes: Seq::empty() }, view_nodes(*nodes))
                 == Ok::<Seq<char>, Error>(s@),
-            Err(e) => eval_nodes(Env { root: root@, scopes: Seq::empty() }, *nodes)
+            Err(e) => eval_nodes(Env { root: root@, scopes: Seq::empty() }, view_nodes(*nodes))
                 == Err::<Seq<char>, Error>(e),
         },
 {
     let mut scopes: Vec<(&String, &Value)> = Vec::new();
     let mut out = String::new();
     proof {
-        assert(ds(scopes@) =~= Seq::<(String, Value)>::empty());
+        assert(ds(scopes@) =~= Seq::<(Seq<char>, Value)>::empty());
     }
     match eval_nodes_exec(root, &mut scopes, nodes, &mut out) {
         Ok(()) => {
             proof {
-                assert(out@ =~= Seq::<char>::empty() + eval_nodes(Env { root: root@, scopes: Seq::empty() }, *nodes)->Ok_0);
+                assert(out@ =~= Seq::<char>::empty() + eval_nodes(Env { root: root@, scopes: Seq::empty() }, view_nodes(*nodes))->Ok_0);
             }
             Ok(out)
         }

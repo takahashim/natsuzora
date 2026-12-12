@@ -23,52 +23,52 @@ pub open spec fn is_special(c: char) -> bool {
 }
 
 /// `NoUnsecureNode` / `NoUnsecureNodes`.
-pub open spec fn no_unsecure_node(n: Node) -> bool
+pub open spec fn no_unsecure_node(n: SNode) -> bool
     decreases n, 2int,
 {
     match n {
-        Node::Unsecure(_) => false,
-        Node::If(_, t, e) => no_unsecure_nodes(*t) && (match e {
+        SNode::Unsecure(_) => false,
+        SNode::If(_, t, e) => no_unsecure_nodes(*t) && (match e {
             Some(b) => no_unsecure_nodes(*b),
             None => true,
         }),
-        Node::Unless(_, b) => no_unsecure_nodes(*b),
-        Node::Each(_, _, b) => no_unsecure_nodes(*b),
+        SNode::Unless(_, b) => no_unsecure_nodes(*b),
+        SNode::Each(_, _, b) => no_unsecure_nodes(*b),
         _ => true,
     }
 }
 
-pub open spec fn no_unsecure_nodes(ns: Nodes) -> bool
+pub open spec fn no_unsecure_nodes(ns: SNodes) -> bool
     decreases ns, 0int,
 {
     match ns {
-        Nodes::Nil => true,
-        Nodes::Cons(h, t) => no_unsecure_node(*h) && no_unsecure_nodes(*t),
+        SNodes::Nil => true,
+        SNodes::Cons(h, t) => no_unsecure_node(*h) && no_unsecure_nodes(*t),
     }
 }
 
 /// `c` appears in some text node of the template.
-pub open spec fn node_has_char(n: Node, c: char) -> bool
+pub open spec fn node_has_char(n: SNode, c: char) -> bool
     decreases n, 2int,
 {
     match n {
-        Node::Text(s) => s@.contains(c),
-        Node::If(_, t, e) => nodes_has_char(*t, c) || (match e {
+        SNode::Text(s) => s.contains(c),
+        SNode::If(_, t, e) => nodes_has_char(*t, c) || (match e {
             Some(b) => nodes_has_char(*b, c),
             None => false,
         }),
-        Node::Unless(_, b) => nodes_has_char(*b, c),
-        Node::Each(_, _, b) => nodes_has_char(*b, c),
+        SNode::Unless(_, b) => nodes_has_char(*b, c),
+        SNode::Each(_, _, b) => nodes_has_char(*b, c),
         _ => false,
     }
 }
 
-pub open spec fn nodes_has_char(ns: Nodes, c: char) -> bool
+pub open spec fn nodes_has_char(ns: SNodes, c: char) -> bool
     decreases ns, 0int,
 {
     match ns {
-        Nodes::Nil => false,
-        Nodes::Cons(h, t) => node_has_char(*h, c) || nodes_has_char(*t, c),
+        SNodes::Nil => false,
+        SNodes::Cons(h, t) => node_has_char(*h, c) || nodes_has_char(*t, c),
     }
 }
 
@@ -109,7 +109,7 @@ pub proof fn lemma_contains_add(a: Seq<char>, b: Seq<char>, c: char)
     }
 }
 
-pub proof fn xss_node(env: Env, n: Node, c: char)
+pub proof fn xss_node(env: Env, n: SNode, c: char)
     requires
         is_special(c),
         no_unsecure_node(n),
@@ -119,17 +119,17 @@ pub proof fn xss_node(env: Env, n: Node, c: char)
     decreases n, 2int,
 {
     match n {
-        Node::Text(_) => {}
-        Node::Var(p, m) => {
-            if let Ok(v) = resolve(env, p@) {
+        SNode::Text(_) => {}
+        SNode::Var(p, m) => {
+            if let Ok(v) = resolve(env, p) {
                 if let Ok(s) = stringify(m, v) {
                     escape_no_special(s, c);
                 }
             }
         }
-        Node::Unsecure(_) => {}
-        Node::If(p, t, e) => {
-            if let Ok(v) = resolve(env, p@) {
+        SNode::Unsecure(_) => {}
+        SNode::If(p, t, e) => {
+            if let Ok(v) = resolve(env, p) {
                 if truthy(v) {
                     xss_nodes(env, *t, c);
                 } else if let Some(b) = e {
@@ -137,15 +137,15 @@ pub proof fn xss_node(env: Env, n: Node, c: char)
                 }
             }
         }
-        Node::Unless(p, b) => {
-            if let Ok(v) = resolve(env, p@) {
+        SNode::Unless(p, b) => {
+            if let Ok(v) = resolve(env, p) {
                 if !truthy(v) {
                     xss_nodes(env, *b, c);
                 }
             }
         }
-        Node::Each(p, name, b) => {
-            if let Ok(v) = resolve(env, p@) {
+        SNode::Each(p, name, b) => {
+            if let Ok(v) = resolve(env, p) {
                 if let Value::Arr(xs) = v {
                     xss_each(env, name, *b, xs@, 0, Seq::empty(), c);
                 }
@@ -154,7 +154,7 @@ pub proof fn xss_node(env: Env, n: Node, c: char)
     }
 }
 
-pub proof fn xss_nodes(env: Env, ns: Nodes, c: char)
+pub proof fn xss_nodes(env: Env, ns: SNodes, c: char)
     requires
         is_special(c),
         no_unsecure_nodes(ns),
@@ -163,7 +163,7 @@ pub proof fn xss_nodes(env: Env, ns: Nodes, c: char)
     ensures nodes_has_char(ns, c),
     decreases ns, 0int,
 {
-    if let Nodes::Cons(h, t) = ns {
+    if let SNodes::Cons(h, t) = ns {
         if let Ok(a) = eval_node(env, *h) {
             if let Ok(b) = eval_nodes(env, *t) {
                 lemma_contains_add(a, b, c);
@@ -180,8 +180,8 @@ pub proof fn xss_nodes(env: Env, ns: Nodes, c: char)
 /// The iterations from item `i`, with `acc` written so far.
 pub proof fn xss_each(
     env: Env,
-    name: String,
-    body: Nodes,
+    name: Seq<char>,
+    body: SNodes,
     items: Seq<Value>,
     i: int,
     acc: Seq<char>,
@@ -195,7 +195,7 @@ pub proof fn xss_each(
     ensures acc.contains(c) || nodes_has_char(body, c),
     decreases body, items.len() - i,
 {
-    if 0 <= i < items.len() && !binds(env, name@) {
+    if 0 <= i < items.len() && !binds(env, name) {
         let inner = Env { root: env.root, scopes: env.scopes.push((name, items[i])) };
         if let Ok(a) = eval_nodes(inner, body) {
             lemma_contains_add(acc, a, c);
