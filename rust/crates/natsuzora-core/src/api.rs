@@ -1,9 +1,14 @@
 //! The whole pipeline: source text and data in, HTML out.
 //!
 //! `parse_source` composes the layers (lex, trim, tag parsing, blocks);
-//! `render_source` evaluates the result. Each layer is proved equal to
-//! its specification, so the pair is proved equal to the composition of
+//! `render_prepared` evaluates a parsed template. Each layer is proved equal
+//! to its specification, so the pair is proved equal to the composition of
 //! the specification functions.
+//!
+//! Partials are parsed once, ahead of the renders (`prepare_partials`), and
+//! an `include` reads the parsed body. The specification says the same
+//! thing as parsing the partial's source at each `include`: the prepared
+//! form is `pparse` of the sources.
 //!
 //! Input as bytes (`render_bytes`) is decoded with the standard library's
 //! UTF-8 check, which is trusted (see `decode_exec`); everything after it
@@ -20,6 +25,87 @@ use vstd::utf8::{decode_utf8, valid_utf8};
 verus! {
 
 broadcast use {vstd::std_specs::vec::group_vec_axioms, vstd::seq::group_seq_lemmas};
+
+/// The partials as the specification reads them: each source, parsed
+/// (`None` if it does not parse).
+pub open spec fn pparse_seq(ps: Seq<(Seq<char>, Seq<char>)>) -> Seq<(Seq<char>, Option<SNodes>)> {
+    Seq::new(ps.len(), |k: int| (ps[k].0, match parse_source(ps[k].1) {
+        Ok(n) => Some(n),
+        Err(_) => None,
+    }))
+}
+
+/// The names and sources of the partials the executable code holds.
+pub open spec fn srcview(ps: Seq<(String, String)>) -> Seq<(Seq<char>, Seq<char>)> {
+    Seq::new(ps.len(), |k: int| (ps[k].0@, ps[k].1@))
+}
+
+/// Parse the partials once. Whether a partial reads is known to every
+/// `include` of it, which reports a syntax error when the partial does not.
+pub fn prepare_partials(partials: &Vec<(String, String)>) -> (r: Vec<(String, Option<Nodes>)>)
+    ensures pview(r@) == pparse_seq(srcview(partials@)),
+{
+    let mut out: Vec<(String, Option<Nodes>)> = Vec::new();
+    proof { assert(pview(out@) =~= Seq::<(Seq<char>, Option<SNodes>)>::empty()); }
+    let mut k = 0;
+    while k < partials.len()
+        invariant
+            k <= partials@.len(),
+            pview(out@) == pparse_seq(srcview(partials@.subrange(0, k as int))),
+        decreases partials@.len() - k,
+    {
+        let name = crate::block::string_of_vec(&chars_of(partials[k].0.as_str()));
+        let tree = match parse_chars(&chars_of(partials[k].1.as_str())) {
+            Ok(n) => Some(n),
+            Err(_) => None,
+        };
+        let ghost before = pview(out@);
+        let ghost vtree = match &tree {
+            Some(n) => Some(view_nodes(*n)),
+            None => None,
+        };
+        out.push((name, tree));
+        proof {
+            let sub1 = partials@.subrange(0, k as int + 1);
+            let sub0 = partials@.subrange(0, k as int);
+            assert(sub1 =~= sub0.push(partials@[k as int]));
+            assert(pview(out@) =~= before.push((partials@[k as int].0@, vtree)));
+            assert(pparse_seq(srcview(sub1))
+                =~= pparse_seq(srcview(sub0)).push((partials@[k as int].0@, vtree)));
+        }
+        k += 1;
+    }
+    proof { assert(partials@.subrange(0, partials@.len() as int) =~= partials@); }
+    out
+}
+
+/// Render a parsed template against the data `data`.
+///
+/// Data that is not an object, or that holds a number that is not a safe
+/// integer, is a type error (spec 3.2, 6), reported before anything is
+/// evaluated.
+pub fn render_prepared(
+    nodes: &Nodes,
+    data: &Value,
+    prepared: &Vec<(String, Option<Nodes>)>,
+) -> (r: Result<String, Error>)
+    ensures
+        !root_ok(*data) ==> r == Err::<String, Error>(Error::Type),
+        root_ok(*data) ==> match r {
+            Ok(s) => eval_nodes(start_env(root_of(*data), pview(prepared@)), view_nodes(*nodes))
+                == Ok::<Seq<char>, Error>(s@),
+            Err(e) => eval_nodes(start_env(root_of(*data), pview(prepared@)), view_nodes(*nodes))
+                == Err::<Seq<char>, Error>(e),
+        },
+{
+    if !check_root(data) {
+        return Err(Error::Type);
+    }
+    match data {
+        Value::Obj(root) => render(root, prepared, nodes),
+        _ => Err(Error::Type),
+    }
+}
 
 /// Read and render a template against the data `data`.
 ///
@@ -39,10 +125,14 @@ pub fn render_source(
                 r == Err::<String, Error>(Error::Type)
             } else {
                 match r {
-                    Ok(s) => eval_nodes(start_env(root_of(*data), partials@), n)
-                        == Ok::<Seq<char>, Error>(s@),
-                    Err(e) => eval_nodes(start_env(root_of(*data), partials@), n)
-                        == Err::<Seq<char>, Error>(e),
+                    Ok(s) => eval_nodes(
+                        start_env(root_of(*data), pparse_seq(srcview(partials@))),
+                        n,
+                    ) == Ok::<Seq<char>, Error>(s@),
+                    Err(e) => eval_nodes(
+                        start_env(root_of(*data), pparse_seq(srcview(partials@))),
+                        n,
+                    ) == Err::<Seq<char>, Error>(e),
                 }
             },
         },
@@ -52,13 +142,8 @@ pub fn render_source(
         Err(e) => return Err(e),
         Ok(nodes) => nodes,
     };
-    if !check_root(data) {
-        return Err(Error::Type);
-    }
-    match data {
-        Value::Obj(root) => render(root, partials, &nodes),
-        _ => Err(Error::Type),
-    }
+    let prepared = prepare_partials(partials);
+    render_prepared(&nodes, data, &prepared)
 }
 
 /// The text of a partial given as bytes (spec 2.0, 4.6.2.1): its characters
@@ -129,24 +214,24 @@ pub fn render_bytes(
         None => return Err(Error::Parse),
     };
     let mut texts: Vec<(String, String)> = Vec::new();
-    proof { assert(pview(texts@) =~= Seq::<(Seq<char>, Seq<char>)>::empty()); }
+    proof { assert(srcview(texts@) =~= Seq::<(Seq<char>, Seq<char>)>::empty()); }
     let mut k = 0;
     while k < partials.len()
         invariant
             k <= partials@.len(),
-            pview(texts@) == pbview(partials@.subrange(0, k as int)),
+            srcview(texts@) == pbview(partials@.subrange(0, k as int)),
         decreases partials@.len() - k,
     {
-        let name = crate::block::string_of_vec(&crate::parse::chars_of(partials[k].0.as_str()));
+        let name = crate::block::string_of_vec(&chars_of(partials[k].0.as_str()));
         let body = match decode_exec(partials[k].1.as_slice()) {
-            Some(t) => crate::block::string_of_vec(&crate::parse::chars_of(t)),
+            Some(t) => crate::block::string_of_vec(&chars_of(t)),
             None => unreadable_partial(),
         };
-        let ghost before = pview(texts@);
+        let ghost before = srcview(texts@);
         texts.push((name, body));
         proof {
             assert(partials@.subrange(0, k as int + 1) =~= partials@.subrange(0, k as int).push(partials@[k as int]));
-            assert(pview(texts@) =~= before.push((partials@[k as int].0@, partial_text(partials@[k as int].1@))));
+            assert(srcview(texts@) =~= before.push((partials@[k as int].0@, partial_text(partials@[k as int].1@))));
             assert(pbview(partials@.subrange(0, k as int + 1))
                 =~= pbview(partials@.subrange(0, k as int)).push((partials@[k as int].0@, partial_text(partials@[k as int].1@))));
         }
@@ -154,14 +239,16 @@ pub fn render_bytes(
     }
     proof {
         assert(partials@.subrange(0, partials@.len() as int) =~= partials@);
-        assert(byte_env(root_of(*data), partials@) == start_env(root_of(*data), texts@));
+        assert(srcview(texts@) =~= pbview(partials@));
+        assert(byte_env(root_of(*data), partials@)
+            == start_env(root_of(*data), pparse_seq(srcview(texts@))));
     }
     render_source(text, data, &texts)
 }
 
 /// The environment a render of byte-given partials starts in.
 pub open spec fn byte_env(root: Seq<(String, Value)>, partials: Seq<(String, Vec<u8>)>) -> Env {
-    Env { root, scopes: Seq::empty(), partials: pbview(partials), stack: Seq::empty() }
+    start_env(root, pparse_seq(pbview(partials)))
 }
 
 } // verus!

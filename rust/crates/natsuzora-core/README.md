@@ -37,7 +37,9 @@ input. The layers, each proved equal to its specification:
   that is not an integer is a `Value::Float`.
 - `api.rs`: the pipeline in the language's order: a template that does not
   read, then bad data (`Type`), then evaluation; `render_bytes` also decodes
-  UTF-8.
+  UTF-8. Partials are parsed once (`prepare_partials`, proved equal to the
+  specification's reading of each source) and `render_prepared` renders a
+  parsed template with them; `include` reads the parsed body.
 - `text.rs`: HTML escaping and decimal integers equal their specifications.
 - `xss.rs`: the Lean `xss_safe` theorem for the evaluation specification. If
   a template and the partials it can read have no `unsecure` node, every `<`,
@@ -57,12 +59,12 @@ decides what a number is (`as_i64`; else an integral `f64` in range is the
 integer it stands for; else `Float`). Everything else about the data is
 checked by the verified `data::check_root`. Trusted: `serde_json`.
 
-It copies the data. Measured on 827 KB of JSON (10,000 records): the copy
-takes about 3.4 ms; rendering every record takes about 1.1 ms; rendering a
-template that reads one field takes about 0.16 ms (the data check, which
-walks all of the data, as it does in the other implementation). So the copy
-is worth avoiding where a render reads little of large data; convert once
-and reuse the `Value` for several renders.
+It copies the data. On komadome-rs's templates and contexts
+(`natsuzora-difftest/examples/komadome_bench.rs`; the outputs are identical
+to the current implementation's), rendering alone takes as long as the
+current implementation, and the copy adds 1 to 3 µs for a page of a few KB
+and about as much as the render for 650 KB (1.8 ms for 10,000 rows). Convert
+once and reuse the `Value` where several renders share the data.
 
 ## Tests
 
@@ -102,9 +104,11 @@ the core agrees with all three.
   every name on it). It exists to make the recursion's measure
   (partials not yet on the stack) well founded, and returns the include
   error. The reachability is argued, not proved.
-- Performance: a partial is parsed each time it is included, and the names
-  in scope are copied when bound. Recursion depth is one frame per node of
-  a node list, so a very long list uses a long stack.
+- Performance: the names in scope are copied when bound, and parsing is
+  about twice as slow as the current implementation (19 komadome-rs
+  templates, 184 KB: 1.2 ms against 0.57 ms, once per run). Recursion depth
+  is one frame per node of a node list, so a very long list uses a long
+  stack.
 - Trusted: Verus and `vstd` (including the `String` / `Vec` specifications),
   and the stable parts of the Rust standard library. Where the core uses one
   that has no specification in `vstd`, a small function states what it relies

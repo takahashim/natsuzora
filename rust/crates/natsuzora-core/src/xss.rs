@@ -9,8 +9,6 @@
 #[cfg(verus_only)]
 use crate::eval::*;
 #[cfg(verus_only)]
-use crate::parse::parse_source;
-#[cfg(verus_only)]
 use crate::text::*;
 #[cfg(verus_only)]
 use crate::types::*;
@@ -74,24 +72,24 @@ pub open spec fn nodes_has_char(ns: SNodes, c: char) -> bool
     }
 }
 
-/// `PartialsSafe`: no partial that reads has an `unsecure` node.
-pub open spec fn partials_safe(ps: Seq<(Seq<char>, Seq<char>)>) -> bool {
-    forall|k: int| 0 <= k < ps.len() ==> match parse_source(#[trigger] ps[k].1) {
-        Ok(b) => no_unsecure_nodes(b),
-        Err(_) => true,
+/// `PartialsSafe`: no partial that parses has an `unsecure` node.
+pub open spec fn partials_safe(ps: Seq<(Seq<char>, Option<SNodes>)>) -> bool {
+    forall|k: int| 0 <= k < ps.len() ==> match (#[trigger] ps[k]).1 {
+        Some(b) => no_unsecure_nodes(b),
+        None => true,
     }
 }
 
-/// `PartialChars`: `c` is in the text of some partial that reads.
-pub open spec fn partials_have_char(ps: Seq<(Seq<char>, Seq<char>)>, c: char) -> bool {
-    exists|k: int| 0 <= k < ps.len() && match parse_source(#[trigger] ps[k].1) {
-        Ok(b) => nodes_has_char(b, c),
-        Err(_) => false,
+/// `PartialChars`: `c` is in the text of some partial that parses.
+pub open spec fn partials_have_char(ps: Seq<(Seq<char>, Option<SNodes>)>, c: char) -> bool {
+    exists|k: int| 0 <= k < ps.len() && match (#[trigger] ps[k]).1 {
+        Some(b) => nodes_has_char(b, c),
+        None => false,
     }
 }
 
 /// A partial found by name is one of the list.
-pub proof fn lemma_find_partial_mem(ps: Seq<(Seq<char>, Seq<char>)>, name: Seq<char>, i: int)
+pub proof fn lemma_find_partial_mem(ps: Seq<(Seq<char>, Option<SNodes>)>, name: Seq<char>, i: int)
     requires find_partial_from(ps, name, i) is Some,
     ensures exists|k: int| 0 <= k < ps.len() && (#[trigger] ps[k]).1 == find_partial_from(ps, name, i)->Some_0,
     decreases ps.len() - i,
@@ -183,24 +181,21 @@ pub proof fn xss_node(env: Env, n: SNode, c: char)
         }
         SNode::Include(name, args) => {
             if !env.stack.contains(name) {
-                if let Some(src) = find_partial(env.partials, name) {
-                    if let Ok(body) = parse_source(src) {
-                        if let Ok(bound) = eval_args(env, args, 0) {
-                            if env.stack.len() < env.partials.len() {
-                                let inner = Env {
-                                    scopes: env.scopes + bound,
-                                    stack: env.stack.push(name),
-                                    ..env
-                                };
-                                lemma_find_partial_mem(env.partials, name, 0);
-                                let k = choose|k: int| 0 <= k < env.partials.len()
-                                    && (#[trigger] env.partials[k]).1 == src;
-                                assert(no_unsecure_nodes(body));
-                                xss_nodes(inner, body, c);
-                                if nodes_has_char(body, c) {
-                                    assert(env.partials[k].1 == src);
-                                    assert(partials_have_char(env.partials, c));
-                                }
+                if let Some(Some(body)) = find_partial(env.partials, name) {
+                    if let Ok(bound) = eval_args(env, args, 0) {
+                        if env.stack.len() < env.partials.len() {
+                            let inner = Env {
+                                scopes: env.scopes + bound,
+                                stack: env.stack.push(name),
+                                ..env
+                            };
+                            lemma_find_partial_mem(env.partials, name, 0);
+                            let k = choose|k: int| 0 <= k < env.partials.len()
+                                && (#[trigger] env.partials[k]).1 == Some(body);
+                            assert(no_unsecure_nodes(body));
+                            xss_nodes(inner, body, c);
+                            if nodes_has_char(body, c) {
+                                assert(partials_have_char(env.partials, c));
                             }
                         }
                     }

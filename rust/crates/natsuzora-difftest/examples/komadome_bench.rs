@@ -12,10 +12,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use natsuzora::{Partials, Template};
-use natsuzora_core::api::render_source;
+use natsuzora_core::api::{prepare_partials, render_prepared, render_source};
 use natsuzora_core::json::from_serde;
 use natsuzora_core::parse::{chars_of, parse_chars};
-use natsuzora_core::types::Value;
 use serde_json::{json, Value as Json};
 
 fn fixtures() -> PathBuf {
@@ -72,6 +71,7 @@ fn main() {
     let mut partial_sources = Vec::new();
     collect(&templates, &templates, &mut partial_sources);
     let old_partials = Partials::new(&templates).unwrap();
+    let prepared = prepare_partials(&partial_sources);
 
     let rows: Vec<Json> = (1..=10_000)
         .map(|i| json!({"id": i, "title": format!("作品<{i}>&"), "author": {"name": format!("著者{i}")}}))
@@ -109,10 +109,7 @@ fn main() {
         // The core: parsed once; the partial is read from the list on each include.
         let nodes = parse_chars(&chars_of(source)).ok().expect("core parses the template");
         let value = from_serde(data);
-        let Value::Obj(root) = &value else { panic!() };
-        let core_out = natsuzora_core::eval::render(root, &partial_sources, &nodes)
-            .ok()
-            .expect("core renders");
+        let core_out = render_prepared(&nodes, &value, &prepared).ok().expect("core renders");
         let same = if core_out == old_out { "same" } else { "DIFFERENT" };
         let via_source = render_source(source, &value, &partial_sources).ok().unwrap();
         assert_eq!(via_source, core_out);
@@ -129,14 +126,13 @@ fn main() {
         let t_all = median(
             || {
                 let v = from_serde(data);
-                let Value::Obj(root) = &v else { panic!() };
-                drop(natsuzora_core::eval::render(root, &partial_sources, &nodes));
+                drop(render_prepared(&nodes, &v, &prepared));
             },
             runs,
         );
         let t_render = median(
             || {
-                drop(natsuzora_core::eval::render(root, &partial_sources, &nodes));
+                drop(render_prepared(&nodes, &value, &prepared));
             },
             runs,
         );
