@@ -62,21 +62,33 @@ CI は、規則 ID の印の過不足（`gen_e5.rb`）、生成物の差（`gen_
 
 ## 構成
 
+読み方（層、読む順序、証明の書き方の約束、ファイルの早見表）は `formal/README.md` にある。
+ここには中身の大まかな内訳だけを置く。
+
 ```
 formal/
+  README.md          コードの読み方
   lakefile.lean
   lean-toolchain
+  Natsuzora.lean     入口（モジュールを読み込む順に並べたもの）
   Natsuzora/
+    Spec/            規範の定義だけ（「参照仕様 `Spec/` と規則 ID」）
     Value.lean       値（§3）、真偽判定、文字列化
     Lexer.lean       字句と空白制御（§2、§4.3、§4.5.4）
     Parser.lean      構文解析（bnf.md）、ブロックの対応
     Eval.lean        評価、スコープ（§4.4〜§4.6、§5）、入口 `render`
     Error.lean       エラーの型（§6）
-  Spec/              参照仕様（定義だけ。「参照仕様 `Spec/` と規則 ID」）
-  Proofs/            性質の証明
+    *Proofs.lean など 証明（`Proofs`、`LexProofs`、`ParseTag`、`ParseBlocks`、
+                       `TrimProofs`、`SemanticsProofs`、`BnfLang`、`BnfForward` など）
+    Theorems.lean    主張だけの入口。`Audit.lean` が公理を調べる
+    Contract/        Contract の実装と証明（`spec/contract-formal.md`）
   Worker/Main.lean   Lean ワーカー
   Enum/Main.lean     全列挙のケースを JSONL で書き出す
 ```
+
+`Spec/` の定義が、規則の印のある範囲の規範であり（「位置づけ」）、実装の関数はそれと
+一致することを証明する。証明に詳しくない人は、`Theorems.lean` の主張と `Spec/` の定義だけを
+読めば、証明されている性質が分かる。
 
 照合は difftest のドライバで行い、Ruby 側に別のハーネスを置かない。
 比較規則の実装を1か所にするためである。
@@ -371,9 +383,9 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 | ID | 確認する規則 | `spec.md` | Lean で読む箇所 | 境界例（共有テスト） |
 |----|--------------|-----------|-----------------|----------------------|
 | `lex.text-verbatim` | テキストは、そのまま出力する | §4.3 | `Spec/Eval.lean:27` Eval.text | basic.json「plain text」 |
-| `lex.delimiter-escape` | `{[` は、デリミタエスケープ `{[{]}` としてだけテキストに現れる。テキストが 2 つ続かない（最長一致） | §2.3 | `LexGrammar.lean:26` WFToksF<br>`Spec/Lex.lean:10` encText<br>`LexProofs.lean:504` tokenize_iff<br>`Spec/Lex.lean:54` WFToks<br>`Spec/Lex.lean:48` TokOk<br>`Spec/Lex.lean:24` unlex<br>`Spec/Lex.lean:20` unlexTok<br>`Spec/Lex.lean:16` tagBody | delimiter_escape.json「consecutive escapes」 |
+| `lex.delimiter-escape` | `{[` は、デリミタエスケープ `{[{]}` としてだけテキストに現れる。テキストが 2 つ続かない（最長一致） | §2.3 | `LexGrammar.lean:26` WFToksF<br>`Spec/Lex.lean:10` encText<br>`LexProofs.lean:509` tokenize_iff<br>`Spec/Lex.lean:54` WFToks<br>`Spec/Lex.lean:48` TokOk<br>`Spec/Lex.lean:24` unlex<br>`Spec/Lex.lean:20` unlexTok<br>`Spec/Lex.lean:16` tagBody | delimiter_escape.json「consecutive escapes」 |
 | `lex.tag-end` | タグは最初の `]}` で終わる | §2.3 | `Spec/Lex.lean:27` NoClose<br>`LexGrammar.lean:19` TokOkF | comment.json「comment terminates at first close delimiter」 |
-| `lex.unclosed-tag` | 閉じていないタグは構文エラー | §6 | `LexProofs.lean:504` tokenize_iff | errors.json「unclosed tag open at end of input」 |
+| `lex.unclosed-tag` | 閉じていないタグは構文エラー | §6 | `LexProofs.lean:509` tokenize_iff | errors.json「unclosed tag open at end of input」 |
 | `trim.dash-flag` | タグ本体の先頭と末尾の `-` は、空白制御の指定 | §4.3 | `Spec/Lex.lean:44` SplitSpec<br>`PrimSpec.lean:616` splitTrim_iff<br>`Spec/Lex.lean:34` DashLeft<br>`Spec/Lex.lean:39` DashRight | whitespace_control.json「variable trim both」 |
 | `lex.comment-skipped` | コメントは項目にならない | §4.5.4 | `TrimSpec.lean:134` isCommentInner<br>`TrimSpec.lean:142` leftRev<br>`Spec/Trim.lean:40` IsCommentTag | comment.json「comment is ignored」 |
 | `trim.left` | 左 trim：直前のテキストの、同じ行の末尾の空白を削る | §4.3.1 | `Spec/Trim.lean:23` LeftTrimSpec<br>`TrimSpec.lean:142` leftRev | whitespace_control.json「variable trim before」<br>whitespace_control.json「variable left trim no-op when non-whitespace before tag」 |
@@ -443,7 +455,7 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 |----|--------------|-----------|-----------------|----------------------|
 | `include.dup-args` | 同じ引数名を 2 回書くと、構文エラー | §4.6.2.1 `bnf.md` (3) | `Spec/Grammar.lean:57` TagGram<br>`Spec/Grammar.lean:51` ArgsGram | include.json「duplicate include arguments are a syntax error」 |
 | `include.name` | `include` の名前は、`/` で始まり、名前セグメントを `/` でつないだもの | §2.1 §4.5.5 | `Spec/Grammar.lean:40` NameGram<br>`Spec/Grammar.lean:20` IsNameSeg | include.json「include name cannot end with a slash」<br>include.json「include name must start with a slash」 |
-| `include.name-segment` | 名前の各部分は、予約語でもよい。`_` 始まりにはできない | §2.2 §4.5.5 | `Spec/Grammar.lean:40` NameGram<br>`Spec/Grammar.lean:20` IsNameSeg<br>`Proofs.lean:993` includeName_accepts_reserved | include.json「include name segment may be the reserved word true」<br>include.json「include name segment cannot start with underscore」 |
+| `include.name-segment` | 名前の各部分は、予約語でもよい。`_` 始まりにはできない | §2.2 §4.5.5 | `Spec/Grammar.lean:40` NameGram<br>`Spec/Grammar.lean:20` IsNameSeg<br>`Proofs.lean:999` includeName_accepts_reserved | include.json「include name segment may be the reserved word true」<br>include.json「include name segment cannot start with underscore」 |
 | `include.arg-name` | 引数名には、予約語を使えない | §2.2 | `Spec/Grammar.lean:45` ArgGram<br>`Spec/Grammar.lean:24` IsIdent | include.json「include argument name cannot be a reserved word」 |
 | `include.cycle` | 呼び出し中の名前の `include` は、循環参照（Include エラー） | §4.6.3 | `Spec/Eval.lean:61` Eval.include_cycle | include.json「self include is a cycle」 |
 | `include.missing` | パーシャルが見つからなければ、Include エラー | §4.6.1 | `Spec/Eval.lean:63` Eval.include_missing | include.json「include of a missing partial is an include error」 |

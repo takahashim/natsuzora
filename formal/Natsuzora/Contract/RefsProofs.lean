@@ -2,7 +2,9 @@ import Natsuzora.Contract.Validate
 import Natsuzora.Contract.ValidateProofs
 import Natsuzora.Spec.ContractValidate
 
-/-! 型参照の到達性の確認（`refsCheck`）が、仕様（`RefsAvailable`）と一致する。 -/
+/-! 型参照の到達性の確認（`refsCheck`）が、仕様（`RefsAvailable`）と一致する。
+
+結論は `refsCheck_iff`（`Audit.lean` の検査対象）。`refsGo` の健全性から示す。 -/
 
 namespace Natsuzora.Contract
 

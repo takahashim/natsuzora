@@ -3,7 +3,10 @@ import Natsuzora.Contract.ParseProofs
 import Natsuzora.Contract.ValidateProofs
 import Natsuzora.Contract.Run
 
-/-! Natsuzora Contract の主な定理（`spec/contract-formal.md`）。 -/
+/-! Natsuzora Contract の主な定理（`spec/contract-formal.md`）。
+
+本体の主張はここに集める。証明を読みたくない人は、対応する `Spec/Contract*.lean` の定義と
+あわせて、ここから読めばよい。 -/
 
 namespace Natsuzora.Contract
 

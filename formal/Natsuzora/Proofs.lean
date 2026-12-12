@@ -1,6 +1,12 @@
 import Natsuzora.Eval
 
-/-! 証明する性質（`spec/formal.md` の「証明する性質」）。 -/
+/-! 証明する性質（`spec/formal.md` の「証明する性質」）。
+
+実装（`Eval.lean` など）についての小さな性質を、`spec.md` の節ごとに集めたファイル。
+真偽判定、文字列化、エスケープ、trim、字句、include の順。後続の証明ファイル
+（`LexProofs.lean`、`ParseTag.lean` など）は、ここの補題を使うことがある。
+
+まず定理の主張と、その説明だけを順に読めばよい。`:= by` の証明本体は監査用に置いてある。 -/
 
 namespace Natsuzora
 

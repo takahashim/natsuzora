@@ -1,7 +1,10 @@
 import Natsuzora.Semantics
 import Natsuzora.RenderInclude
 
-/-! 実装の評価（`renderLevel`）と参照仕様（`Semantics.lean`）の一致（`spec/formal.md` の E2）。 -/
+/-! 実装の評価（`renderLevel`）と参照仕様（`Semantics.lean`）の一致（`spec/formal.md` の E2）。
+
+結論は `renderLevel_iff_eval`。方向は 2 つある：仕様から実装へ（`eval_impl`）と、
+実装から仕様へ（`spec_all`）。以降のファイルは、この一致を使って性質を示す。 -/
 
 namespace Natsuzora
 

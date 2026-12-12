@@ -63,3 +63,13 @@ import Natsuzora.Contract.Theorems
 import Natsuzora.Contract.RefsProofs
 import Natsuzora.ContractBnfProofs
 import Natsuzora.ContractCleanProofs
+
+/-! Natsuzora 形式仕様の入口。モジュールを読み込む順に並べてある（import はファイルの先頭に置く決まりのため、この説明は末尾にある）。
+
+層は 3 つある。
+- `Natsuzora.Spec.*`：規範となる定義だけ（定理はない。`check_spec.rb` が閉じていることを検査する）。
+- 実装（`Lexer`、`Parser`、`Eval` など）：そのまま実行できる全域関数で書く。
+- 証明（`*Proofs.lean`、`*Spec.lean`、`_iff` の定理）：実装と `Spec/` の一致を示す。
+
+主張だけの入口は `Natsuzora/Theorems.lean` と `Natsuzora/Contract/Theorems.lean`。
+読み方、用語、ファイルの早見表は `README.md`、意味論の説明は `spec/formal.md` と `spec/contract-formal.md`。 -/

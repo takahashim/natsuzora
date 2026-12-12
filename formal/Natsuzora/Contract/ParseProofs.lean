@@ -1,10 +1,17 @@
 import Natsuzora.Contract.Parse
 import Natsuzora.Spec.ContractParse
 
+/-! 構文解析（`Contract/Parse.lean`）と文法（`Spec/ContractParse.lean`）の一致。最後の `parse_iff` が結論。
+
+`_sound` は「解析器が成功すれば文法に合う」、逆向きは `_complete`。証明は、燃料についての帰納法と
+相互帰納法で進む（各節の見出し参照）。定理の主張だけを追えば流れが分かり、証明の細部は監査用である。 -/
+
 namespace Natsuzora.Contract
 
 set_option linter.unusedSimpArgs false
 set_option linter.deprecated false
+
+/-! ### 小さい解析器の健全性 -/
 
 theorem lineEnd_sound (ts r : List Tok) (h : lineEnd ts = some r) : ∃ le, ts = le ++ r ∧ LineEnd le := by
   unfold lineEnd at h
@@ -68,6 +75,8 @@ theorem foldEntries_sound : ∀ (es : List Entry) (c x : Props), foldEntries es 
           exact ⟨e', he', hen⟩
         simpa using Fold.cons m n a b es c' x' (foldEntries_sound es c' x' hf) hn
 
+
+/-! ### 燃料についての帰納法（健全性） -/
 
 /-- 燃料 `n` の関数が、すべて、仕様に対して健全である。 -/
 def SoundAll (n : Nat) : Prop :=
@@ -256,6 +265,8 @@ theorem sound_all : ∀ n, SoundAll n := by
       field_sound_step n ih, lines_sound_step n ih⟩
 
 
+/-! ### 小さい解析器の完全性と「直後に来てよいトークン」 -/
+
 /-- 型の直後に来てよいトークン：行末、ファイルの終わり、矢印。 -/
 def FollowT (r : List Tok) : Prop :=
   r = [] ∨ (∃ r', r = .newline :: r') ∨ (∃ r', r = .comment :: r') ∨ (∃ r', r = .arrow :: r')
@@ -306,6 +317,8 @@ theorem foldEntries_complete : ∀ (es : List Entry) (c x : Props), Fold es c x 
     rw [if_neg hd, foldEntries_complete es c x hf]
     simp
 
+
+/-! ### 完全性の準備：頭のトークンと止まる位置 -/
 
 /-- `lines` が止まる位置：ファイルの終わり、コメントだけ、`}`、または、行末のない最後のフィールド。 -/
 def LinesStop (r : List Tok) : Prop :=
@@ -375,6 +388,8 @@ theorem lines_stop_rbrace (r : List Tok) (n : Nat) (hs : ∃ r', r = .rbrace :: 
   obtain ⟨r', rfl⟩ := hs
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
   simp [lines, lineEnd]
+
+/-! ### 完全性（相互帰納） -/
 
 mutual
   theorem typeP_complete : ∀ {pre : List Tok} {c x : Ty}, TypeP pre c x → ∀ (r : List Tok) (n : Nat),
@@ -511,6 +526,8 @@ theorem lines_complete {pre : List Tok} {es : List Entry} (h : LinesP pre es) (r
   linesP_complete LinesStop lines_stop h r n hs hn
 
 
+/-! ### 名前の重複と型参照 -/
+
 theorem nodupNames_iff : ∀ xs : List String, nodupNames xs = true ↔ xs.Nodup
   | [] => by simp [nodupNames]
   | x :: xs => by
@@ -585,6 +602,8 @@ theorem refsDefined_iff (d : Doc) : d.refsDefined = true ↔ Doc.RefsDefined d :
     · exact (Ty.refsDefined_iff _ _).mpr fun k hk => h2 n f k hnf (.inl hk)
     · exact (Ty.refsDefined_iff _ _).mpr fun k hk => h2 n f k hnf (.inr ⟨x, hx, hk⟩)
 
+
+/-! ### 文書全体の健全性 -/
 
 theorem typeDoc_cond (m : Option Marker) (x c : Props) :
     (⟨m, if (m == some Marker.added) = true then x else c,
@@ -734,6 +753,8 @@ theorem parseTokens_sound (ts : List Tok) (d : Doc) (h : parseTokens ts = some d
       · cases h
 
 
+/-! ### 文書全体の完全性の準備 -/
+
 theorem typeDefP_head : ∀ {d : List Tok} {t : String × TypeDoc}, TypeDefP d t →
     ∃ tk d', d = tk :: d' ∧ (tk = .plus ∨ tk = .minus ∨ tk = .star ∨ tk = .ident "type")
   | _, _, .mk m nm bs es c x _ _ _ => by
@@ -856,6 +877,8 @@ theorem typesLoop_complete {t1 : List Tok} {types : List (String × TypeDoc)} (h
     rw [hne]
     simp only [hst, if_true, hdef, e1, ih']
 
+
+/-! ### 完全性：行の分割から文書全体へ -/
 
 theorem lines_split : ∀ {pre : List Tok} {es : List Entry}, LinesP pre es →
     ∃ b pre', LinesP b [] ∧ pre = b ++ pre' ∧ LinesP pre' es ∧ (pre' = [] ∨ ∃ f e x, FieldP f e ∧ pre' = f ++ x)

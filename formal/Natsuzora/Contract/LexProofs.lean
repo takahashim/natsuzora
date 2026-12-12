@@ -1,7 +1,10 @@
 import Natsuzora.Contract.Lex
 import Natsuzora.Spec.ContractLex
 
-/-! 字句解析（`Contract/Lex.lean`）が、字句規則（`Spec/ContractLex.lean`）と一致する：`lex cs = some ts ↔ Lexes cs ts`。 -/
+/-! 字句解析（`Contract/Lex.lean`）が、字句規則（`Spec/ContractLex.lean`）と一致する：`lex cs = some ts ↔ Lexes cs ts`。
+
+結論は `lex_iff`。文字の分類の一致から始め、`lexGo` の健全性と完全性を示す。
+燃料 `n` が入力の長さ以上あれば結果は燃料によらない、という形で書く。 -/
 
 namespace Natsuzora.Contract
 

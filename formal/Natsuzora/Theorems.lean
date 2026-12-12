@@ -6,7 +6,10 @@ import Natsuzora.BnfForward
 /-! 実装と参照仕様（`Spec/`）の一致と、参照仕様の上の主な性質を、主張だけ並べる。
 
 ここに並ぶ定理の主張に現れる名前は、実装の `render`、`renderBytes`、`tokenize`、`applyTrim`、`parse` と、
-`Spec/` の定義だけである。証明は各ファイルにある。`Audit.lean` が、この一覧の公理を調べる。 -/
+`Spec/` の定義だけである。証明は各ファイルにある。`Audit.lean` が、この一覧の公理を調べる。
+
+証明の本文を読みたくない人は、このファイルの主張と、対応する `Spec/` の定義だけを読めばよい。
+読み方と用語は `formal/README.md` にまとめた。 -/
 
 namespace Natsuzora
 

@@ -1,7 +1,12 @@
 import Natsuzora.LexGrammar
 import Natsuzora.Proofs
 
-/-! 字句解析と字句の文法の一致（`spec/formal.md` の段階 6）。 -/
+/-! 字句解析と字句の文法の一致（`spec/formal.md` の段階 6）。
+
+結論は最後の `tokenize_iff`：実装の `tokenize` が成功するのは、字句規則に合うトークン列
+（`LexGrammar.lean` の `WFToksF`）を元の文字列に戻したものに限るときで、ちょうどそのときである。
+前半はテキストの書き出し `encText` の補題、後半は字句解析の健全性（`lex_sound`）と完全性（`lex_complete`）。
+主張だけを追えば、`tokenize_iff` の意味が分かる。 -/
 
 namespace Natsuzora
 
