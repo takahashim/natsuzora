@@ -114,9 +114,13 @@ the core agrees with all three.
   the structure of the data (see above), and parsing is
   about 8% slower than the current implementation (19 komadome-rs templates,
   184 KB: 0.66 ms against 0.62 ms, once per run; `parse_profile` in
-  `natsuzora-difftest/examples` shows where the time goes). Recursion depth
-  is one frame per node of a node list, so a very long list uses a long
-  stack.
+  `natsuzora-difftest/examples` shows where the time goes).
+- Stack: a list of nodes is walked, rendered, audited and dropped node by
+  node, so a long run of nodes (200,000 in `natsuzora/tests/long_templates.rs`,
+  on a 256 KB stack) does not use the stack. Nesting does: each level of
+  `if`, `unless`, `each` or `include` takes stack frames, so a template
+  nested tens of thousands deep (as in the implementation before the core)
+  would overflow it.
 - Trusted: Verus and `vstd` (including the `String` / `Vec` specifications),
   and the stable parts of the Rust standard library. Where the core uses one
   that has no specification in `vstd`, a small function states what it relies

@@ -43,14 +43,42 @@ pub fn audit_node(n: &Node) -> (r: bool)
     }
 }
 
-/// `no_unsecure_nodes`, executable.
+/// `no_unsecure_nodes`, executable, one node after the other (a long list
+/// must not use a stack frame for each node).
 pub fn audit_nodes(ns: &Nodes) -> (r: bool)
     ensures r == no_unsecure_nodes(view_nodes(*ns)),
     decreases *ns, 0int,
 {
-    match ns {
-        Nodes::Nil => true,
-        Nodes::Cons(h, t) => audit_node(&**h) && audit_nodes(&**t),
+    let mut cur: &Nodes = ns;
+    loop
+        invariant
+            *cur == *ns || decreases_to!(*ns => *cur),
+            no_unsecure_nodes(view_nodes(*ns)) == no_unsecure_nodes(view_nodes(*cur)),
+        decreases *cur,
+    {
+        match cur {
+            Nodes::Nil => {
+                proof {
+                    reveal_with_fuel(no_unsecure_nodes, 2);
+                    reveal_with_fuel(view_nodes, 2);
+                }
+                return true;
+            }
+            Nodes::Cons(h, t) => {
+                proof {
+                    reveal_with_fuel(no_unsecure_nodes, 2);
+                    reveal_with_fuel(view_nodes, 2);
+                    assert(decreases_to!(*cur => **h));
+                    assert(decreases_to!(*ns => **h));
+                    assert(decreases_to!(*cur => **t));
+                    assert(decreases_to!(*ns => **t));
+                }
+                if !audit_node(&**h) {
+                    return false;
+                }
+                cur = &**t;
+            }
+        }
     }
 }
 
