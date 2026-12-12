@@ -61,8 +61,8 @@ pub struct Template {
     /// The names its `include` tags give.
     includes: Vec<String>,
     partials: Option<Partials>,
-    /// The parse of `source` by this crate's own parser, made when the AST
-    /// or the details of an error are asked for.
+    /// The AST with locations, built when it or the details of an error are
+    /// asked for.
     legacy: std::sync::OnceLock<std::result::Result<ast::Template, ParseError>>,
 }
 
@@ -153,11 +153,11 @@ impl Template {
     ///
     /// # Panics
     ///
-    /// If this crate's own parser rejects a template the verified core
-    /// accepted, which the differential tests say does not happen.
+    /// If the AST cannot be built from a template the verified core accepted,
+    /// which the differential tests say does not happen.
     pub fn ast(&self) -> &ast::Template {
         self.legacy_ast()
-            .expect("the verified parser accepts only templates this parser accepts")
+            .expect("the AST of a template the verified parser accepts can be built")
     }
 }
 
@@ -231,7 +231,7 @@ mod tests {
     fn test_parse_error_keeps_location() {
         let e = parse_error("あ\n  {[ $ ]}".as_bytes());
         assert_eq!(e.kind, ParseErrorKind::Syntax);
-        assert_eq!(e.message, "Unexpected character: '$'");
+        assert!(e.message.contains("Unexpected character '$'"), "{}", e.message);
         assert_eq!((e.location.line, e.location.column), (2, 6));
     }
 

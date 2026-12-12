@@ -5,6 +5,7 @@
 //! runs to the first `]}`; `{[{]}` is a literal `{[` in text; a leading
 //! and a trailing `-` in a tag are the trim marks.
 
+#[cfg(verus_only)]
 use crate::types::*;
 use vstd::prelude::*;
 

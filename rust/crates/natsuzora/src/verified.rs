@@ -2,11 +2,9 @@
 //!
 //! Templates are parsed and rendered by the core, whose parser and
 //! evaluator are proved equal to the Lean specification. This crate keeps
-//! its own parser and renderer for two uses only: the public AST with
-//! locations (`Template::ast`, used by `natsuzora-contract`), and the
-//! details of an error (line and column, the name of an undefined variable,
-//! the include trace). What is accepted, and the kind of every error, is
-//! the core's.
+//! its own renderer for the details of a runtime error (line and column, the
+//! name of an undefined variable, the include trace). What is accepted, and the
+//! kind of every error, is the core's.
 
 use crate::ast::{Location, ParseError};
 use crate::error::NatsuzoraError;

@@ -12,11 +12,22 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   the Lean specification (`formal/`) for every input, and which is checked
   against the Lean worker, the Ruby implementation and the shared tests
   (`rust/crates/natsuzora-core/README.md`). What is accepted, the output and
-  the class of every error are the core's. The public API is unchanged. This
-  crate's own parser and renderer remain for the AST with locations
-  (`Template::ast`, used by `natsuzora-contract`) and for the details of an
-  error (line and column, the name of an undefined variable, the include
-  trace); they run only when the AST or an error is asked for.
+  the class of every error are the core's. The public API is unchanged.
+- Rust: the old lexer and parser are removed. `ast::parse` and
+  `Template::ast` (the AST with locations, used by `natsuzora-contract`) are
+  built from what the core parsed, with the same nodes and the same locations
+  (checked against the old parser on the shared tests and on generated and
+  random templates). This crate's own renderer remains, for the details of a
+  runtime error (line and column, the name of an undefined variable, the
+  include trace); it runs only after the core reports an error.
+- Rust: the messages of syntax errors are reworded, and say where and what is
+  wrong without the old parser's internal token names: for example
+  `Expected 'as', got ']}'` for `Expected KwAs, got Close`, and
+  `'{[#if]}' block is never closed` (at the block's opening, not at the end of
+  the input) for `Unexpected token: Eof`. The kind of error (`ParseError`,
+  `ParseErrorKind::Syntax` or `ReservedWord`) is unchanged. When a template
+  has several errors, the one reported may be another than before: the first
+  tag that does not read, in order, rather than the first lexical error.
 - Rust: the minimum Rust version is 1.85 (it was 1.77), for `vstd`, which
   `natsuzora-core` builds on.
 - Rust: rendering reads the data into the core's value first (borrowing its

@@ -14,6 +14,7 @@ pub mod corpus;
 pub mod env;
 pub mod generator;
 pub mod legacy;
+pub mod noise;
 pub mod runner;
 pub mod worker;
 
