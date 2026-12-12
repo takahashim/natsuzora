@@ -15,7 +15,7 @@
 use crate::ast::{AstNode, Location};
 use crate::error::{NatsuzoraError, Result};
 use crate::partials::Reached;
-use crate::{Partials, Template};
+use crate::{Partials, Refusal, Template};
 use natsuzora_core::audit::{audit_nodes, Checked};
 
 /// A template with no `unsecure` output, whose partials are all read and
@@ -65,9 +65,11 @@ impl CheckedTemplate {
     /// Render the template with the given JSON data, if the partials it can
     /// reach have no `unsecure` output either.
     pub fn render(&self, data: &serde_json::Value) -> Result<String> {
-        self.template.run(data, natsuzora_core::audit::render_checked, |refused, held| match refused {
-            Checked::Unsecure(which) => self.partial_rejection(which, held),
-            Checked::Failed(kind) => self.template.explain(data, kind),
+        self.template.run(data, |nodes, value, prepared| {
+            natsuzora_core::audit::render_checked(nodes, value, prepared).map_err(|refused| match refused {
+                Checked::Unsecure(which) => Refusal::Unsecure(which),
+                Checked::Failed(failed) => Refusal::Failed(failed),
+            })
         })
     }
 
@@ -75,11 +77,13 @@ impl CheckedTemplate {
     pub fn ast(&self) -> &crate::ast::Template {
         self.template.ast()
     }
+}
 
+impl Template {
     /// The error for the partial the core found `unsecure` output in (the
     /// index is into the partials it was given, which are `held`).
-    fn partial_rejection(&self, which: Option<usize>, held: &[Reached]) -> NatsuzoraError {
-        let (Some(partials), Some((name, _))) = (&self.template.partials, which.and_then(|k| held.get(k)))
+    pub(crate) fn partial_rejection(&self, which: Option<usize>, held: &[Reached]) -> NatsuzoraError {
+        let (Some(partials), Some((name, _))) = (&self.partials, which.and_then(|k| held.get(k)))
         else {
             return unlocated();
         };
