@@ -1,0 +1,123 @@
+# natsuzora-core
+
+The renderer of Natsuzora, written so that Verus checks it. Unlike the
+mirror models in `rust/proofs/`, the proofs here are about the code
+that runs: `cargo build` erases the proof annotations and compiles the
+same functions Verus verified.
+
+```text
+cargo verus verify -p natsuzora-core     # needs cargo-verus (see .github/workflows/verus.yml)
+cargo test -p natsuzora-core
+```
+
+## What is proved
+
+`api::render_source(src, root)` runs the whole pipeline, and the result is
+proved equal to the composition of the specification functions, for every
+input. The layers, each proved equal to its specification:
+
+- `lex.rs`: splitting the source into text and tags (`{[{]}` escape, the
+  first `]}` ends a tag, trim marks). Port of `lex` in `Lexer.lean`.
+- `trim.rs`: whitespace control and the removal of comments. Port of
+  `applyTrim` in `Lexer.lean`.
+- `tag.rs`: reading the inside of a tag (variables, `unsecure`, `if` /
+  `else` / `unless` / `each`, `include` with its arguments). Port of
+  `parseTag` in `Parser.lean`.
+- `block.rs`: matching blocks and building the tree. Port of `PState` and
+  `parse` in `Parser.lean`.
+- `eval.rs`: evaluation. Name resolution (innermost scope first, then the
+  root; first key wins), truthiness, the modifier table, `each` with its
+  shadowing check, the error that comes first, and `include`: the cycle
+  check, the missing partial, a partial that does not parse, the arguments
+  resolved in the caller's scope before any is bound, and the body rendered
+  with the partial's name on the stack. Port of `Spec/Prim.lean` and
+  `Spec/Eval.lean`, as functions since evaluation is deterministic.
+- `data.rs`: the data check (spec 3.2): the root is an object and every number
+  is an integer in -(2^53-1)..=2^53-1. Port of `RootOk` / `ValueOk`. A number
+  that is not an integer is a `Value::Float`.
+- `api.rs`: the pipeline in the language's order: a template that does not
+  read, then bad data (`Type`), then evaluation; `render_bytes` also decodes
+  UTF-8. Partials are parsed once (`prepare_partials`, proved equal to the
+  specification's reading of each source) and `render_prepared` renders a
+  parsed template with them; `include` reads the parsed body.
+- `text.rs`: HTML escaping and decimal integers equal their specifications.
+- `xss.rs`: the Lean `xss_safe` theorem for the evaluation specification. If
+  a template and the partials it can read have no `unsecure` node, every `<`,
+  `>`, `"`, `'` in the output is written in the template text or in a
+  partial's text.
+
+The specification of the tree uses `Seq<char>` mirrors of the AST
+(`SNode`), since a spec cannot build a `String`; `view_node` relates an
+executable node to its mirror.
+
+## Reading `serde_json` data
+
+`json::from_serde` (feature `serde_json`, on by default) turns a
+`serde_json::Value` into the core's `Value`. It is not verified and does not
+parse or print JSON: it reads the data as `serde_json` gives it, and only
+decides what a number is (`as_i64`; else an integral `f64` in range is the
+integer it stands for; else `Float`). Everything else about the data is
+checked by the verified `data::check_root`. Trusted: `serde_json`.
+
+The core's `Value` borrows the strings of the `serde_json` value (`Value<'a>`
+holds `&'a str`), so reading it allocates only the arrays and the objects.
+Against the implementation before the core, on komadome-rs's pages
+(`cargo bench -p natsuzora --bench engine`), a render takes 6 to 22% longer
+(0.3 to 1 µs on a page of a few KB; 0.5 ms on 10,000 rows). The rest is
+those allocations. Reading the `serde_json` value without copying it would
+remove them; it needs the specification and the proofs to be stated over an
+abstraction of the data, which has not been done.
+
+## Tests
+
+`tests/shared.rs` runs the repository's shared cases (`tests/*.json`)
+against the verified renderer, partials included, through `json::from_serde`.
+Skipped: hex-byte templates and partials (the difftest harness runs those).
+
+## Differential tests
+
+`natsuzora-difftest/tests/core_differential.rs` runs the core (`run_core` in
+`runner.rs`, which also does the data check and the UTF-8 check) against the
+Rust and Ruby implementations and the Lean worker:
+
+- generated well-formed templates (the harness's usual generator);
+- all shared tests, hex-byte cases and non-integer data included (373);
+- "noise" templates: random sequences of valid and malformed tags with
+  partials, so that acceptance and rejection, every kind of error, include
+  cycles and shadowing are compared too.
+
+Run with `NATSUZORA_DIFFTEST_LEAN_CMD=formal/.lake/build/bin/worker` to
+include Lean; `PROPTEST_CASES=50000` for more. At 20,000 to 50,000 cases each,
+the core agrees with all three.
+
+## What is not (yet)
+
+- Invalid UTF-8 (spec 2.0) is handled: `render_bytes` takes the template and
+  the partials as bytes, decodes them with the standard library, and is proved
+  to report a template that is not valid UTF-8 as a syntax error and to read
+  a partial that is not as `{[`.
+- The checked-template audit.
+- The agreement of the specification functions with the Lean relations is
+  by port and review, not by proof. It is checked by the shared tests and
+  by the differential tests below.
+- One branch of the `include` specification is a guard that cannot be
+  reached: when the stack is as long as the list of partials (the stack
+  holds distinct names of listed partials, so a further `include` finds
+  every name on it). It exists to make the recursion's measure
+  (partials not yet on the stack) well founded, and returns the include
+  error. The reachability is argued, not proved.
+- Performance: the names in scope are copied when bound, a render copies
+  the structure of the data (see above), and parsing is
+  about 8% slower than the current implementation (19 komadome-rs templates,
+  184 KB: 0.66 ms against 0.62 ms, once per run; `parse_profile` in
+  `natsuzora-difftest/examples` shows where the time goes). Recursion depth
+  is one frame per node of a node list, so a very long list uses a long
+  stack.
+- Trusted: Verus and `vstd` (including the `String` / `Vec` specifications),
+  and the stable parts of the Rust standard library. Where the core uses one
+  that has no specification in `vstd`, a small function states what it relies
+  on and the body is the standard call: today that is `decode_exec`
+  (`core::str::from_utf8`, accepting exactly RFC 3629's byte sequences) and
+  `block::string_of_vec` (collecting characters into a `String`). The
+  decision is that stable standard-library behavior is part of the trusted
+  base and is not re-proved.

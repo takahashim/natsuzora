@@ -1,0 +1,44 @@
+name: Verus proofs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "rust/crates/natsuzora-core/**"
+      - ".github/workflows/verus.yml"
+
+concurrency:
+  group: verus-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned: natsuzora-core is known to verify with this release, which
+  # asks for the Rust toolchain below (see its version.json). The vstd
+  # version in rust/crates/natsuzora-core/Cargo.toml is the one that
+  # ships with this release.
+  VERUS_RELEASE: 0.2026.11.02.8bf68ee
+  VERUS_RUST: 1.99.1
+
+jobs:
+  verus:
+    name: Verus
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust for Verus
+        run: rustup toolchain install ${{ env.VERUS_RUST }} --profile minimal
+
+      - name: Install Verus
+        run: |
+          curl -sSfL -o verus.zip "https://github.com/verus-lang/verus/releases/download/release/${VERUS_RELEASE}/verus-${VERUS_RELEASE}-x86-linux.zip"
+          unzip -q verus.zip -d "$RUNNER_TEMP/verus"
+          echo "$(dirname "$(find "$RUNNER_TEMP/verus" -name verus -type f | head -1)")" >> "$GITHUB_PATH"
+
+      - name: Verify natsuzora-core
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.VERUS_RUST }}
+        working-directory: rust
+        run: cargo verus verify -p natsuzora-core

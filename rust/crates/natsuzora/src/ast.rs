@@ -1,11 +1,10 @@
-//! Hand-written Lexer + Parser for Natsuzora templates.
+//! The AST of a Natsuzora template, with locations.
 //!
-//! Pipeline: source → Lexer (with whitespace control and comments) → Token[] → Parser → AST
+//! Parsing is done by the verified core (`natsuzora-core`); `build` makes the
+//! AST from what it read, and `diagnose` says why a template does not parse.
 
-mod lexer;
-mod parser;
-mod token;
-mod trim;
+mod build;
+mod diagnose;
 
 use std::error::Error;
 
@@ -247,24 +246,17 @@ fn is_reserved_word(word: &str) -> bool {
     RESERVED_WORDS.contains(&word)
 }
 
-/// Validate an identifier (not reserved, not starting with underscore).
-fn validate_identifier(name: &str, location: Location) -> Result<(), ParseError> {
-    if is_reserved_word(name) {
-        return Err(ParseError::reserved_word(name, location));
-    }
-    if name.starts_with('_') {
-        return Err(ParseError::underscore_identifier(name, location));
-    }
-    Ok(())
-}
-
 // ============================================================================
 // Parsing (public API)
 // ============================================================================
 
 /// Parse a template source string into an AST.
+///
+/// The template is read by the verified core (`natsuzora-core`); this builds the
+/// AST with locations from what it read. If the template does not parse, the
+/// error says where and why.
 pub fn parse(source: &str) -> Result<Template, ParseError> {
-    parser::parse(lexer::tokenize(source)?)
+    build::parse(source)
 }
 
 // ============================================================================
@@ -326,7 +318,9 @@ mod tests {
         let err = parse("かな{[{]}{[#each xs as x]}{[ x ]}")
             .unwrap_err()
             .to_string();
-        assert!(err.contains("line 1, column 32"), "{err}");
+        // The block that is never closed is reported where it is opened.
+        assert!(err.contains("line 1, column 11"), "{err}");
+        assert!(err.contains("never closed"), "{err}");
     }
 
     #[test]

@@ -63,3 +63,29 @@ pub fn canonical_error(error: &NatsuzoraError) -> String {
         NatsuzoraError::WithIncludeTrace { source, .. } => canonical_error(source),
     }
 }
+
+/// Renders a case with the verified core (`natsuzora-core`), normalizing the
+/// result. The core does everything from the bytes and the data on: the UTF-8
+/// decoding (the standard library's), the parse, the data check and the
+/// evaluation, in the language's order. Only the reading of the JSON data
+/// into the core's `Value` is outside it (`natsuzora_core::json`).
+pub fn run_core(case: &TestCase) -> Outcome {
+    use natsuzora_core::api::render_bytes;
+    use natsuzora_core::json::from_serde;
+    use natsuzora_core::types::Error;
+
+    let partials: Vec<(String, Vec<u8>)> = case.partial_bytes().into_iter().collect();
+    match render_bytes(&case.template_bytes(), &from_serde(&case.data), &partials) {
+        Ok(output) => Outcome::Output(output),
+        Err(e) => Outcome::Error(
+            match e {
+                Error::Parse => "ParseError",
+                Error::UndefinedVariable => "UndefinedVariable",
+                Error::Type => "TypeError",
+                Error::Shadowing => "ShadowingError",
+                Error::Include => "IncludeError",
+            }
+            .to_string(),
+        ),
+    }
+}

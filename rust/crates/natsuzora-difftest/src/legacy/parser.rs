@@ -4,9 +4,10 @@
 //! (whitespace control and comments already applied) and produces an AST.
 
 use super::token::{Token, TokenType};
-use super::{
-    validate_identifier, AstNode, EachBlock, IfBlock, IncludeArg, IncludeNode, Location, Modifier,
-    ParseError, Path, Template, TextNode, UnlessBlock, UnsecureNode, VariableNode,
+use super::validate_identifier;
+use natsuzora::ast::{
+    AstNode, EachBlock, IfBlock, IncludeArg, IncludeNode, Location, Modifier, ParseError, Path,
+    Template, TextNode, UnlessBlock, UnsecureNode, VariableNode,
 };
 
 /// Parse a processed token stream into an AST Template.
@@ -547,38 +548,3 @@ fn token_surface(token: &Token) -> String {
         .unwrap_or_else(|| token.value.clone())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::super::parse;
-
-    #[test]
-    fn test_parse_simple_variable() {
-        let tmpl = parse("{[ name ]}").unwrap();
-        assert_eq!(tmpl.nodes().len(), 1);
-    }
-
-    #[test]
-    fn test_parse_if_else() {
-        let tmpl = parse("{[#if x]}a{[#else]}b{[/if]}").unwrap();
-        assert_eq!(tmpl.nodes().len(), 1);
-    }
-
-    #[test]
-    fn test_parse_nested_blocks() {
-        let tmpl = parse("{[#each items as item]}{[#if item.show]}{[ item.name ]}{[/if]}{[/each]}")
-            .unwrap();
-        assert_eq!(tmpl.nodes().len(), 1);
-    }
-
-    #[test]
-    fn test_reserved_word_error() {
-        let result = parse("{[ if ]}");
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_underscore_identifier_error() {
-        let result = parse("{[ _private ]}");
-        assert!(result.is_err());
-    }
-}

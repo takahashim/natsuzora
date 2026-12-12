@@ -32,7 +32,8 @@ jobs:
         run: cargo test --locked --workspace --exclude natsuzora-difftest
 
   msrv:
-    # The rust-version in each Cargo.toml: natsuzora 1.77, natsuzora-contract 1.85.
+    # The rust-version in each Cargo.toml: natsuzora and natsuzora-contract 1.85
+    # (natsuzora builds natsuzora-core, whose vstd needs it).
     # With the dependencies of Cargo.lock; nightly.yml checks the newest (latest-deps).
     name: Minimum Rust versions
     runs-on: ubuntu-latest
@@ -43,18 +44,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Rust 1.77
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.77"
-
       - name: Setup Rust 1.85
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.85"
 
-      - name: natsuzora with Rust 1.77
-        run: cargo +1.77 check --locked -p natsuzora
+      - name: natsuzora with Rust 1.85
+        run: cargo +1.85 check --locked -p natsuzora
 
       - name: natsuzora-contract with Rust 1.85
         run: cargo +1.85 check --locked -p natsuzora-contract

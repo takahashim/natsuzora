@@ -38,6 +38,7 @@ pub(crate) mod html_escape;
 pub(crate) mod partials;
 pub(crate) mod renderer;
 pub(crate) mod value;
+pub(crate) mod verified;
 
 // Public modules
 pub mod ast;
@@ -51,9 +52,18 @@ use renderer::Renderer;
 
 /// A parsed template, ready to render many times. `Send + Sync`: one
 /// template can render in several threads at once.
+///
+/// Parsing and rendering are done by the verified core (`natsuzora-core`);
+/// see the `verified` module.
 pub struct Template {
-    ast: ast::Template,
+    source: String,
+    nodes: verified::CoreNodes,
+    /// The names its `include` tags give.
+    includes: Vec<String>,
     partials: Option<Partials>,
+    /// The AST with locations, built when it or the details of an error are
+    /// asked for.
+    legacy: std::sync::OnceLock<std::result::Result<ast::Template, ParseError>>,
 }
 
 impl Template {
@@ -69,10 +79,19 @@ impl Template {
     /// assert_eq!(result, "Hello, Alice!");
     /// ```
     pub fn parse(source: &str) -> Result<Self> {
-        Ok(Self {
-            ast: ast::parse(source)?,
-            partials: None,
-        })
+        match verified::parse(source) {
+            Some(nodes) => Ok(Self {
+                source: source.to_string(),
+                includes: verified::include_names(&nodes),
+                nodes,
+                partials: None,
+                legacy: std::sync::OnceLock::new(),
+            }),
+            None => Err(match ast::parse(source) {
+                Err(e) => NatsuzoraError::ParseError(e),
+                Ok(_) => verified::plain_error(natsuzora_core::types::Error::Parse),
+            }),
+        }
     }
 
     /// Parse a template given as bytes. Bytes that are not valid UTF-8 are a
@@ -90,12 +109,55 @@ impl Template {
 
     /// Render the template with the given JSON data.
     pub fn render(&self, data: &serde_json::Value) -> Result<String> {
-        Renderer::new(self.partials.as_ref()).render(&self.ast, data)
+        let value = natsuzora_core::json::from_serde(data);
+        // The partials the template can reach, kept by `Partials` once read.
+        let held = match &self.partials {
+            Some(partials) => verified::reach(partials, &self.includes),
+            None => Vec::new(),
+        };
+        let prepared: Vec<(String, Option<&verified::CoreNodes>)> = held
+            .iter()
+            .map(|(name, loaded)| (name.clone(), loaded.as_ref().map(|l| &l.tree)))
+            .collect();
+        match natsuzora_core::api::render_prepared(&self.nodes, &value, &prepared) {
+            Ok(output) => Ok(output),
+            Err(kind) => Err(self.explain(data, kind)),
+        }
     }
 
-    /// The parsed template.
+    /// The details of an error the core reported: this crate's own renderer
+    /// runs the template again and its error is used if it is of the same
+    /// class.
+    fn explain(&self, data: &serde_json::Value, kind: natsuzora_core::types::Error) -> NatsuzoraError {
+        let detailed = self
+            .legacy_ast()
+            .ok()
+            .and_then(|ast| Renderer::new(self.partials.as_ref()).render(ast, data).err());
+        match detailed {
+            Some(e) if verified::kind_of(&e) == kind => e,
+            other => {
+                debug_assert!(
+                    false,
+                    "the verified core reported {kind:?} where this crate's renderer gave {other:?}"
+                );
+                verified::plain_error(kind)
+            }
+        }
+    }
+
+    fn legacy_ast(&self) -> std::result::Result<&ast::Template, &ParseError> {
+        self.legacy.get_or_init(|| ast::parse(&self.source)).as_ref()
+    }
+
+    /// The parsed template, with locations.
+    ///
+    /// # Panics
+    ///
+    /// If the AST cannot be built from a template the verified core accepted,
+    /// which the differential tests say does not happen.
     pub fn ast(&self) -> &ast::Template {
-        &self.ast
+        self.legacy_ast()
+            .expect("the AST of a template the verified parser accepts can be built")
     }
 }
 
@@ -169,7 +231,7 @@ mod tests {
     fn test_parse_error_keeps_location() {
         let e = parse_error("あ\n  {[ $ ]}".as_bytes());
         assert_eq!(e.kind, ParseErrorKind::Syntax);
-        assert_eq!(e.message, "Unexpected character: '$'");
+        assert!(e.message.contains("Unexpected character '$'"), "{}", e.message);
         assert_eq!((e.location.line, e.location.column), (2, 6));
     }
 

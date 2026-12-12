@@ -104,6 +104,28 @@ fn split_existing_parent(path: &Path) -> (PathBuf, Vec<String>) {
     (cursor, missing_segments)
 }
 
+/// A partial the verified core parsed, and the names its `include` tags give.
+pub(crate) struct CoreLoaded {
+    pub(crate) tree: crate::verified::CoreNodes,
+    pub(crate) includes: Vec<String>,
+}
+
+/// What `Partials::core_entry` finds.
+pub(crate) enum CoreEntry {
+    /// Read, parsed and kept.
+    Loaded(Arc<CoreLoaded>),
+    /// Read, but the core does not parse it. Not kept: it is read again.
+    Unparsable,
+    /// Not there (or not readable). Not kept.
+    Missing,
+}
+
+/// What a partial's file holds, for the verified core.
+pub(crate) enum PartialText {
+    Missing,
+    Text(String),
+}
+
 /// The partials under an include root, shared by the templates that use
 /// them (spec 4.6). A partial is read and parsed when an include of it is
 /// first evaluated, and kept: later renders, of any template sharing this
@@ -121,6 +143,8 @@ pub struct Partials {
 struct Inner {
     path_resolver: IncludePathResolver,
     cache: RwLock<HashMap<String, Arc<Template>>>,
+    /// The partials the verified core parsed, kept like `cache` is.
+    core_cache: RwLock<HashMap<String, Arc<CoreLoaded>>>,
 }
 
 impl Partials {
@@ -130,6 +154,7 @@ impl Partials {
             inner: Arc::new(Inner {
                 path_resolver: IncludePathResolver::new(include_root)?,
                 cache: RwLock::new(HashMap::new()),
+                core_cache: RwLock::new(HashMap::new()),
             }),
         })
     }
@@ -153,6 +178,61 @@ impl Partials {
         let mut cache = cache.write().unwrap_or_else(PoisonError::into_inner);
         Ok(Arc::clone(
             cache.entry(name.to_string()).or_insert(template),
+        ))
+    }
+
+    /// The text of the partial `name`, as the verified core reads partials
+    /// (spec 2.0, 4.6): `Missing` if the name is not valid, the file is not
+    /// there or cannot be read, or the path leaves the include root; bytes
+    /// that are not valid UTF-8 read as `{[`, which does not parse.
+    pub(crate) fn read_text(&self, name: &str) -> PartialText {
+        if validate_include_name(name).is_err() {
+            return PartialText::Missing;
+        }
+        let path = self.path(name);
+        if self.inner.path_resolver.ensure_within_root(&path).is_err() || !path.is_file() {
+            return PartialText::Missing;
+        }
+        match fs::read(&path) {
+            Ok(bytes) => PartialText::Text(
+                String::from_utf8(bytes).unwrap_or_else(|_| "{[".to_string()),
+            ),
+            Err(_) => PartialText::Missing,
+        }
+    }
+
+    /// The partial `name` for the verified core: kept after it is first read
+    /// and parsed; one that is missing or does not parse is not kept, so it
+    /// is looked for again next time.
+    pub(crate) fn core_entry(&self, name: &str) -> CoreEntry {
+        if let Some(loaded) = self
+            .inner
+            .core_cache
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+        {
+            return CoreEntry::Loaded(Arc::clone(loaded));
+        }
+        let PartialText::Text(text) = self.read_text(name) else {
+            return CoreEntry::Missing;
+        };
+        let Some(tree) = crate::verified::parse(&text) else {
+            return CoreEntry::Unparsable;
+        };
+        let loaded = Arc::new(CoreLoaded {
+            includes: crate::verified::include_names(&tree),
+            tree,
+        });
+        // Two threads may both parse a partial the first time; the first to
+        // finish is kept.
+        let mut cache = self
+            .inner
+            .core_cache
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        CoreEntry::Loaded(Arc::clone(
+            cache.entry(name.to_string()).or_insert(loaded),
         ))
     }
 

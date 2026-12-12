@@ -32,35 +32,3 @@ pub fn left(text: &mut String) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn left_of(text: &str) -> String {
-        let mut text = text.to_string();
-        left(&mut text);
-        text
-    }
-
-    #[test]
-    fn test_right() {
-        assert_eq!(right("  \nhello"), "hello");
-        assert_eq!(right(" \t\r\nhello"), "hello");
-        assert_eq!(right("\r\rhello"), "\rhello");
-        assert_eq!(right("\n  hello"), "  hello");
-        assert_eq!(right("   "), "");
-        assert_eq!(right(""), "");
-        assert_eq!(right("\thello"), "\thello");
-        assert_eq!(right("  hello\n"), "  hello\n");
-    }
-
-    #[test]
-    fn test_left() {
-        assert_eq!(left_of("hello\n  "), "hello\n");
-        assert_eq!(left_of("hello\r\t"), "hello\r");
-        assert_eq!(left_of("  "), "");
-        assert_eq!(left_of("hello\n"), "hello\n");
-        assert_eq!(left_of("hello  "), "hello  ");
-        assert_eq!(left_of("a\n  b "), "a\n  b ");
-    }
-}

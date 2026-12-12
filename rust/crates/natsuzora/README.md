@@ -52,6 +52,19 @@ let html = page.render(&json!({}))?;
 changes; make a new `Partials` to see the change. `Template` is
 `Send + Sync`, so pages can render in parallel.
 
+## Verified core
+
+Parsing and rendering are done by [`natsuzora-core`](../natsuzora-core/README.md),
+which is checked with Verus against the formal specification in `formal/`:
+what the lexer, the parser and the evaluator do is proved equal to the
+specification for every template and every input. The core does not know
+line numbers or names in messages: the AST with locations (`Template::ast`)
+is built from what the core parsed (the places are not part of what is
+proved, and are compared with the old parser's by the differential tests),
+syntax errors are explained from the tag the core rejected, and the details
+of a runtime error come from this crate's own renderer, which runs only after
+the core reports an error.
+
 ## Syntax overview
 
 ```ntzr

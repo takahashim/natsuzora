@@ -1,6 +1,6 @@
 //! Token types for the Natsuzora lexer.
 
-use super::Location;
+use natsuzora::ast::Location;
 
 /// Token types produced by the lexer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,48 +90,3 @@ impl Token {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::TokenType;
-
-    #[test]
-    fn all_fixed_literal_variants() {
-        let cases: Vec<(TokenType, &str)> = vec![
-            (TokenType::Close, "]}"),
-            (TokenType::Hash, "#"),
-            (TokenType::Slash, "/"),
-            (TokenType::BangUnsecure, "!unsecure"),
-            (TokenType::BangInclude, "!include"),
-            (TokenType::Exclamation, "!"),
-            (TokenType::KwIf, "if"),
-            (TokenType::KwUnless, "unless"),
-            (TokenType::KwElse, "else"),
-            (TokenType::KwEach, "each"),
-            (TokenType::KwAs, "as"),
-            (TokenType::Dot, "."),
-            (TokenType::Comma, ","),
-            (TokenType::Equal, "="),
-            (TokenType::Question, "?"),
-        ];
-        for (variant, expected) in cases {
-            assert_eq!(
-                variant.literal(),
-                Some(expected),
-                "{variant:?} should return Some({expected:?})"
-            );
-        }
-    }
-
-    #[test]
-    fn all_dynamic_variants_return_none() {
-        let dynamic = vec![
-            TokenType::Text,
-            TokenType::Whitespace,
-            TokenType::Ident,
-            TokenType::Eof,
-        ];
-        for variant in dynamic {
-            assert_eq!(variant.literal(), None, "{variant:?} should return None");
-        }
-    }
-}

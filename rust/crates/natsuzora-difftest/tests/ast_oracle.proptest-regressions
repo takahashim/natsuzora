@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9337e3270579b32d454b469b1e6a33d655875b484084670f560dd07d3a5faf96 # shrinks to case = TestCase { template: "{[if]}{[{[ x ]}", template_hex: None, data: Object {"e": String(""), "n": Number(5), "x": String("a<b"), "y": Array [Number(1), String("q"), Null], "z": Object {"n": Number(0), "x": String("b")}}, partials: {}, partials_hex: {} }
+cc 8b7f1a6066686ae76a777531587bb1c56b31bca73c8883ef1e06a5667a6ca1f6 # shrinks to case = TestCase { template: "{[#each a43 as bci ]}{[#each bci as c ]}{[#each aj0__ as mk ]}{[ if ]}{[/each-]}{[/each-]}{[/each]}", template_hex: None, data: Object {"a43": Bool(true)}, partials: {}, partials_hex: {} }
