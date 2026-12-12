@@ -162,4 +162,39 @@ pub fn push_dec_int(out: &mut String, i: i64)
     }
 }
 
+
+/// Escaping leaves a decimal integer unchanged: it has no special characters.
+pub proof fn escape_dec_nat(n: nat)
+    ensures escape_seq(dec_nat(n)) == dec_nat(n),
+    decreases n,
+{
+    if n < 10 {
+        reveal_with_fuel(dec_nat, 2);
+        reveal_with_fuel(escape_seq, 2);
+        assert(dec_nat(n) =~= seq![digit_char(n as int)]);
+        assert(escape_seq(dec_nat(n)) =~= dec_nat(n));
+    } else {
+        escape_dec_nat((n / 10) as nat);
+        reveal_with_fuel(dec_nat, 2);
+        let d = digit_char((n % 10) as int);
+        escape_seq_push(dec_nat((n / 10) as nat), d);
+        assert(escape_char_seq(d) =~= seq![d]);
+    }
+}
+
+pub proof fn escape_dec_int(i: int)
+    ensures escape_seq(dec_int(i)) == dec_int(i),
+{
+    if i >= 0 {
+        escape_dec_nat(i as nat);
+    } else {
+        escape_dec_nat((-i) as nat);
+        // The result starts with `-`, which is not special; escape distributes over `+`.
+        let tail = dec_nat((-i) as nat);
+        reveal_with_fuel(escape_seq, 2);
+        assert((seq!['-'] + tail).subrange(1, (seq!['-'] + tail).len() as int) =~= tail);
+        assert(escape_seq(seq!['-'] + tail) =~= seq!['-'] + escape_seq(tail));
+    }
+}
+
 } // verus!
