@@ -6,6 +6,8 @@
 //! the data check (spec 3.2) that turns a JSON number which is not an
 //! integer into a type error before rendering.
 
+#[cfg(verus_only)]
+use crate::tag::keys_distinct;
 use crate::text::*;
 use crate::types::*;
 use vstd::prelude::*;
@@ -300,7 +302,12 @@ pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
             Ok(Value::Arr(xs)) => eval_each(env, name, *b, xs@, 0, Seq::empty()),
             Ok(_) => Err(Error::Type),
         },
-        SNode::Include(name, args) => if env.stack.contains(name) {
+        // The arguments of an `include` are one scope, and a name is bound once in
+        // a scope: a tree that binds one twice is not a template (the parser
+        // refuses it, as a syntax error), and is refused here the same way.
+        SNode::Include(name, args) => if !keys_distinct(args) {
+            Err(Error::Parse)
+        } else if env.stack.contains(name) {
             Err(Error::Include)
         } else {
             match find_partial(env.partials, name) {
@@ -1098,6 +1105,47 @@ pub fn eval_each_exec<'a>(
     Ok(())
 }
 
+/// The names of the arguments of an `include` are all different.
+pub fn args_distinct_exec(args: &Vec<(String, Vec<String>)>) -> (r: bool)
+    ensures r == keys_distinct(view_args(args@)),
+{
+    let mut a = 0;
+    while a < args.len()
+        invariant
+            a <= args@.len(),
+            forall|x: int, y: int| 0 <= x < y < args@.len() && x < a
+                ==> (#[trigger] args@[x]).0@ != (#[trigger] args@[y]).0@,
+        decreases args@.len() - a,
+    {
+        let mut b = a + 1;
+        while b < args.len()
+            invariant
+                a < args@.len(),
+                a + 1 <= b <= args@.len(),
+                forall|x: int, y: int| 0 <= x < y < args@.len() && x < a
+                    ==> (#[trigger] args@[x]).0@ != (#[trigger] args@[y]).0@,
+                forall|y: int| a < y < b ==> args@[a as int].0@ != (#[trigger] args@[y]).0@,
+            decreases args@.len() - b,
+        {
+            if args[a].0.as_str() == args[b].0.as_str() {
+                proof {
+                    let av = view_args(args@);
+                    assert(av[a as int].0 == av[b as int].0);
+                    assert(!keys_distinct(av));
+                }
+                return false;
+            }
+            b += 1;
+        }
+        a += 1;
+    }
+    proof {
+        let av = view_args(args@);
+        assert(forall|x: int, y: int| 0 <= x < y < av.len() ==> (#[trigger] av[x]).0 != (#[trigger] av[y]).0);
+    }
+    true
+}
+
 /// `include`: the partial is read, its arguments are bound in a new scope,
 /// and its body is rendered with the partial's name on the stack.
 pub fn eval_include_exec<'a>(
@@ -1125,6 +1173,9 @@ pub fn eval_include_exec<'a>(
         _ => return Err(Error::Include),
     };
     let ghost env = env_of(root@, partials@, scopes@, stack@);
+    if !args_distinct_exec(args) {
+        return Err(Error::Parse);
+    }
     if stack_contains(stack, name) {
         return Err(Error::Include);
     }
@@ -1272,6 +1323,21 @@ mod tests {
             Box::new(list(vec![])),
         )]);
         assert!(matches!(render(&root(), &Vec::new(), &shadow), Err(Error::Shadowing)));
+    }
+
+    #[test]
+    fn an_include_that_binds_a_name_twice_is_a_syntax_error() {
+        // The parser refuses it; a tree built by hand is refused the same way,
+        // before the partial is looked for.
+        let t = list(vec![Node::Include(
+            s("/p"),
+            vec![(s("x"), path(&["name"])), (s("x"), path(&["n"]))],
+        )]);
+        let partials = vec![(s("/p"), None)];
+        assert!(matches!(render(&root(), &partials, &t), Err(Error::Parse)));
+        // With distinct names it is the partial that is missing.
+        let t = list(vec![Node::Include(s("/p"), vec![(s("x"), path(&["name"])), (s("y"), path(&["n"]))])]);
+        assert!(matches!(render(&root(), &Vec::new(), &t), Err(Error::Include)));
     }
 
     #[test]

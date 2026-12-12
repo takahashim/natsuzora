@@ -9,6 +9,8 @@
 #[cfg(verus_only)]
 use crate::eval::*;
 #[cfg(verus_only)]
+use crate::tag::keys_distinct;
+#[cfg(verus_only)]
 use crate::text::*;
 #[cfg(verus_only)]
 use crate::types::*;
@@ -180,7 +182,7 @@ pub proof fn xss_node(env: Env, n: SNode, c: char)
             }
         }
         SNode::Include(name, args) => {
-            if !env.stack.contains(name) {
+            if keys_distinct(args) && !env.stack.contains(name) {
                 if let Some(Some(body)) = find_partial(env.partials, name) {
                     if let Ok(bound) = eval_args(env, args, 0) {
                         let inner = Env {

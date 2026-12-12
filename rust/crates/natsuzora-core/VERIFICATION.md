@@ -88,13 +88,18 @@ is a function with one case per rule. Read side by side:
   distinct names of listed partials, so the case cannot happen; this was argued,
   not proved). Fixed: the measure is now Lean's `remaining`, and the case is
   gone. The executable code lost the same check.
-- **One place where the specification differs from Lean's on trees the
-  parser does not make.** Lean keeps the arguments of an `include` in a scope
-  of their own where the first of a repeated name wins; the specification
-  here has one list of bindings where the last wins. The parser refuses a
-  repeated argument name (`Nodup`), so for every template that parses the two
-  are the same; `props::include_arg_wins` states it with the distinct names as
-  its premise. It matters only to someone who builds a tree by hand.
+- **One place where the specification differs from Lean's, on trees the parser
+  does not make, and how it is settled.** Lean keeps the arguments of an
+  `include` as one scope, where the first of a repeated name wins; the
+  specification here has one list of bindings, where the last wins. The parser
+  refuses a repeated argument name (`Nodup`), so for every template that parses
+  the two are the same. Rather than make the two agree on trees that cannot
+  come from a template, the specification refuses them: an `include` that binds
+  a name twice is a syntax error (`Parse`), the error the parser gives, before
+  anything is looked up (`props::include_duplicate_args_error`; the executable
+  code checks it first, `eval::args_distinct_exec`). So the specification
+  has one case that Lean's does not (a tree Lean's `Eval` is never asked about),
+  and it is an error, not a different answer.
 - No other difference was found: the lexer, the trimming, the tag reader and
   the block matcher were read against `Lexer.lean` and `Parser.lean`, and the
   reserved words, the character classes and the error cases agree; the

@@ -16,6 +16,8 @@ use crate::lex::*;
 #[cfg(verus_only)]
 use crate::parse::parse_source;
 #[cfg(verus_only)]
+use crate::tag::keys_distinct;
+#[cfg(verus_only)]
 use crate::types::*;
 use vstd::prelude::*;
 
@@ -188,9 +190,20 @@ pub proof fn lemma_find_last_arg(
     }
 }
 
+/// The arguments of an `include` are one scope, and a name is bound once in a
+/// scope: an `include` that binds one twice is a syntax error, before anything
+/// is looked up (the parser refuses it as well, so this is only for a tree that
+/// was not built by the parser).
+pub proof fn include_duplicate_args_error(env: Env, name: Seq<char>, args: Seq<(Seq<char>, Seq<Seq<char>>)>)
+    requires !keys_distinct(args),
+    ensures eval_node(env, SNode::Include(name, args)) == Err::<Seq<char>, Error>(Error::Parse),
+{
+    reveal_with_fuel(eval_node, 2);
+}
+
 /// `include_arg_wins`: an argument of an `include` hides a variable of the
-/// same name (spec 5.2, 4.6.2). The arguments of an `include` have distinct
-/// names (the parser refuses a repeated one).
+/// same name (spec 5.2, 4.6.2). The names of the arguments are distinct (an
+/// `include` that repeats one is refused, `include_duplicate_args_error`).
 pub proof fn include_arg_wins(env: Env, bound: Seq<(Seq<char>, Value)>, k: Seq<char>, i: int)
     requires
         0 <= i < bound.len(),
