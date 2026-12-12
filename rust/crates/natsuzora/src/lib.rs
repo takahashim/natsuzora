@@ -143,16 +143,29 @@ impl Template {
         match detailed {
             Some(e) if verified::kind_of(&e) == kind => e,
             other => {
-                // A template that includes partials can disagree with this
-                // renderer when a partial is edited on disk between the two
-                // reads (this renderer has its own copies of the partials).
+                // This renderer has its own copies of the partials, so it can
+                // disagree with the core when a partial was edited on disk
+                // between the two reads. Otherwise it is a bug of one of them.
                 debug_assert!(
-                    !self.includes.is_empty(),
+                    self.partials_edited(),
                     "the verified core reported {kind:?} where this crate's renderer gave {other:?}"
                 );
                 verified::plain_error(kind)
             }
         }
+    }
+
+    /// Whether a partial this template reaches has changed on disk since the
+    /// core read it.
+    fn partials_edited(&self) -> bool {
+        let Some(partials) = &self.partials else {
+            return false;
+        };
+        self.reached().iter().any(|(name, loaded)| {
+            loaded
+                .as_ref()
+                .is_some_and(|l| !partials.unchanged_since_read(name, l))
+        })
     }
 
     fn legacy_ast(&self) -> std::result::Result<&ast::Template, &ParseError> {

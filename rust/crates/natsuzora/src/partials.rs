@@ -108,6 +108,8 @@ fn split_existing_parent(path: &Path) -> (PathBuf, Vec<String>) {
 pub(crate) struct CoreLoaded {
     pub(crate) tree: crate::verified::CoreNodes,
     pub(crate) includes: Vec<String>,
+    /// The text it was parsed from, to see whether the file has changed since.
+    pub(crate) source: String,
 }
 
 /// What `Partials::core_entry` finds.
@@ -226,6 +228,7 @@ impl Partials {
         let loaded = Arc::new(CoreLoaded {
             includes: crate::verified::include_names(&tree),
             tree,
+            source: text,
         });
         // Two threads may both parse a partial the first time; the first to
         // finish is kept.
@@ -253,6 +256,13 @@ impl Partials {
     /// parsed if it is not kept yet).
     pub(crate) fn ast_of(&self, name: &str) -> Option<Arc<Template>> {
         self.get(name).ok()
+    }
+
+    /// Whether the partial `name` still reads as it did when the verified core
+    /// parsed it (a partial that was not read, or does not parse, counts as
+    /// unchanged: there is nothing to compare).
+    pub(crate) fn unchanged_since_read(&self, name: &str, loaded: &CoreLoaded) -> bool {
+        matches!(self.read_text(name), PartialText::Text(now) if now == loaded.source)
     }
 
     /// `name (path)`, for the trace of an error in that partial.
