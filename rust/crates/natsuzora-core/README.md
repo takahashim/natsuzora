@@ -24,19 +24,24 @@ input. The layers, each proved equal to its specification:
   first `]}` ends a tag, trim marks). Port of `lex` in `Lexer.lean`.
 - `trim.rs`: whitespace control and the removal of comments. Port of
   `applyTrim` in `Lexer.lean`.
-- `tag.rs`: reading the inside of a tag (variables, `unsecure`, `if` /
+- `args.rs`: the names of an `include`'s arguments are pairwise different (the
+  one predicate and the one check that the tag parser and `include` share).
+- `tag/`: reading the inside of a tag (variables, `unsecure`, `if` /
   `else` / `unless` / `each`, `include` with its arguments). Port of
-  `parseTag` in `Parser.lean`.
+  `parseTag` in `Parser.lean`. `ident.rs` holds characters, words and
+  reserved words, `path.rs` paths and `include` arguments, `mod.rs` the tag.
 - `block.rs`: matching blocks and building the tree. Port of `PState` and
   `parse` in `Parser.lean`.
-- `eval.rs`: evaluation. Name resolution (innermost scope first, then the
+- `eval/`: evaluation (`spec.rs` is the specification, `exec.rs` the renderer
+  proved equal to it, `view.rs` how the renderer's state reads as the
+  specification's environment).  Name resolution (innermost scope first, then the
   root; first key wins), truthiness, the modifier table, `each` with its
   shadowing check, the error that comes first, and `include`: the cycle
   check, the missing partial, a partial that does not parse, the arguments
   resolved in the caller's scope before any is bound, and the body rendered
   with the partial's name on the stack. Port of `Spec/Prim.lean` and
   `Spec/Eval.lean`, as functions since evaluation is deterministic.
-- `lexrel.rs`, `trimrel.rs`, `props.rs`, `prov.rs`, `literal.rs`: what the Lean
+- `proofs/` (`lexrel.rs`, `trimrel.rs`, `props.rs`, `prov.rs`, `literal.rs`): what the Lean
   development proves of its reference, proved here of the specification: the
   lexer's output is well formed and writes back to the source; trimming keeps
   the tags; the order of evaluation, the `include` scopes, where errors come
@@ -50,13 +55,15 @@ input. The layers, each proved equal to its specification:
 - `data.rs`: the data check (spec 3.2): the root is an object and every number
   is an integer in -(2^53-1)..=2^53-1. Port of `RootOk` / `ValueOk`. A number
   that is not an integer is a `Value::Float`.
+- `partials.rs`: the partials as the specification reads them (views used by
+  `api.rs` and the proofs).
 - `api.rs`: the pipeline in the language's order: a template that does not
   read, then bad data (`Type`), then evaluation; `render_bytes` also decodes
   UTF-8. Partials are parsed once (`prepare_partials`, proved equal to the
   specification's reading of each source) and `render_prepared` renders a
   parsed template with them; `include` reads the parsed body.
 - `text.rs`: HTML escaping and decimal integers equal their specifications.
-- `xss.rs`: the Lean `xss_safe` theorem for the evaluation specification. If
+- `proofs/xss.rs`: the Lean `xss_safe` theorem for the evaluation specification. If
   a template and the partials it can read have no `unsecure` node, every `<`,
   `>`, `"`, `'` in the output is written in the template text or in a
   partial's text.

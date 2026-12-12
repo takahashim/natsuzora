@@ -16,11 +16,11 @@ use crate::eval::*;
 #[cfg(verus_only)]
 use crate::lex::*;
 #[cfg(verus_only)]
-use crate::lexrel::*;
+use crate::proofs::lexrel::*;
 #[cfg(verus_only)]
 use crate::parse::parse_source;
 #[cfg(verus_only)]
-use crate::props::render_spec;
+use crate::proofs::props::render_spec;
 #[cfg(verus_only)]
 use crate::trim::*;
 #[cfg(verus_only)]

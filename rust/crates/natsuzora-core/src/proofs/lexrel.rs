@@ -332,6 +332,7 @@ pub proof fn lemma_step_open(cs: Seq<char>, i: int, acc: Seq<char>, out: Seq<STo
 }
 
 /// A character of the text.
+#[verifier::rlimit(30)]
 pub proof fn lemma_step_plain(cs: Seq<char>, i: int, acc: Seq<char>, out: Seq<STok>)
     requires
         lex_state_ok(cs, i, acc, out),

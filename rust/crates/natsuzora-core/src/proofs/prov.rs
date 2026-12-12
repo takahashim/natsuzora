@@ -17,7 +17,7 @@ use crate::text::*;
 #[cfg(verus_only)]
 use crate::types::*;
 #[cfg(verus_only)]
-use crate::xss::*;
+use crate::proofs::xss::*;
 use vstd::prelude::*;
 
 verus! {
@@ -191,7 +191,7 @@ pub proof fn lemma_include_segs_ok(
     requires find_partial(ps, name) == Some(Some(body)), segs_ok(ps, body, segs),
     ensures segs_ok(ps, ctx, segs),
 {
-    crate::xss::lemma_find_partial_mem(ps, name, 0);
+    crate::proofs::xss::lemma_find_partial_mem(ps, name, 0);
     let k = choose|k: int| 0 <= k < ps.len() && (#[trigger] ps[k]).1 == Some(body);
     assert forall|j: int| 0 <= j < segs.len() implies seg_ok(ps, ctx, #[trigger] segs[j]) by {
         assert(seg_ok(ps, body, segs[j]));

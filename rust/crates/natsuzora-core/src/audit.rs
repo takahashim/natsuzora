@@ -1,7 +1,7 @@
 //! The audit behind checked templates: no `unsecure` output anywhere in a
 //! template, or in the partials it can reach.
 //!
-//! With that, the Lean `xss_safe` theorem (`xss.rs`) says that every `<`, `>`,
+//! With that, the Lean `xss_safe` theorem (`proofs/xss.rs`) says that every `<`, `>`,
 //! `"` and `'` in the output was written in the template or in a partial: no
 //! character of the data reaches the output unescaped. `render_checked`
 //! states it for the code that runs.
@@ -13,7 +13,7 @@ use crate::data::*;
 use crate::eval::*;
 use crate::types::*;
 #[cfg(verus_only)]
-use crate::xss::*;
+use crate::proofs::xss::*;
 use vstd::prelude::*;
 
 verus! {
