@@ -6,8 +6,7 @@
 //! the data check (spec 3.2) that turns a JSON number which is not an
 //! integer into a type error before rendering.
 
-#[cfg(verus_only)]
-use crate::tag::keys_distinct;
+use crate::args::*;
 use crate::text::*;
 use crate::types::*;
 use vstd::prelude::*;
@@ -1102,41 +1101,19 @@ pub fn eval_each_exec<'a>(
 pub fn args_distinct_exec(args: &Vec<(String, Vec<String>)>) -> (r: bool)
     ensures r == keys_distinct(view_args(args@)),
 {
-    let mut a = 0;
-    while a < args.len()
-        invariant
-            a <= args@.len(),
-            forall|x: int, y: int| 0 <= x < y < args@.len() && x < a
-                ==> (#[trigger] args@[x]).0@ != (#[trigger] args@[y]).0@,
-        decreases args@.len() - a,
-    {
-        let mut b = a + 1;
-        while b < args.len()
-            invariant
-                a < args@.len(),
-                a + 1 <= b <= args@.len(),
-                forall|x: int, y: int| 0 <= x < y < args@.len() && x < a
-                    ==> (#[trigger] args@[x]).0@ != (#[trigger] args@[y]).0@,
-                forall|y: int| a < y < b ==> args@[a as int].0@ != (#[trigger] args@[y]).0@,
-            decreases args@.len() - b,
-        {
-            if args[a].0.as_str() == args[b].0.as_str() {
-                proof {
-                    let av = view_args(args@);
-                    assert(av[a as int].0 == av[b as int].0);
-                    assert(!keys_distinct(av));
-                }
-                return false;
-            }
-            b += 1;
-        }
-        a += 1;
-    }
+    let r = distinct_keys(args);
     proof {
         let av = view_args(args@);
-        assert(forall|x: int, y: int| 0 <= x < y < av.len() ==> (#[trigger] av[x]).0 != (#[trigger] av[y]).0);
+        if r {
+            assert forall|a: int, b: int| 0 <= a < b < av.len() implies (#[trigger] av[a]).0 != (#[trigger] av[b]).0 by {
+                assert(args@[a].0.key() != args@[b].0.key());
+            }
+        } else {
+            let (x, y) = choose|x: int, y: int| 0 <= x < y < args@.len() && args@[x].0.key() == args@[y].0.key();
+            assert(av[x].0 == av[y].0);
+        }
     }
-    true
+    r
 }
 
 /// `include`: the partial is read, its arguments are bound in a new scope,

@@ -4,6 +4,7 @@
 //! `formal/Natsuzora/Parser.lean`, over a character sequence and a
 //! position instead of a list.
 
+use crate::args::*;
 use crate::lex::vec_of;
 use crate::types::*;
 use vstd::prelude::*;
@@ -169,10 +170,6 @@ pub open spec fn parse_include_args(cs: Seq<char>, i: int, fuel: nat)
             }
         }
     }
-}
-
-pub open spec fn keys_distinct(args: Seq<(Seq<char>, Seq<Seq<char>>)>) -> bool {
-    forall|a: int, b: int| 0 <= a < b < args.len() ==> (#[trigger] args[a]).0 != (#[trigger] args[b]).0
 }
 
 /// The tags (`Spec/Types.lean`, `Tag`), with `Seq<char>` payloads.
@@ -712,69 +709,23 @@ pub fn parse_include_args_exec(cs: &Vec<char>, i: usize, fuel: usize)
     }
 }
 
-pub fn vec_eq(a: &Vec<char>, b: &Vec<char>) -> (r: bool)
-    ensures r == (a@ == b@),
-{
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut k = 0;
-    while k < a.len()
-        invariant
-            k <= a@.len(),
-            a@.len() == b@.len(),
-            forall|m: int| 0 <= m < k ==> a@[m] == b@[m],
-        decreases a@.len() - k,
-    {
-        if a[k] != b[k] {
-            proof { assert(a@ != b@); }
-            return false;
-        }
-        k += 1;
-    }
-    proof { assert(a@ =~= b@); }
-    true
-}
-
 /// `keys_distinct`.
 pub fn keys_distinct_exec(args: &Vec<(Vec<char>, Vec<Vec<char>>)>) -> (r: bool)
     ensures r == keys_distinct(aview(args@)),
 {
-    let mut a = 0;
-    while a < args.len()
-        invariant
-            a <= args@.len(),
-            forall|x: int, y: int| 0 <= x < y < args@.len() && x < a
-                ==> (#[trigger] args@[x]).0@ != (#[trigger] args@[y]).0@,
-        decreases args@.len() - a,
-    {
-        let mut b = a + 1;
-        while b < args.len()
-            invariant
-                a < args@.len(),
-                a + 1 <= b <= args@.len(),
-                forall|x: int, y: int| 0 <= x < y < args@.len() && x < a
-                    ==> (#[trigger] args@[x]).0@ != (#[trigger] args@[y]).0@,
-                forall|y: int| a < y < b ==> args@[a as int].0@ != (#[trigger] args@[y]).0@,
-            decreases args@.len() - b,
-        {
-            if vec_eq(&args[a].0, &args[b].0) {
-                proof {
-                    let av = aview(args@);
-                    assert(av[a as int].0 == av[b as int].0);
-                    assert(!keys_distinct(av));
-                }
-                return false;
-            }
-            b += 1;
-        }
-        a += 1;
-    }
+    let r = distinct_keys(args);
     proof {
         let av = aview(args@);
-        assert(forall|x: int, y: int| 0 <= x < y < av.len() ==> (#[trigger] av[x]).0 != (#[trigger] av[y]).0);
+        if r {
+            assert forall|a: int, b: int| 0 <= a < b < av.len() implies (#[trigger] av[a]).0 != (#[trigger] av[b]).0 by {
+                assert(args@[a].0.key() != args@[b].0.key());
+            }
+        } else {
+            let (x, y) = choose|x: int, y: int| 0 <= x < y < args@.len() && args@[x].0.key() == args@[y].0.key();
+            assert(av[x].0 == av[y].0);
+        }
     }
-    true
+    r
 }
 
 /// The tag, as the executable code holds it.

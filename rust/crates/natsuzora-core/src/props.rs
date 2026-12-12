@@ -16,7 +16,7 @@ use crate::lex::*;
 #[cfg(verus_only)]
 use crate::parse::parse_source;
 #[cfg(verus_only)]
-use crate::tag::keys_distinct;
+use crate::args::keys_distinct;
 #[cfg(verus_only)]
 use crate::types::*;
 use vstd::prelude::*;

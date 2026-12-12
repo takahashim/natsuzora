@@ -11,7 +11,7 @@ use crate::audit::*;
 #[cfg(verus_only)]
 use crate::eval::*;
 #[cfg(verus_only)]
-use crate::tag::keys_distinct;
+use crate::args::keys_distinct;
 #[cfg(verus_only)]
 use crate::text::*;
 #[cfg(verus_only)]
