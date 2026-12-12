@@ -422,7 +422,7 @@ pub proof fn lemma_eval_nodes_from(env: Env, ns: SNodes, acc: Seq<char>)
 // ---------------------------------------------------------------- exec
 
 /// The spec view of the executable scope stack (references are read through).
-pub open spec fn ds<'a>(scopes: Seq<(String, &'a Value<'a>)>) -> Seq<(Seq<char>, Value<'a>)> {
+pub open spec fn ds<'a>(scopes: Seq<(&'a str, &'a Value<'a>)>) -> Seq<(Seq<char>, Value<'a>)> {
     Seq::new(scopes.len(), |i: int| (scopes[i].0@, *scopes[i].1))
 }
 
@@ -453,7 +453,7 @@ pub fn find_exec<'a>(kvs: &'a Vec<(&'a str, Value<'a>)>, k: &str) -> (r: Option<
 pub fn lookup_exec<'a>(
     Ghost(env): Ghost<Env>,
     root: &'a Vec<(&'a str, Value<'a>)>,
-    scopes: &Vec<(String, &'a Value<'a>)>,
+    scopes: &Vec<(&'a str, &'a Value<'a>)>,
     k: &str,
 ) -> (r: Option<&'a Value<'a>>)
     requires env.root == root@, env.scopes == ds(scopes@),
@@ -476,7 +476,7 @@ pub fn lookup_exec<'a>(
         decreases i,
     {
         i -= 1;
-        if scopes[i].0.as_str() == k {
+        if scopes[i].0 == k {
             return Some(scopes[i].1);
         }
     }
@@ -487,7 +487,7 @@ pub fn lookup_exec<'a>(
 pub fn binds_exec<'a>(
     Ghost(env): Ghost<Env>,
     root: &'a Vec<(&'a str, Value<'a>)>,
-    scopes: &Vec<(String, &'a Value<'a>)>,
+    scopes: &Vec<(&'a str, &'a Value<'a>)>,
     name: &str,
 ) -> (r: bool)
     requires env.root == root@, env.scopes == ds(scopes@),
@@ -506,7 +506,7 @@ pub fn binds_exec<'a>(
             forall|j: int| 0 <= j < i ==> (#[trigger] ds(scopes@)[j]).0 != name@,
         decreases scopes@.len() - i,
     {
-        if scopes[i].0.as_str() == name {
+        if scopes[i].0 == name {
             assert(ds(scopes@).len() == scopes@.len());
             assert(ds(scopes@)[i as int].0 == name@);
             assert(env.scopes[i as int].0 == name@);
@@ -558,7 +558,7 @@ pub fn walk_exec<'a>(v: &'a Value<'a>, path: &Vec<String>, i: usize) -> (r: Resu
 pub fn resolve_exec<'a>(
     Ghost(env): Ghost<Env>,
     root: &'a Vec<(&'a str, Value<'a>)>,
-    scopes: &Vec<(String, &'a Value<'a>)>,
+    scopes: &Vec<(&'a str, &'a Value<'a>)>,
     path: &Vec<String>,
 ) -> (r: Result<&'a Value<'a>, Error>)
     requires env.root == root@, env.scopes == ds(scopes@),
@@ -634,7 +634,7 @@ pub open spec fn pview(ps: Seq<(String, Option<&Nodes>)>) -> Seq<(Seq<char>, Opt
     }))
 }
 
-pub open spec fn sview(st: Seq<String>) -> Seq<Seq<char>> {
+pub open spec fn sview(st: Seq<&str>) -> Seq<Seq<char>> {
     Seq::new(st.len(), |k: int| st[k]@)
 }
 
@@ -642,8 +642,8 @@ pub open spec fn sview(st: Seq<String>) -> Seq<Seq<char>> {
 pub open spec fn env_of<'a>(
     root: Seq<(&'a str, Value<'a>)>,
     partials: Seq<(String, Option<&Nodes>)>,
-    scopes: Seq<(String, &'a Value<'a>)>,
-    stack: Seq<String>,
+    scopes: Seq<(&'a str, &'a Value<'a>)>,
+    stack: Seq<&str>,
 ) -> Env<'a> {
     Env { root, scopes: ds(scopes), partials: pview(partials), stack: sview(stack) }
 }
@@ -661,14 +661,7 @@ pub open spec fn agrees(
     }
 }
 
-/// A copy of a string.
-pub fn clone_string(s: &String) -> (r: String)
-    ensures r@ == s@,
-{
-    crate::block::string_of_vec(&crate::parse::chars_of(s.as_str()))
-}
-
-pub fn stack_contains(stack: &Vec<String>, name: &String) -> (r: bool)
+pub fn stack_contains(stack: &Vec<&str>, name: &str) -> (r: bool)
     ensures r == sview(stack@).contains(name@),
 {
     let mut k = 0;
@@ -678,7 +671,7 @@ pub fn stack_contains(stack: &Vec<String>, name: &String) -> (r: bool)
             forall|m: int| 0 <= m < k ==> sview(stack@)[m] != name@,
         decreases stack@.len() - k,
     {
-        if stack[k].as_str() == name.as_str() {
+        if stack[k] == name {
             proof { assert(sview(stack@)[k as int] == name@); }
             return true;
         }
@@ -761,9 +754,9 @@ pub proof fn lemma_args_prefix<'a>(
 pub fn resolve_args_exec<'a>(
     Ghost(env): Ghost<Env>,
     root: &'a Vec<(&'a str, Value<'a>)>,
-    scopes: &Vec<(String, &'a Value<'a>)>,
-    args: &Vec<(String, Vec<String>)>,
-) -> (r: Result<Vec<(String, &'a Value<'a>)>, Error>)
+    scopes: &Vec<(&'a str, &'a Value<'a>)>,
+    args: &'a Vec<(String, Vec<String>)>,
+) -> (r: Result<Vec<(&'a str, &'a Value<'a>)>, Error>)
     requires env.root == root@, env.scopes == ds(scopes@),
     ensures
         match r {
@@ -772,7 +765,7 @@ pub fn resolve_args_exec<'a>(
         },
 {
     let ghost av = view_args(args@);
-    let mut bound: Vec<(String, &'a Value<'a>)> = Vec::new();
+    let mut bound: Vec<(&'a str, &'a Value<'a>)> = Vec::new();
     proof { assert(ds(bound@) =~= Seq::<(Seq<char>, Value<'a>)>::empty()); }
     let mut i = 0;
     while i < args.len()
@@ -795,7 +788,7 @@ pub fn resolve_args_exec<'a>(
                 return Err(e);
             }
             Ok(v) => {
-                let name = clone_string(&args[i].0);
+                let name = args[i].0.as_str();
                 let ghost before = ds(bound@);
                 bound.push((name, v));
                 proof {
@@ -820,10 +813,10 @@ pub fn resolve_args_exec<'a>(
 /// Render one node, appending to `out`. On `Err`, `out` is unspecified.
 pub fn eval_node_exec<'a>(
     root: &'a Vec<(&'a str, Value<'a>)>,
-    partials: &Vec<(String, Option<&Nodes>)>,
-    scopes: &mut Vec<(String, &'a Value<'a>)>,
-    stack: &mut Vec<String>,
-    n: &Node,
+    partials: &Vec<(String, Option<&'a Nodes>)>,
+    scopes: &mut Vec<(&'a str, &'a Value<'a>)>,
+    stack: &mut Vec<&'a str>,
+    n: &'a Node,
     out: &mut String,
 ) -> (r: Result<(), Error>)
     ensures
@@ -922,10 +915,10 @@ pub fn eval_node_exec<'a>(
 /// Render a list of nodes, one node after the other.
 pub fn eval_nodes_exec<'a>(
     root: &'a Vec<(&'a str, Value<'a>)>,
-    partials: &Vec<(String, Option<&Nodes>)>,
-    scopes: &mut Vec<(String, &'a Value<'a>)>,
-    stack: &mut Vec<String>,
-    ns: &Nodes,
+    partials: &Vec<(String, Option<&'a Nodes>)>,
+    scopes: &mut Vec<(&'a str, &'a Value<'a>)>,
+    stack: &mut Vec<&'a str>,
+    ns: &'a Nodes,
     out: &mut String,
 ) -> (r: Result<(), Error>)
     ensures
@@ -1016,11 +1009,11 @@ pub fn eval_nodes_exec<'a>(
 /// The iterations of `each`.
 pub fn eval_each_exec<'a>(
     root: &'a Vec<(&'a str, Value<'a>)>,
-    partials: &Vec<(String, Option<&Nodes>)>,
-    scopes: &mut Vec<(String, &'a Value<'a>)>,
-    stack: &mut Vec<String>,
-    name: &String,
-    body: &Nodes,
+    partials: &Vec<(String, Option<&'a Nodes>)>,
+    scopes: &mut Vec<(&'a str, &'a Value<'a>)>,
+    stack: &mut Vec<&'a str>,
+    name: &'a String,
+    body: &'a Nodes,
     items: &'a Vec<Value<'a>>,
     out: &mut String,
 ) -> (r: Result<(), Error>)
@@ -1069,7 +1062,7 @@ pub fn eval_each_exec<'a>(
         if binds_exec(Ghost(env), root, scopes, name.as_str()) {
             return Err(Error::Shadowing);
         }
-        scopes.push((clone_string(name), &items[i]));
+        scopes.push((name.as_str(), &items[i]));
         proof {
             assert(ds(scopes@) =~= ds(old(scopes)@).push((name@, items@[i as int])));
         }
@@ -1150,10 +1143,10 @@ pub fn args_distinct_exec(args: &Vec<(String, Vec<String>)>) -> (r: bool)
 /// and its body is rendered with the partial's name on the stack.
 pub fn eval_include_exec<'a>(
     root: &'a Vec<(&'a str, Value<'a>)>,
-    partials: &Vec<(String, Option<&Nodes>)>,
-    scopes: &mut Vec<(String, &'a Value<'a>)>,
-    stack: &mut Vec<String>,
-    n: &Node,
+    partials: &Vec<(String, Option<&'a Nodes>)>,
+    scopes: &mut Vec<(&'a str, &'a Value<'a>)>,
+    stack: &mut Vec<&'a str>,
+    n: &'a Node,
     out: &mut String,
 ) -> (r: Result<(), Error>)
     requires n is Include,
@@ -1195,7 +1188,7 @@ pub fn eval_include_exec<'a>(
     let mut bound = bound;
     let ghost bound_view = ds(bound@);
     scopes.append(&mut bound);
-    stack.push(clone_string(name));
+    stack.push(name.as_str());
     proof {
         assert(ds(scopes@) =~= ds(old(scopes)@) + bound_view);
         assert(sview(stack@) =~= sview(old(stack)@).push(name@));
@@ -1232,8 +1225,8 @@ pub fn eval_include_exec<'a>(
 /// or the error it gives.
 pub fn render<'a>(
     root: &'a Vec<(&'a str, Value<'a>)>,
-    partials: &Vec<(String, Option<&Nodes>)>,
-    nodes: &Nodes,
+    partials: &Vec<(String, Option<&'a Nodes>)>,
+    nodes: &'a Nodes,
 ) -> (r: Result<String, Error>)
     ensures
         match r {
@@ -1243,8 +1236,8 @@ pub fn render<'a>(
                 == Err::<Seq<char>, Error>(e),
         },
 {
-    let mut scopes: Vec<(String, &'a Value<'a>)> = Vec::new();
-    let mut stack: Vec<String> = Vec::new();
+    let mut scopes: Vec<(&'a str, &'a Value<'a>)> = Vec::new();
+    let mut stack: Vec<&str> = Vec::new();
     let mut out = String::new();
     proof {
         assert(ds(scopes@) =~= Seq::<(Seq<char>, Value<'a>)>::empty());
