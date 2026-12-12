@@ -58,8 +58,8 @@ theorem foldEntries_sound : ∀ (es : List Entry) (c x : Props), foldEntries es 
   | (m, n, a, b) :: es, c, x, h => by
     unfold foldEntries at h
     by_cases hd : es.any (·.2.1 == n) = true
-    · rw [if_pos hd] at h; cases h
-    · rw [if_neg hd] at h
+    · rw [ite_eq_left hd] at h; cases h
+    · rw [ite_eq_right hd] at h
       cases hf : foldEntries es with
       | none => rw [hf] at h; cases h
       | some cx =>
@@ -314,7 +314,7 @@ theorem foldEntries_complete : ∀ (es : List Entry) (c x : Props), Fold es c x 
       simp only [List.any_eq_true, beq_iff_eq] at h
       obtain ⟨e, he, hen⟩ := h
       exact hn (List.mem_map.mpr ⟨e, he, hen⟩)
-    rw [if_neg hd, foldEntries_complete es c x hf]
+    rw [ite_eq_right hd, foldEntries_complete es c x hf]
     simp
 
 
@@ -657,7 +657,7 @@ theorem typesLoop_sound : ∀ (n : Nat) (ts : List Tok) (types : List (String ×
       exact ⟨le ++ t1, by rw [e1, e2]; simp, .blank le t1 types hle' hT⟩
     · rename_i hle
       by_cases hd : typeDefStart ts = true
-      · rw [if_pos hd] at h
+      · rw [ite_eq_left hd] at h
         split at h
         · cases h
         · rename_i t r0 hdef
@@ -673,7 +673,7 @@ theorem typesLoop_sound : ∀ (n : Nat) (ts : List Tok) (types : List (String ×
             · cases h
           · cases h
             exact ⟨[], rfl, .nil⟩
-      · rw [if_neg hd] at h
+      · rw [ite_eq_right hd] at h
         cases h
         exact ⟨[], rfl, .nil⟩
 
@@ -685,24 +685,24 @@ theorem rootLines_sound (n : Nat) (ts : List Tok) (es : List Entry) (h : rootLin
   · rename_i es0 rest hli
     obtain ⟨pre, e1, hL⟩ := (sound_all n).2.2.2.2 _ _ _ hli
     by_cases hr : (rest == [] || rest == [Tok.comment]) = true
-    · rw [if_pos hr] at h
+    · rw [ite_eq_left hr] at h
       cases h
       simp only [Bool.or_eq_true, beq_iff_eq] at hr
       rcases hr with rfl | rfl
       · rw [e1]; simpa using RootP.lines pre es hL
       · rw [e1]; exact RootP.onlyComment pre es hL
-    · rw [if_neg hr] at h
+    · rw [ite_eq_right hr] at h
       split at h
       · rename_i e r hfld
         obtain ⟨f, e2, hF⟩ := (sound_all n).2.2.2.1 _ _ _ hfld
         by_cases hr2 : (r == [] || r == [Tok.comment]) = true
-        · rw [if_pos hr2] at h
+        · rw [ite_eq_left hr2] at h
           cases h
           simp only [Bool.or_eq_true, beq_iff_eq] at hr2
           rcases hr2 with rfl | rfl
           · rw [e1, e2]; simpa using RootP.last pre f es0 e hL hF
           · rw [e1, e2]; simpa using RootP.lastComment pre f es0 e hL hF
-        · rw [if_neg hr2] at h; cases h
+        · rw [ite_eq_right hr2] at h; cases h
       · cases h
 
 
@@ -714,14 +714,14 @@ theorem fin_cases (types : List (String × TypeDoc)) (es : List Entry) (d : Doc)
     (types.map (·.1)).Nodup ∧ (es.map (·.2.1)).Nodup ∧ Doc.RefsDefined ⟨types, es.map Entry.toField⟩ ∧
       d = ⟨types, es.map Entry.toField⟩ := by
   by_cases h1 : (nodupNames (types.map (·.1)) && nodupNames (es.map (·.2.1))) = true
-  · rw [if_pos h1] at h
+  · rw [ite_eq_left h1] at h
     by_cases h2 : (({ types := types, fields := es.map Entry.toField } : Doc).refsDefined) = true
-    · rw [if_pos h2] at h
+    · rw [ite_eq_left h2] at h
       cases h
       simp only [Bool.and_eq_true, nodupNames_iff] at h1
       exact ⟨h1.1, h1.2, (refsDefined_iff _).mp h2, rfl⟩
-    · rw [if_neg h2] at h; cases h
-  · rw [if_neg h1] at h; cases h
+    · rw [ite_eq_right h2] at h; cases h
+  · rw [ite_eq_right h1] at h; cases h
 
 theorem parseTokens_sound (ts : List Tok) (d : Doc) (h : parseTokens ts = some d) : DocP ts d := by
   unfold parseTokens at h
@@ -736,14 +736,14 @@ theorem parseTokens_sound (ts : List Tok) (d : Doc) (h : parseTokens ts = some d
       · rename_i t r hdef
         obtain ⟨dd, e2, hD⟩ := typeDef_sound _ _ _ _ hdef
         by_cases hr : (r == [] || r == [Tok.comment]) = true
-        · rw [if_pos hr] at h
+        · rw [ite_eq_left hr] at h
           obtain ⟨hn1, _, hr1, rfl⟩ := fin_cases (types ++ [t]) [] d (by simpa using h)
           simp only [List.map_nil] at hr1 ⊢
           simp only [Bool.or_eq_true, beq_iff_eq] at hr
           rcases hr with rfl | rfl
           · rw [e1, e2]; simpa using DocP.endsWithType t1 dd types t hT hD hn1 hr1
           · rw [e1, e2]; simpa using DocP.endsWithTypeComment t1 dd types t hT hD hn1 hr1
-        · rw [if_neg hr] at h; cases h
+        · rw [ite_eq_right hr] at h; cases h
       · cases h
     · split at h
       · rename_i es hroot
@@ -943,7 +943,7 @@ theorem typesStop_of_rootHead {t : List Tok} (h : RootHead t) : TypesStop t := b
   · exact ⟨rfl, .inl rfl⟩
   · exact ⟨lineEnd_none_field hF x, .inl (typeDefStart_false_field hF x)⟩
 
-theorem field_not_stop {f : List Tok} {e : Entry} (hF : FieldP f e) (r0 : List Tok) :
+theorem field_not_stop {f : List Tok} {e : Entry} (_hF : FieldP f e) (r0 : List Tok) :
     (f ++ r0 == [] || f ++ r0 == [Tok.comment]) = false → True := fun _ => trivial
 
 theorem field_ne (f : List Tok) (e : Entry) (hF : FieldP f e) (r0 : List Tok) (hr0 : r0 = [] ∨ r0 = [.comment]) :
@@ -990,7 +990,7 @@ theorem fin_complete (types : List (String × TypeDoc)) (es : List Entry)
       some ⟨types, es.map Entry.toField⟩ := by
   have h1 : (nodupNames (types.map (·.1)) && nodupNames (es.map (·.2.1))) = true := by
     simp [nodupNames_iff, hn1, hn2]
-  rw [if_pos h1, if_pos ((refsDefined_iff _).mpr hr)]
+  rw [ite_eq_left h1, ite_eq_left ((refsDefined_iff _).mpr hr)]
 
 theorem parseTokens_complete {ts : List Tok} {d : Doc} (h : DocP ts d) : parseTokens ts = some d := by
   cases h with

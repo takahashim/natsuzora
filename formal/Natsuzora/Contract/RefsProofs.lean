@@ -74,10 +74,10 @@ theorem pending_mono (k : String) : ∀ (defs : List (String × Props)) (seen : 
     simp only [pending]
     by_cases h1 : seen.contains k' = true
     · have h1' : (k :: seen).contains k' = true := by rw [cc, h1]; simp
-      rw [if_pos h1, if_pos h1']; omega
+      rw [ite_eq_left h1, ite_eq_left h1']; omega
     · by_cases h2 : (k :: seen).contains k' = true
-      · rw [if_neg h1, if_pos h2]; omega
-      · rw [if_neg h1, if_neg h2]; omega
+      · rw [ite_eq_right h1, ite_eq_left h2]; omega
+      · rw [ite_eq_right h1, ite_eq_right h2]; omega
 
 theorem pending_expand (k : String) (ps : Props) : ∀ (defs : List (String × Props)) (seen : List String),
     lookupType k defs = some ps → seen.contains k = false →
@@ -86,16 +86,16 @@ theorem pending_expand (k : String) (ps : Props) : ∀ (defs : List (String × P
   | (k', ps') :: r, seen, h, hs => by
     simp only [lookupType] at h
     by_cases hk : (k == k') = true
-    · rw [if_pos hk] at h
+    · rw [ite_eq_left hk] at h
       cases h
       have e : k = k' := beq_iff_eq.mp hk
       subst e
       have := pending_mono k r seen
       have hc : (k :: seen).contains k = true := by rw [cc]; simp
       simp only [pending]
-      rw [if_pos hc, if_neg (by rw [hs]; simp)]
+      rw [ite_eq_left hc, ite_eq_right (by rw [hs]; simp)]
       omega
-    · rw [if_neg hk] at h
+    · rw [ite_eq_right hk] at h
       have ih := pending_expand k ps r seen h hs
       have hk' : (k' == k) = false := by
         cases hh : (k' == k) with
@@ -104,10 +104,10 @@ theorem pending_expand (k : String) (ps : Props) : ∀ (defs : List (String × P
       simp only [pending]
       by_cases h1 : seen.contains k' = true
       · have h1' : (k :: seen).contains k' = true := by rw [cc, h1]; simp
-        rw [if_pos h1, if_pos h1']; omega
+        rw [ite_eq_left h1, ite_eq_left h1']; omega
       · have h1f : seen.contains k' = false := by simpa using h1
         have h2 : ¬ (k :: seen).contains k' = true := by rw [cc, hk', h1f]; simp
-        rw [if_neg h1, if_neg h2]; omega
+        rw [ite_eq_right h1, ite_eq_right h2]; omega
 
 theorem refsGo_not_fuel (defs : List (String × Props)) : ∀ (f : Nat) (seen todo : List String),
     todo.length + pending defs seen + 1 ≤ f → refsGo defs f seen todo ≠ .fuel
@@ -116,9 +116,9 @@ theorem refsGo_not_fuel (defs : List (String × Props)) : ∀ (f : Nat) (seen to
   | f + 1, seen, k :: rest, h => by
     unfold refsGo
     by_cases hs : seen.contains k = true
-    · rw [if_pos hs]
+    · rw [ite_eq_left hs]
       exact refsGo_not_fuel defs f seen rest (by simp at h; omega)
-    · rw [if_neg hs]
+    · rw [ite_eq_right hs]
       cases hl : lookupType k defs with
       | none => simp
       | some ps =>
@@ -149,7 +149,7 @@ theorem refsGo_sound (defs : List (String × Props)) : ∀ (f : Nat) (seen todo 
   | f + 1, seen, k :: rest, s, h, hd, hc => by
     unfold refsGo at h
     by_cases hs : seen.contains k = true
-    · rw [if_pos hs] at h
+    · rw [ite_eq_left hs] at h
       have hks : k ∈ seen := (contains_iff seen k).mp hs
       obtain ⟨a, b, c, d⟩ := refsGo_sound defs f seen rest s h hd (fun j hj ps hl i hi => by
         rcases hc j hj ps hl i hi with h' | h'
@@ -161,7 +161,7 @@ theorem refsGo_sound (defs : List (String × Props)) : ∀ (f : Nat) (seen todo 
       rcases List.mem_cons.mp hi with rfl | hi'
       · exact d _ hks
       · exact c i hi'
-    · rw [if_neg hs] at h
+    · rw [ite_eq_right hs] at h
       cases hl : lookupType k defs with
       | none => rw [hl] at h; simp at h
       | some ps =>
@@ -198,9 +198,9 @@ theorem refsGo_not_bad (defs : List (String × Props)) (root : Props)
   | f + 1, seen, k :: rest, ht, hse => by
     unfold refsGo
     by_cases hs : seen.contains k = true
-    · rw [if_pos hs]
+    · rw [ite_eq_left hs]
       exact refsGo_not_bad defs root hr f seen rest (fun j hj => ht j (List.mem_cons_of_mem _ hj)) hse
-    · rw [if_neg hs]
+    · rw [ite_eq_right hs]
       have hk : Reach defs (.obj root) k := ht k (List.mem_cons_self ..)
       cases hl : lookupType k defs with
       | none =>

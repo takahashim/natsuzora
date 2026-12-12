@@ -36,11 +36,11 @@ theorem take_mem (p : Char → Bool) : ∀ (cs : List Char), ∀ d ∈ cs.takeWh
   | cons a as ih =>
     intro d hd
     by_cases h : p a = true
-    · simp [List.takeWhile_cons, h] at hd
+    · simp [h] at hd
       rcases hd with rfl | hd
       · exact h
       · exact ih d hd
-    · simp [List.takeWhile_cons, h] at hd
+    · simp [h] at hd
 
 theorem drop_head (p : Char → Bool) : ∀ (cs : List Char), ∀ d r, cs.dropWhile p = d :: r → p d = false := by
   intro cs
@@ -49,9 +49,9 @@ theorem drop_head (p : Char → Bool) : ∀ (cs : List Char), ∀ d r, cs.dropWh
   | cons a as ih =>
     intro d r hd
     by_cases h : p a = true
-    · simp [List.dropWhile_cons, h] at hd
+    · simp [h] at hd
       exact ih d r hd
-    · simp [List.dropWhile_cons, h] at hd
+    · simp [h] at hd
       obtain ⟨rfl, _⟩ := hd
       simpa using h
 
@@ -62,11 +62,11 @@ theorem take_drop_append (p : Char → Bool) (w rest : List Char) (h1 : ∀ d �
   | nil =>
     cases rest with
     | nil => simp
-    | cons d r => simp [List.takeWhile_cons, List.dropWhile_cons, h2 d r rfl]
+    | cons d r => simp [h2 d r rfl]
   | cons a w ih =>
     have ha := h1 a (by simp)
     obtain ⟨i1, i2⟩ := ih (fun d hd => h1 d (by simp [hd]))
-    simp [List.takeWhile_cons, List.dropWhile_cons, ha, i1, i2]
+    simp [ha, i1, i2]
 
 theorem dropWhile_head (cs : List Char) :
     (cs.dropWhile (· != '\n')) = [] ∨ ∃ r, cs.dropWhile (· != '\n') = '\n' :: r := by
@@ -132,7 +132,7 @@ theorem alpha_dispatch (c : Char)
 
 theorem punct_dispatch (c : Char) (t : Tok) (hp : Punct c t) (n : Nat) (cs : List Char) :
     lexGo (n + 1) (c :: cs) = (t :: ·) <$> lexGo n cs := by
-  cases hp <;> (rw [lexGo]; (repeat rw [if_neg (by decide)]); rw [if_pos (by decide)])
+  cases hp <;> (rw [lexGo]; (repeat rw [ite_eq_right (by decide)]); rw [ite_eq_left (by decide)])
 
 theorem ident_dispatch (c : Char) (h : IsLower c) (n : Nat) (cs : List Char) :
     lexGo (n + 1) (c :: cs) =
@@ -144,8 +144,8 @@ theorem ident_dispatch (c : Char) (h : IsLower c) (n : Nat) (cs : List Char) :
     have := lower_bounds c h
     omega
   have hL : isLower c = true := (isLower_iff c).mpr h
-  rw [lexGo, if_neg d1, if_neg d2, if_neg d3, if_neg d4, if_neg d5, if_neg d6, if_neg d7, if_neg d8,
-    if_neg d9, if_neg d10, if_neg d11, if_neg d12, if_neg d13, if_neg hU, if_pos hL]
+  rw [lexGo, ite_eq_right d1, ite_eq_right d2, ite_eq_right d3, ite_eq_right d4, ite_eq_right d5, ite_eq_right d6, ite_eq_right d7, ite_eq_right d8,
+    ite_eq_right d9, ite_eq_right d10, ite_eq_right d11, ite_eq_right d12, ite_eq_right d13, ite_eq_right hU, ite_eq_left hL]
 
 theorem typeName_dispatch (c : Char) (h : IsUpper c) (n : Nat) (cs : List Char) :
     lexGo (n + 1) (c :: cs) =
@@ -153,8 +153,8 @@ theorem typeName_dispatch (c : Char) (h : IsUpper c) (n : Nat) (cs : List Char) 
   obtain ⟨d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13⟩ :=
     alpha_dispatch c (.inl (upper_bounds c h))
   have hU : isUpper c = true := (isUpper_iff c).mpr h
-  rw [lexGo, if_neg d1, if_neg d2, if_neg d3, if_neg d4, if_neg d5, if_neg d6, if_neg d7, if_neg d8,
-    if_neg d9, if_neg d10, if_neg d11, if_neg d12, if_neg d13, if_pos hU]
+  rw [lexGo, ite_eq_right d1, ite_eq_right d2, ite_eq_right d3, ite_eq_right d4, ite_eq_right d5, ite_eq_right d6, ite_eq_right d7, ite_eq_right d8,
+    ite_eq_right d9, ite_eq_right d10, ite_eq_right d11, ite_eq_right d12, ite_eq_right d13, ite_eq_left hU]
 
 theorem lexGo_complete : ∀ cs ts, Lexes cs ts → ∀ n, cs.length ≤ n → lexGo n cs = some ts := by
   intro cs ts h
@@ -164,11 +164,11 @@ theorem lexGo_complete : ∀ cs ts, Lexes cs ts → ∀ n, cs.length ≤ n → l
     intro n hn
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
     rcases hc with rfl | rfl | rfl <;>
-      (rw [lexGo, if_pos (by decide)]; exact ih m (by simp at hn; omega))
+      (rw [lexGo, ite_eq_left (by decide)]; exact ih m (by simp at hn; omega))
   | newline cs ts _ ih =>
     intro n hn
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
-    rw [lexGo, if_neg (by decide), if_pos (by decide), ih m (by simp at hn; omega)]
+    rw [lexGo, ite_eq_right (by decide), ite_eq_left (by decide), ih m (by simp at hn; omega)]
     rfl
   | comment body rest ts hb hr _ ih =>
     intro n hn
@@ -183,7 +183,7 @@ theorem lexGo_complete : ∀ cs ts, Lexes cs ts → ∀ n, cs.length ≤ n → l
         subst e1
         decide
     obtain ⟨_, hd⟩ := take_drop_append (· != '\n') body rest hb' hr'
-    rw [lexGo, if_neg (by decide), if_neg (by decide), if_pos (by decide), hd, ih m (by simp at hn; omega)]
+    rw [lexGo, ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left (by decide), hd, ih m (by simp at hn; omega)]
     rfl
   | punct c t cs ts hp _ ih =>
     intro n hn
@@ -194,8 +194,8 @@ theorem lexGo_complete : ∀ cs ts, Lexes cs ts → ∀ n, cs.length ≤ n → l
     intro n hn
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
     rw [lexGo]
-    repeat rw [if_neg (by decide)]
-    rw [if_pos (by decide), if_pos (by simp)]
+    repeat rw [ite_eq_right (by decide)]
+    rw [ite_eq_left (by decide), ite_eq_left (by simp)]
     simp only [List.tail_cons]
     rw [ih m (by simp at hn; omega)]
     rfl
@@ -203,14 +203,14 @@ theorem lexGo_complete : ∀ cs ts, Lexes cs ts → ∀ n, cs.length ≤ n → l
     intro n hn
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
     rw [lexGo]
-    repeat rw [if_neg (by decide)]
-    rw [if_pos (by decide)]
+    repeat rw [ite_eq_right (by decide)]
+    rw [ite_eq_left (by decide)]
     have hh : ¬ (cs.head? == some '>') = true := by
       intro hh
       cases cs with
       | nil => simp at hh
       | cons d r => simp at hh; exact hnot r (by rw [hh])
-    rw [if_neg hh, ih m (by simp at hn; omega)]
+    rw [ite_eq_right hh, ih m (by simp at hn; omega)]
     rfl
   | typeName c w rest ts hc hw hr _ ih =>
     intro n hn
@@ -251,84 +251,84 @@ theorem lexGo_sound : ∀ n cs ts, lexGo n cs = some ts → Lexes cs ts := by
     | cons c cs =>
       rw [lexGo] at h
       by_cases h1 : (c == ' ' || c == '\t' || c == '\r') = true
-      · rw [if_pos h1] at h
+      · rw [ite_eq_left h1] at h
         refine .skip c cs ts ?_ (ih _ _ h)
         simpa [Bool.or_eq_true, beq_iff_eq, or_assoc] using h1
-      rw [if_neg h1] at h
+      rw [ite_eq_right h1] at h
       by_cases h2 : (c == '\n') = true
-      · rw [if_pos h2] at h
+      · rw [ite_eq_left h2] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h2
         exact .newline cs r (ih _ _ hr)
-      rw [if_neg h2] at h
+      rw [ite_eq_right h2] at h
       by_cases h3 : (c == '#') = true
-      · rw [if_pos h3] at h
+      · rw [ite_eq_left h3] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h3
         have := Lexes.comment (cs.takeWhile (· != '\n')) (cs.dropWhile (· != '\n')) r
           (takeWhile_mem cs) (dropWhile_head cs) (ih _ _ hr)
         rwa [show '#' :: cs.takeWhile (· != '\n') ++ cs.dropWhile (· != '\n') = '#' :: cs by simp] at this
-      rw [if_neg h3] at h
+      rw [ite_eq_right h3] at h
       -- 1 文字の記号
       by_cases h4 : (c == ':') = true
-      · rw [if_pos h4] at h
+      · rw [ite_eq_left h4] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h4
         exact .punct ':' .colon cs r .colon (ih _ _ hr)
-      rw [if_neg h4] at h
+      rw [ite_eq_right h4] at h
       by_cases h5 : (c == '{') = true
-      · rw [if_pos h5] at h
+      · rw [ite_eq_left h5] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h5
         exact .punct '{' .lbrace cs r .lbrace (ih _ _ hr)
-      rw [if_neg h5] at h
+      rw [ite_eq_right h5] at h
       by_cases h6 : (c == '}') = true
-      · rw [if_pos h6] at h
+      · rw [ite_eq_left h6] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h6
         exact .punct '}' .rbrace cs r .rbrace (ih _ _ hr)
-      rw [if_neg h6] at h
+      rw [ite_eq_right h6] at h
       by_cases h7 : (c == '[') = true
-      · rw [if_pos h7] at h
+      · rw [ite_eq_left h7] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h7
         exact .punct '[' .lbracket cs r .lbracket (ih _ _ hr)
-      rw [if_neg h7] at h
+      rw [ite_eq_right h7] at h
       by_cases h8 : (c == ']') = true
-      · rw [if_pos h8] at h
+      · rw [ite_eq_left h8] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h8
         exact .punct ']' .rbracket cs r .rbracket (ih _ _ hr)
-      rw [if_neg h8] at h
+      rw [ite_eq_right h8] at h
       by_cases h9 : (c == '?') = true
-      · rw [if_pos h9] at h
+      · rw [ite_eq_left h9] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h9
         exact .punct '?' .question cs r .question (ih _ _ hr)
-      rw [if_neg h9] at h
+      rw [ite_eq_right h9] at h
       by_cases h10 : (c == '!') = true
-      · rw [if_pos h10] at h
+      · rw [ite_eq_left h10] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h10
         exact .punct '!' .excl cs r .excl (ih _ _ hr)
-      rw [if_neg h10] at h
+      rw [ite_eq_right h10] at h
       by_cases h11 : (c == '+') = true
-      · rw [if_pos h11] at h
+      · rw [ite_eq_left h11] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h11
         exact .punct '+' .plus cs r .plus (ih _ _ hr)
-      rw [if_neg h11] at h
+      rw [ite_eq_right h11] at h
       by_cases h12 : (c == '*') = true
-      · rw [if_pos h12] at h
+      · rw [ite_eq_left h12] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         obtain rfl := beq_iff_eq.mp h12
         exact .punct '*' .star cs r .star (ih _ _ hr)
-      rw [if_neg h12] at h
+      rw [ite_eq_right h12] at h
       by_cases h13 : (c == '-') = true
-      · rw [if_pos h13] at h
+      · rw [ite_eq_left h13] at h
         obtain rfl := beq_iff_eq.mp h13
         by_cases hh : (cs.head? == some '>') = true
-        · rw [if_pos hh] at h
+        · rw [ite_eq_left hh] at h
           obtain ⟨r, hr, rfl⟩ := map_cons_some h
           cases cs with
           | nil => simp at hh
@@ -336,15 +336,15 @@ theorem lexGo_sound : ∀ n cs ts, lexGo n cs = some ts → Lexes cs ts := by
             simp at hh
             subst hh
             exact .arrow cs' r (ih _ _ hr)
-        · rw [if_neg hh] at h
+        · rw [ite_eq_right hh] at h
           obtain ⟨r, hr, rfl⟩ := map_cons_some h
           refine .minus cs r ?_ (ih _ _ hr)
           intro r' e
           subst e
           simp at hh
-      rw [if_neg h13] at h
+      rw [ite_eq_right h13] at h
       by_cases h14 : isUpper c = true
-      · rw [if_pos h14] at h
+      · rw [ite_eq_left h14] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         have := Lexes.typeName c (cs.takeWhile isIdChar) (cs.dropWhile isIdChar) r
           ((isUpper_iff c).mp h14) (fun d hd => (isIdChar_iff d).mp (take_mem _ cs d hd))
@@ -355,9 +355,9 @@ theorem lexGo_sound : ∀ n cs ts, lexGo n cs = some ts → Lexes cs ts := by
             cases h')
           (ih _ _ hr)
         rwa [show c :: cs.takeWhile isIdChar ++ cs.dropWhile isIdChar = c :: cs by simp] at this
-      rw [if_neg h14] at h
+      rw [ite_eq_right h14] at h
       by_cases h15 : isLower c = true
-      · rw [if_pos h15] at h
+      · rw [ite_eq_left h15] at h
         obtain ⟨r, hr, rfl⟩ := map_cons_some h
         have := Lexes.ident c (cs.takeWhile isIdChar) (cs.dropWhile isIdChar) r
           ((isLower_iff c).mp h15) (fun d hd => (isIdChar_iff d).mp (take_mem _ cs d hd))
@@ -368,7 +368,7 @@ theorem lexGo_sound : ∀ n cs ts, lexGo n cs = some ts → Lexes cs ts := by
             cases h')
           (ih _ _ hr)
         rwa [show c :: cs.takeWhile isIdChar ++ cs.dropWhile isIdChar = c :: cs by simp] at this
-      rw [if_neg h15] at h
+      rw [ite_eq_right h15] at h
       cases h
 
 /-- 字句解析は、字句規則と一致する。 -/

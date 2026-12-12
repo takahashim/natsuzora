@@ -44,7 +44,7 @@ theorem path_tagChar {w : List Char} {p : Path} (h : PathGram w p) : ∀ c ∈ w
   induction h with
   | one s hs => exact ident_tagChar hs
   | cons s r p hs _ ih =>
-    simp only [List.forall_mem_append, List.forall_mem_cons, and_assoc]
+    simp only [List.forall_mem_append, List.forall_mem_cons]
     exact ⟨ident_tagChar hs, by simp [TagChar], ih⟩
 
 theorem mod_tagChar {w : List Char} {m : Modifier} (h : ModGram w m) : ∀ c ∈ w, TagChar c := by
@@ -228,7 +228,7 @@ def Lx (w : List Char) (toks : List Tok) : Prop := WFToks toks ∧ unlex toks = 
 
 theorem encText_append_nc : ∀ (a b : List Char), NC a → b.head? ≠ some '[' →
     encText (a ++ b) = a ++ encText b
-  | [], b, _, _ => by simp [encText]
+  | [], b, _, _ => by simp []
   | c :: a', b, ha, hb => by
     have hnc' : NC a' := fun p q h => ha (c :: p) q (by simp [h])
     have hcond : ¬(c = '{' ∧ (a' ++ b).head? = some '[') := by
@@ -472,7 +472,7 @@ theorem if_block_out {w : List Char}
     (h : Matches (.ref "IF_BLOCK") w) :
     ∃ toks, Lx w toks ∧ NodesT TagShape (tokTags toks) ∧ TagEnds toks := by
   rw [matches_rule (n := "IF_BLOCK") rfl] at h
-  simp only [Bnf.a, Bnf.r, Bnf.s, Bnf.t] at h
+  simp only [Bnf.r, Bnf.s] at h
   rw [matches_seq] at h
   simp only [SeqM] at h
   obtain ⟨a, b, rfl, ha, c, d, rfl, hc, e, f, rfl, he, g, h', rfl, hg, rfl⟩ := h
@@ -485,7 +485,7 @@ theorem if_block_out {w : List Char}
     · rw [tokTags_wrap hm hmc]
       exact NodesT.ifBlk m p _ mc [] (tagShape_of_gram hm) hNc (tagShape_of_gram hmc) NodesT.nil
   · rw [matches_rule (n := "IF_ELSE_PART") rfl] at he'
-    simp only [Bnf.a, Bnf.r, Bnf.s, Bnf.t] at he'
+    simp only [Bnf.r, Bnf.s] at he'
     rw [matches_seq] at he'
     simp only [SeqM] at he'
     obtain ⟨e1, e2', rfl, he1, e2, d2, rfl, he2, rfl⟩ := he'
@@ -510,7 +510,7 @@ theorem unless_block_out {w : List Char}
     (h : Matches (.ref "UNLESS_BLOCK") w) :
     ∃ toks, Lx w toks ∧ NodesT TagShape (tokTags toks) ∧ TagEnds toks := by
   rw [matches_rule (n := "UNLESS_BLOCK") rfl] at h
-  simp only [Bnf.a, Bnf.r, Bnf.s, Bnf.t] at h
+  simp only [Bnf.r, Bnf.s] at h
   rw [matches_seq] at h
   simp only [SeqM] at h
   obtain ⟨a, b, rfl, ha, c, d, rfl, hc, g, h', rfl, hg, rfl⟩ := h
@@ -527,7 +527,7 @@ theorem each_block_out {w : List Char}
     (h : Matches (.ref "EACH_BLOCK") w) :
     ∃ toks, Lx w toks ∧ NodesT TagShape (tokTags toks) ∧ TagEnds toks := by
   rw [matches_rule (n := "EACH_BLOCK") rfl] at h
-  simp only [Bnf.a, Bnf.r, Bnf.s, Bnf.t] at h
+  simp only [Bnf.r, Bnf.s] at h
   rw [matches_seq] at h
   simp only [SeqM] at h
   obtain ⟨a, b, rfl, ha, c, d, rfl, hc, g, h', rfl, hg, rfl⟩ := h
@@ -545,7 +545,7 @@ theorem tagNode_tok {w n : List Char}
   have IH' : ∀ w' : List Char, w'.length < n.length → NodesClaim w' :=
     fun w' hw' => IH w' (Nat.lt_of_lt_of_le hw' hlen)
   rw [matches_rule (n := "TAG_NODE") rfl] at h
-  simp only [Bnf.a, Bnf.r, Bnf.s, Bnf.t] at h
+  simp only [Bnf.a, Bnf.r] at h
   rw [matches_alt] at h
   obtain ⟨e, hmem, hm⟩ := h
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
@@ -637,7 +637,7 @@ theorem nodes_claim {w : List Char}
   exact pieces_tokens ps hall t0 hnc
 
 theorem nodes_forward : ∀ w : List Char, NodesClaim w
-  | w => nodes_claim (fun w' _ => nodes_forward w')
+  | _w => nodes_claim (fun w' _ => nodes_forward w')
 termination_by w => w.length
 decreasing_by assumption
 
@@ -647,7 +647,7 @@ theorem bnf_forward {src : String} (h : BnfAccepts src) :
     ∃ toks, WFToks toks ∧ unlex toks = src.toList ∧ NodesT TagShape (tokTags toks) := by
   unfold BnfAccepts at h
   rw [matches_rule (n := "TEMPLATE") rfl] at h
-  simp only [Bnf.a, Bnf.r, Bnf.s, Bnf.t] at h
+  simp only [Bnf.r] at h
   obtain ⟨toks, hl, hN⟩ := nodes_forward _ h
   exact ⟨toks, hl.1, hl.2, hN⟩
 
@@ -665,7 +665,7 @@ theorem nodes_of_nodesT_shape {l : List (List Char)} (h : NodesT TagShape l) :
     have hwpre := wf_append_left _ _ hwf
     have hwpost : WFToks post := wf_tail (wf_append_right pre _ hwf)
     have e : unlex (pre ++ .tag fl fr inner :: post) =
-        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex_append, unlex]
+        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex]
     rw [e]
     exact case_gen hwpre hpre (tagNode_of (by simp) ((node_VAR _).mpr ⟨fl, fr, inner, p, mo, rfl, hv⟩))
       (by simp [unlexTok]) (ih post hwpost hpost)
@@ -675,7 +675,7 @@ theorem nodes_of_nodesT_shape {l : List (List Char)} (h : NodesT TagShape l) :
     have hwpre := wf_append_left _ _ hwf
     have hwpost : WFToks post := wf_tail (wf_append_right pre _ hwf)
     have e : unlex (pre ++ .tag fl fr inner :: post) =
-        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex_append, unlex]
+        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex]
     rw [e]
     exact case_gen hwpre hpre (tagNode_of (by simp) ((node_UNSECURE _).mpr ⟨fl, fr, inner, p, rfl, hv⟩))
       (by simp [unlexTok]) (ih post hwpost hpost)
@@ -685,7 +685,7 @@ theorem nodes_of_nodesT_shape {l : List (List Char)} (h : NodesT TagShape l) :
     have hwpre := wf_append_left _ _ hwf
     have hwpost : WFToks post := wf_tail (wf_append_right pre _ hwf)
     have e : unlex (pre ++ .tag fl fr inner :: post) =
-        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex_append, unlex]
+        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex]
     rw [e]
     exact case_gen hwpre hpre
       (tagNode_of (by simp) ((node_INCLUDE _).mpr ⟨fl, fr, inner, name, args, rfl, hv⟩))
@@ -701,7 +701,7 @@ theorem nodes_of_nodesT_shape {l : List (List Char)} (h : NodesT TagShape l) :
     have hwpost : WFToks post := wf_tail (wf_append_right mid _ hw1)
     have e : unlex (pre ++ .tag fl fr oi :: (mid ++ .tag lc rc ci :: post)) =
         unlex pre ++ ((unlexTok (.tag fl fr oi) ++ (unlex mid ++ unlexTok (.tag lc rc ci))) ++ unlex post) := by
-      simp [unlex_append, unlex, List.append_assoc]
+      simp [unlex, List.append_assoc]
     rw [e]
     exact case_gen hwpre hpre
       (tagNode_of (by simp) (if_block_match ((node_IF_OPEN _).mpr ⟨fl, fr, oi, p, rfl, ho⟩)
@@ -725,7 +725,7 @@ theorem nodes_of_nodesT_shape {l : List (List Char)} (h : NodesT TagShape l) :
     have e : unlex (pre ++ .tag fl fr oi :: (mid1 ++ .tag le re ei :: (mid2 ++ .tag lc rc ci :: post))) =
         unlex pre ++ ((unlexTok (.tag fl fr oi) ++ (unlex mid1 ++ ((unlexTok (.tag le re ei) ++ unlex mid2) ++
           unlexTok (.tag lc rc ci)))) ++ unlex post) := by
-      simp [unlex_append, unlex, List.append_assoc]
+      simp [unlex, List.append_assoc]
     rw [e]
     exact case_gen hwpre hpre
       (tagNode_of (by simp) (if_else_match ((node_IF_OPEN _).mpr ⟨fl, fr, oi, p, rfl, ho⟩)
@@ -743,7 +743,7 @@ theorem nodes_of_nodesT_shape {l : List (List Char)} (h : NodesT TagShape l) :
     have hwpost : WFToks post := wf_tail (wf_append_right mid _ hw1)
     have e : unlex (pre ++ .tag fl fr oi :: (mid ++ .tag lc rc ci :: post)) =
         unlex pre ++ ((unlexTok (.tag fl fr oi) ++ (unlex mid ++ unlexTok (.tag lc rc ci))) ++ unlex post) := by
-      simp [unlex_append, unlex, List.append_assoc]
+      simp [unlex, List.append_assoc]
     rw [e]
     exact case_gen hwpre hpre
       (tagNode_of (by simp) (unless_block_match ((node_UNLESS_OPEN _).mpr ⟨fl, fr, oi, p, rfl, ho⟩)
@@ -760,7 +760,7 @@ theorem nodes_of_nodesT_shape {l : List (List Char)} (h : NodesT TagShape l) :
     have hwpost : WFToks post := wf_tail (wf_append_right mid _ hw1)
     have e : unlex (pre ++ .tag fl fr oi :: (mid ++ .tag lc rc ci :: post)) =
         unlex pre ++ ((unlexTok (.tag fl fr oi) ++ (unlex mid ++ unlexTok (.tag lc rc ci))) ++ unlex post) := by
-      simp [unlex_append, unlex, List.append_assoc]
+      simp [unlex, List.append_assoc]
     rw [e]
     exact case_gen hwpre hpre
       (tagNode_of (by simp) (each_block_match ((node_EACH_OPEN _).mpr ⟨fl, fr, oi, p, name, rfl, ho⟩)
@@ -773,7 +773,7 @@ theorem bnf_of_shape {src : String} {toks : List Tok} (hwf : WFToks toks) (hu : 
   have := nodes_of_nodesT_shape hN toks hwf rfl
   unfold BnfAccepts
   rw [matches_rule (n := "TEMPLATE") rfl]
-  simp only [Bnf.a, Bnf.r, Bnf.s, Bnf.t]
+  simp only [Bnf.r]
   rw [← hu]
   exact this
 
@@ -781,7 +781,7 @@ theorem bnf_of_shape {src : String} {toks : List Tok} (hwf : WFToks toks) (hu : 
 （引数名の重複の禁止は除く）。 -/
 theorem bnf_iff_shape (src : String) :
     BnfAccepts src ↔ ∃ toks, WFToks toks ∧ unlex toks = src.toList ∧ NodesT TagShape (tokTags toks) :=
-  ⟨bnf_forward, fun ⟨toks, hwf, hu, hN⟩ => bnf_of_shape hwf hu hN⟩
+  ⟨bnf_forward, fun ⟨_toks, hwf, hu, hN⟩ => bnf_of_shape hwf hu hN⟩
 
 /-! ### 引数名の重複の禁止 -/
 
@@ -994,7 +994,7 @@ theorem parseTag_include (r : List Char) (hr : ∀ y ∈ r.head?, isIdChar y = f
   unfold parseTag
   simp only [hw]
   have h1 : ("include".toList = "unsecure".toList) = False := by decide
-  simp [h1]
+  simp []
 
 theorem includeShape_nodup {m : List Char} {name : String} {args : List (String × Path)}
     (hs : IncludeShape m name args) (hg : ∃ t, TagGram m t) : (args.map Prod.fst).Nodup := by

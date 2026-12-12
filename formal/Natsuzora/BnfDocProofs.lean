@@ -239,13 +239,13 @@ theorem wf_head {t : Tok} {r : List Tok} (h : WFToks (t :: r)) : TokOk t := by
   | cons t2 r2 => exact h.1
 
 theorem wf_append_right : ∀ (a b : List Tok), WFToks (a ++ b) → WFToks b
-  | [], b, h => h
-  | t :: a, b, h => wf_append_right a b (wf_tail h)
+  | [], _b, h => h
+  | _t :: a, b, h => wf_append_right a b (wf_tail h)
 
 theorem wf_append_left : ∀ (a b : List Tok), WFToks (a ++ b) → WFToks a
-  | [], b, _ => trivial
-  | [t], b, h => wf_head h
-  | t1 :: t2 :: a, b, h => ⟨h.1, h.2.1, wf_append_left (t2 :: a) b h.2.2⟩
+  | [], _b, _ => trivial
+  | [_t], _b, h => wf_head h
+  | _t1 :: t2 :: a, b, h => ⟨h.1, h.2.1, wf_append_left (t2 :: a) b h.2.2⟩
 
 /-- テキストのあとに続くトークン列は、`[` で始まらない（続くのはタグ）。 -/
 theorem unlex_after_text {s : String} {r : List Tok} (h : WFToks (Tok.text s :: r)) :
@@ -446,7 +446,7 @@ theorem nodes_of_nodesT {l : List (List Char)} (h : NodesT TagGram l) :
     have hwpre := wf_append_left _ _ hwf
     have hwpost : WFToks post := wf_tail (wf_append_right pre _ hwf)
     have e : unlex (pre ++ .tag fl fr inner :: post) =
-        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex_append, unlex]
+        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex]
     rw [e]
     exact case_gen hwpre hpre (tagNode_of (by simp) ((node_VAR _).mpr ⟨fl, fr, inner, p, mo, rfl, hv⟩))
       (by simp [unlexTok]) (ih post hwpost hpost)
@@ -456,7 +456,7 @@ theorem nodes_of_nodesT {l : List (List Char)} (h : NodesT TagGram l) :
     have hwpre := wf_append_left _ _ hwf
     have hwpost : WFToks post := wf_tail (wf_append_right pre _ hwf)
     have e : unlex (pre ++ .tag fl fr inner :: post) =
-        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex_append, unlex]
+        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex]
     rw [e]
     exact case_gen hwpre hpre (tagNode_of (by simp) ((node_UNSECURE _).mpr ⟨fl, fr, inner, p, rfl, hv⟩))
       (by simp [unlexTok]) (ih post hwpost hpost)
@@ -466,7 +466,7 @@ theorem nodes_of_nodesT {l : List (List Char)} (h : NodesT TagGram l) :
     have hwpre := wf_append_left _ _ hwf
     have hwpost : WFToks post := wf_tail (wf_append_right pre _ hwf)
     have e : unlex (pre ++ .tag fl fr inner :: post) =
-        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex_append, unlex]
+        unlex pre ++ (unlexTok (.tag fl fr inner) ++ unlex post) := by simp [unlex]
     rw [e]
     exact case_gen hwpre hpre
       (tagNode_of (by simp) ((node_INCLUDE _).mpr ⟨fl, fr, inner, name, args, rfl,
@@ -483,7 +483,7 @@ theorem nodes_of_nodesT {l : List (List Char)} (h : NodesT TagGram l) :
     have hwpost : WFToks post := wf_tail (wf_append_right mid _ hw1)
     have e : unlex (pre ++ .tag fl fr oi :: (mid ++ .tag lc rc ci :: post)) =
         unlex pre ++ ((unlexTok (.tag fl fr oi) ++ (unlex mid ++ unlexTok (.tag lc rc ci))) ++ unlex post) := by
-      simp [unlex_append, unlex, List.append_assoc]
+      simp [unlex, List.append_assoc]
     rw [e]
     exact case_gen hwpre hpre
       (tagNode_of (by simp) (if_block_match ((node_IF_OPEN _).mpr ⟨fl, fr, oi, p, rfl, ho⟩)
@@ -507,7 +507,7 @@ theorem nodes_of_nodesT {l : List (List Char)} (h : NodesT TagGram l) :
     have e : unlex (pre ++ .tag fl fr oi :: (mid1 ++ .tag le re ei :: (mid2 ++ .tag lc rc ci :: post))) =
         unlex pre ++ ((unlexTok (.tag fl fr oi) ++ (unlex mid1 ++ ((unlexTok (.tag le re ei) ++ unlex mid2) ++
           unlexTok (.tag lc rc ci)))) ++ unlex post) := by
-      simp [unlex_append, unlex, List.append_assoc]
+      simp [unlex, List.append_assoc]
     rw [e]
     exact case_gen hwpre hpre
       (tagNode_of (by simp) (if_else_match ((node_IF_OPEN _).mpr ⟨fl, fr, oi, p, rfl, ho⟩)
@@ -525,7 +525,7 @@ theorem nodes_of_nodesT {l : List (List Char)} (h : NodesT TagGram l) :
     have hwpost : WFToks post := wf_tail (wf_append_right mid _ hw1)
     have e : unlex (pre ++ .tag fl fr oi :: (mid ++ .tag lc rc ci :: post)) =
         unlex pre ++ ((unlexTok (.tag fl fr oi) ++ (unlex mid ++ unlexTok (.tag lc rc ci))) ++ unlex post) := by
-      simp [unlex_append, unlex, List.append_assoc]
+      simp [unlex, List.append_assoc]
     rw [e]
     exact case_gen hwpre hpre
       (tagNode_of (by simp) (unless_block_match ((node_UNLESS_OPEN _).mpr ⟨fl, fr, oi, p, rfl, ho⟩)
@@ -542,7 +542,7 @@ theorem nodes_of_nodesT {l : List (List Char)} (h : NodesT TagGram l) :
     have hwpost : WFToks post := wf_tail (wf_append_right mid _ hw1)
     have e : unlex (pre ++ .tag fl fr oi :: (mid ++ .tag lc rc ci :: post)) =
         unlex pre ++ ((unlexTok (.tag fl fr oi) ++ (unlex mid ++ unlexTok (.tag lc rc ci))) ++ unlex post) := by
-      simp [unlex_append, unlex, List.append_assoc]
+      simp [unlex, List.append_assoc]
     rw [e]
     exact case_gen hwpre hpre
       (tagNode_of (by simp) (each_block_match ((node_EACH_OPEN _).mpr ⟨fl, fr, oi, p, name, rfl, ho⟩)

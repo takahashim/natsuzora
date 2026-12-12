@@ -8,7 +8,7 @@ import Natsuzora.Spec.ContractSyntax
 
 namespace Natsuzora.Contract
 
-open Bnf
+open _root_.Natsuzora.Contract.Bnf
 
 set_option linter.unusedSimpArgs false
 set_option linter.deprecated false
@@ -661,12 +661,12 @@ mutual
     | _, _, _, .ref n => .ref n
     | _, _, _, .arrScalar ts t hs => .arrScalar ts t hs
     | _, _, _, .arrRef n => .arrRef n
-    | _, _, _, .arrBlock ts es c x hb _ => .arrBlock ts hb.toS
+    | _, _, _, .arrBlock ts _es c x hb _ => .arrBlock ts hb.toS
 
   theorem FieldP.toS : ∀ {f : List Tok} {e : Entry}, FieldP f e → FieldS f
     | _, _, .typ m n ts c x hm hT => .typ m n ts hm hT.toS
-    | _, _, .change n t1 t2 c c' x x' h1 h2 => .change n t1 t2 h1.toS h2.toS
-    | _, _, .block m n ts es c x hm hB _ => .block m n ts hm hB.toS
+    | _, _, .change n t1 t2 c _c' x _x' h1 h2 => .change n t1 t2 h1.toS h2.toS
+    | _, _, .block m n ts _es c x hm hB _ => .block m n ts hm hB.toS
 
   theorem BlockP.toS : ∀ {pre : List Tok} {es : List Entry}, BlockP pre es → BlockS pre
     | _, _, .empty => .empty

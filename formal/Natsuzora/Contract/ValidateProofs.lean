@@ -91,9 +91,9 @@ theorem missing_bad (defs : List (String × Props)) (kvs : List (String × Value
   | .cons n t r, k, h => by
     simp only [Props.names, missing] at h
     by_cases hs : (assoc n kvs).isSome = true
-    · rw [if_pos hs] at h
+    · rw [ite_eq_left hs] at h
       exact .rest _ _ _ _ _ _ (missing_bad defs kvs p r k h)
-    · rw [if_neg hs] at h
+    · rw [ite_eq_right hs] at h
       cases h
       refine .missing _ _ _ _ _ ?_
       intro v hl
@@ -112,8 +112,8 @@ theorem missing_none_lookup : ∀ (ns : List String) (kvs : List (String × Valu
     · rcases List.mem_cons.mp hk with rfl | hk
       · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hs
         exact ⟨v, (assoc_iff _ _ _).mp hv⟩
-      · rw [if_pos hs] at h; exact ih h k hk
-    · rw [if_neg hs] at h; cases h
+      · rw [ite_eq_left hs] at h; exact ih h k hk
+    · rw [ite_eq_right hs] at h; cases h
 
 theorem names_mem_of_validProps {defs : List (String × Props)} {kvs : List (String × Value)} :
     ∀ {ps : Props}, ValidProps defs ps kvs → ∀ k ∈ ps.names, ∃ v, Lookup k kvs v
@@ -140,8 +140,8 @@ theorem props_correct (defs : List (String × Props)) (rec : Ty → Value → St
   | .cons k t r, hm => by
     simp only [Props.names, missing] at hm
     have hs : (assoc k kvs).isSome = true :=
-      Decidable.byContradiction fun h => by rw [if_neg h] at hm; cases hm
-    rw [if_pos hs] at hm
+      Decidable.byContradiction fun h => by rw [ite_eq_right h] at hm; cases hm
+    rw [ite_eq_left hs] at hm
     obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hs
     obtain ⟨ih1, ih2⟩ := props_correct defs rec B hrec kvs p hkvs r hm
     obtain ⟨hr1, hr2⟩ := hrec t v (p ++ "." ++ k) (hkvs k v hv)
@@ -280,7 +280,7 @@ theorem missing_none_of_lookup : ∀ (ns : List String) (kvs : List (String × V
     obtain ⟨v, hv⟩ := h n (by simp)
     have hs : (assoc n kvs).isSome = true := by rw [(assoc_iff n kvs v).mpr hv]; rfl
     simp only [missing]
-    rw [if_pos hs]
+    rw [ite_eq_left hs]
     exact ih fun k hk => h k (List.mem_cons_of_mem _ hk)
 
 theorem obj_correct (defs : List (String × Props)) (rec : Ty → Value → String → VResult) (B : Nat)

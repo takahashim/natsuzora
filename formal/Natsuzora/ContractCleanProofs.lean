@@ -12,7 +12,7 @@ import Natsuzora.ContractBnfProofs
 
 namespace Natsuzora.Contract
 
-open Bnf
+open _root_.Natsuzora.Contract.Bnf
 
 set_option linter.unusedSimpArgs false
 set_option linter.deprecated false
