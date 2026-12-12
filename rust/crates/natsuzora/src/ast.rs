@@ -30,6 +30,19 @@ impl Location {
             byte_offset,
         }
     }
+
+    /// Where the first invalid byte of `bytes` is (spec 6.1): lines are
+    /// split by LF, and the column counts the characters before the byte on
+    /// its line.
+    pub(crate) fn of_invalid_utf8(bytes: &[u8], error: &std::str::Utf8Error) -> Self {
+        let valid = std::str::from_utf8(&bytes[..error.valid_up_to()]).unwrap_or_default();
+        let line_start = valid.rfind('\n').map_or(0, |i| i + 1);
+        Self::new(
+            valid.matches('\n').count() + 1,
+            valid[line_start..].chars().count() + 1,
+            valid.len(),
+        )
+    }
 }
 
 // ============================================================================

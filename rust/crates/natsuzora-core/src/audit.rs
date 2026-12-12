@@ -1,19 +1,18 @@
 //! The audit behind checked templates: no `unsecure` output anywhere in a
 //! template, or in the partials it can reach.
 //!
-//! With that, the Lean `xss_safe` theorem (`xss.rs`) says that every `<`, `>`,
+//! With that, the Lean `xss_safe` theorem (`proofs/xss.rs`) says that every `<`, `>`,
 //! `"` and `'` in the output was written in the template or in a partial: no
 //! character of the data reaches the output unescaped. `render_checked`
 //! states it for the code that runs.
 
-use crate::api::render_prepared;
+use crate::api::render_prepared_detailed;
 #[cfg(verus_only)]
 use crate::data::*;
-#[cfg(verus_only)]
 use crate::eval::*;
 use crate::types::*;
 #[cfg(verus_only)]
-use crate::xss::*;
+use crate::proofs::xss::*;
 use vstd::prelude::*;
 
 verus! {
@@ -82,9 +81,12 @@ pub fn audit_nodes(ns: &Nodes) -> (r: bool)
     }
 }
 
-/// `partials_safe`, executable: no partial that parses has `unsecure` output.
-pub fn audit_partials(ps: &Vec<(String, Option<&Nodes>)>) -> (r: bool)
-    ensures r == partials_safe(pview(ps@)),
+/// The first partial that parses and has `unsecure` output, if there is one.
+/// `None` is `partials_safe`.
+pub fn first_unsafe_partial(ps: &Vec<(&str, Option<&Nodes>)>) -> (r: Option<usize>)
+    ensures
+        r is None <==> partials_safe(pview(ps@)),
+        r is Some ==> r->Some_0 < ps@.len(),
 {
     let mut k = 0;
     while k < ps.len()
@@ -106,7 +108,7 @@ pub fn audit_partials(ps: &Vec<(String, Option<&Nodes>)>) -> (r: bool)
                     });
                     assert(!partials_safe(v));
                 }
-                return false;
+                return Some(k);
             }
         }
         k += 1;
@@ -118,15 +120,17 @@ pub fn audit_partials(ps: &Vec<(String, Option<&Nodes>)>) -> (r: bool)
             None => true,
         });
     }
-    true
+    None
 }
 
 /// Why a checked render did not produce a page.
-pub enum Checked {
-    /// The template, or a partial it can reach, has `unsecure` output.
-    Unsecure,
+pub enum Checked<'a> {
+    /// The template, or a partial it can reach, has `unsecure` output. The
+    /// index is the first partial (of those given) that has some; `None` if
+    /// it is the template itself.
+    Unsecure(Option<usize>),
     /// The evaluation failed (or the data was refused).
-    Failed(Error),
+    Failed(Failed<'a>),
 }
 
 /// Every special character (`<`, `>`, `"`, `'`) in `out` was written in the
@@ -140,25 +144,28 @@ pub open spec fn specials_from_text(out: Seq<char>, nodes: SNodes, ps: Seq<(Seq<
 /// no `unsecure` output. Then no character of the data reaches the output
 /// unescaped: every `<`, `>`, `"` and `'` in it was written in the template
 /// or in a partial.
-pub fn render_checked(
-    nodes: &Nodes,
-    data: &Value,
-    prepared: &Vec<(String, Option<&Nodes>)>,
-) -> (r: Result<String, Checked>)
+pub fn render_checked<'a>(
+    nodes: &'a Nodes,
+    data: &'a Value<'a>,
+    prepared: &Vec<(&'a str, Option<&'a Nodes>)>,
+) -> (r: Result<String, Checked<'a>>)
     ensures
         match r {
             Ok(s) => no_unsecure_nodes(view_nodes(*nodes))
                 && partials_safe(pview(prepared@))
                 && specials_from_text(s@, view_nodes(*nodes), pview(prepared@)),
-            Err(Checked::Unsecure) => !(no_unsecure_nodes(view_nodes(*nodes))
+            Err(Checked::Unsecure(_)) => !(no_unsecure_nodes(view_nodes(*nodes))
                 && partials_safe(pview(prepared@))),
             Err(Checked::Failed(_)) => true,
         },
 {
-    if !audit_nodes(nodes) || !audit_partials(prepared) {
-        return Err(Checked::Unsecure);
+    if !audit_nodes(nodes) {
+        return Err(Checked::Unsecure(None));
     }
-    match render_prepared(nodes, data, prepared) {
+    if let Some(k) = first_unsafe_partial(prepared) {
+        return Err(Checked::Unsecure(Some(k)));
+    }
+    match render_prepared_detailed(nodes, data, prepared) {
         Ok(s) => {
             proof {
                 // Rendered: the data was fine, and the string is the evaluation's.
@@ -173,7 +180,7 @@ pub fn render_checked(
             }
             Ok(s)
         }
-        Err(e) => Err(Checked::Failed(e)),
+        Err(f) => Err(Checked::Failed(f)),
     }
 }
 

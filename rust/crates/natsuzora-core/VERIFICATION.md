@@ -33,18 +33,18 @@ Lean proofs carry that to the Lean *relations* only if the port is faithful.
 |---|---|---|
 | `render_correct` (`render = o ↔ RenderSpec`) | `api::render_source` ensures; the specification functions | Rust = functions: **proved**. Functions = `RenderSpec`: port, tests |
 | `render_bytes_correct` | `api::render_bytes` ensures, with `decode_exec` | **proved**, given the standard library's UTF-8 check (trusted) |
-| `tokenize_correct` (`tokenize = ok ↔ WFToks ∧ unlex = src`) | `lexrel::lex_sound` | the **⇒ half proved**: what the lexer returns is well formed and writes back to the source. The ⇐ half (no other token list, and failure only where none exists) is not |
-| `trim_correct` (`applyTrim = items ↔ TrimRel`) | `trimrel::apply_trim_tags` | only that the **tags are kept, in order**. The equality with the two scans of `TrimRel` is not proved |
+| `tokenize_correct` (`tokenize = ok ↔ WFToks ∧ unlex = src`) | `proofs::lexrel::lex_sound` | the **⇒ half proved**: what the lexer returns is well formed and writes back to the source. The ⇐ half (no other token list, and failure only where none exists) is not |
+| `trim_correct` (`applyTrim = items ↔ TrimRel`) | `proofs::trimrel::apply_trim_tags` | only that the **tags are kept, in order**. The equality with the two scans of `TrimRel` is not proved |
 | `parse_correct` (`parse = some ↔ Derives`) | — | not proved. The port of `parseTag` and `PState` is checked by tests |
 | `render_deterministic`, `render_total` | the specification is a total function | by construction |
-| `render_xss_safe` | `xss::xss_nodes`, and for the code that runs `audit::render_checked` | **proved** |
-| `render_provenance`, `render_provenance_safe` | `prov::prov_node`, `prov_nodes`, `prov_each_all` and the `_safe` ones (`prov_node_safe`, `prov_nodes_safe`, `prov_each_safe`): Lean's statement for each kind of judgment | **proved**, for the specification |
-| `literal_output` | `literal::literal_output` (with `literal_loads`, `literal_eval`) | **proved**: through the lexer, the trimming, the parser and the evaluation |
+| `render_xss_safe` | `proofs::xss::xss_nodes`, and for the code that runs `audit::render_checked` | **proved** |
+| `render_provenance`, `render_provenance_safe` | `proofs::prov::prov_node`, `prov_nodes`, `prov_each_all` and the `_safe` ones (`prov_node_safe`, `prov_nodes_safe`, `prov_each_safe`): Lean's statement for each kind of judgment | **proved**, for the specification |
+| `literal_output` | `proofs::literal::literal_output` (with `literal_loads`, `literal_eval`) | **proved**: through the lexer, the trimming, the parser and the evaluation |
 | `bnf_language_eq` (the grammar of `bnf.md` accepts what the rules of `Spec/` accept) | — | **not proved** (about 2,700 lines in Lean). Checked on every string of 8 characters up to length 6 (299,593) and every run of 18 tag pieces up to length 5 (2,000,719), against the Lean worker (`every_short_string_agrees_with_lean`, ignored by default) |
 
 ## Lean's properties of the evaluation (`SemanticsProperties.lean`)
 
-Ported in `props.rs`, as proofs about the specification functions:
+Ported in `proofs/props.rs`, as proofs about the specification functions:
 `eval_first_error`, `evalNodes_cons_inv` (`eval_nodes_cons`),
 `evalNodes_append` (`eval_nodes_append`), `if_unless_dual`, `each_first_error`,
 `include_arg_wins`, `include_caller_visible`, `render_parse_error_cases`,
@@ -60,7 +60,7 @@ specification has no case beyond Lean's.
 `Spec/Eval.lean` is a relation with one rule per case; the Verus specification
 is a function with one case per rule. Read side by side:
 
-| Lean rule(s) | Verus (`eval.rs`) |
+| Lean rule(s) | Verus (`eval/spec.rs`) |
 |---|---|
 | `text` | `eval_node` `Text` |
 | `var_unresolved`, `var_ok`, `var_stringify_error` | `Var`: `resolve`, then `stringify`, then `escape_seq` |
@@ -96,7 +96,7 @@ is a function with one case per rule. Read side by side:
   the two are the same. Rather than make the two agree on trees that cannot
   come from a template, the specification refuses them: an `include` that binds
   a name twice is a syntax error (`Parse`), the error the parser gives, before
-  anything is looked up (`props::include_duplicate_args_error`; the executable
+  anything is looked up (`proofs::props::include_duplicate_args_error`; the executable
   code checks it first, `eval::args_distinct_exec`). So the specification
   has one case that Lean's does not (a tree Lean's `Eval` is never asked about),
   and it is an error, not a different answer.

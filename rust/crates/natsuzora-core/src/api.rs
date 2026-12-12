@@ -17,6 +17,8 @@
 use crate::data::*;
 use crate::eval::*;
 use crate::parse::*;
+#[cfg(verus_only)]
+use crate::partials::*;
 use crate::types::*;
 use vstd::prelude::*;
 #[cfg(verus_only)]
@@ -25,28 +27,6 @@ use vstd::utf8::{decode_utf8, valid_utf8};
 verus! {
 
 broadcast use {vstd::std_specs::vec::group_vec_axioms, vstd::seq::group_seq_lemmas};
-
-/// The partials as the specification reads them: each source, parsed
-/// (`None` if it does not parse).
-pub open spec fn pparse_seq(ps: Seq<(Seq<char>, Seq<char>)>) -> Seq<(Seq<char>, Option<SNodes>)> {
-    Seq::new(ps.len(), |k: int| (ps[k].0, match parse_source(ps[k].1) {
-        Ok(n) => Some(n),
-        Err(_) => None,
-    }))
-}
-
-/// The names and sources of the partials the executable code holds.
-pub open spec fn srcview(ps: Seq<(String, String)>) -> Seq<(Seq<char>, Seq<char>)> {
-    Seq::new(ps.len(), |k: int| (ps[k].0@, ps[k].1@))
-}
-
-/// The parsed partials the executable code owns, as the spec sees them.
-pub open spec fn oview(ps: Seq<(String, Option<Nodes>)>) -> Seq<(Seq<char>, Option<SNodes>)> {
-    Seq::new(ps.len(), |k: int| (ps[k].0@, match ps[k].1 {
-        Some(n) => Some(view_nodes(n)),
-        None => None,
-    }))
-}
 
 /// Parse the partials once. Whether a partial reads is known to every
 /// `include` of it, which reports a syntax error when the partial does not.
@@ -89,10 +69,10 @@ pub fn prepare_partials(partials: &Vec<(String, String)>) -> (r: Vec<(String, Op
 
 /// The prepared partials as borrowed trees, for `render_prepared`.
 pub fn borrow_partials<'p>(owned: &'p Vec<(String, Option<Nodes>)>)
-    -> (r: Vec<(String, Option<&'p Nodes>)>)
+    -> (r: Vec<(&'p str, Option<&'p Nodes>)>)
     ensures pview(r@) == oview(owned@),
 {
-    let mut out: Vec<(String, Option<&'p Nodes>)> = Vec::new();
+    let mut out: Vec<(&'p str, Option<&'p Nodes>)> = Vec::new();
     proof { assert(pview(out@) =~= Seq::<(Seq<char>, Option<SNodes>)>::empty()); }
     let mut k = 0;
     while k < owned.len()
@@ -102,7 +82,7 @@ pub fn borrow_partials<'p>(owned: &'p Vec<(String, Option<Nodes>)>)
             forall|m: int| 0 <= m < k ==> pview(out@)[m] == oview(owned@)[m],
         decreases owned@.len() - k,
     {
-        let name = crate::block::string_of_vec(&chars_of(owned[k].0.as_str()));
+        let name: &'p str = owned[k].0.as_str();
         let tree: Option<&'p Nodes> = match &owned[k].1 {
             Some(n) => Some(n),
             None => None,
@@ -121,11 +101,36 @@ pub fn borrow_partials<'p>(owned: &'p Vec<(String, Option<Nodes>)>)
 ///
 /// Data that is not an object, or that holds a number that is not a safe
 /// integer, is a type error (spec 3.2, 6), reported before anything is
-/// evaluated.
+/// evaluated. For an error that comes from the evaluation, where it happened
+/// is recorded too (`Failed::at`).
+pub fn render_prepared_detailed<'a>(
+    nodes: &'a Nodes,
+    data: &'a Value<'a>,
+    prepared: &Vec<(&'a str, Option<&'a Nodes>)>,
+) -> (r: Result<String, Failed<'a>>)
+    ensures
+        !root_ok(*data) ==> r is Err && r->Err_0.kind == Error::Type,
+        root_ok(*data) ==> match r {
+            Ok(s) => eval_nodes(start_env(root_of(*data), pview(prepared@)), view_nodes(*nodes))
+                == Ok::<Seq<char>, Error>(s@),
+            Err(f) => eval_nodes(start_env(root_of(*data), pview(prepared@)), view_nodes(*nodes))
+                == Err::<Seq<char>, Error>(f.kind),
+        },
+{
+    if !check_root(data) {
+        return Err(Failed { kind: Error::Type, at: None });
+    }
+    match data {
+        Value::Obj(root) => render_detailed(root, prepared, nodes),
+        _ => Err(Failed { kind: Error::Type, at: None }),
+    }
+}
+
+/// `render_prepared_detailed`, without where an error happened.
 pub fn render_prepared(
     nodes: &Nodes,
     data: &Value,
-    prepared: &Vec<(String, Option<&Nodes>)>,
+    prepared: &Vec<(&str, Option<&Nodes>)>,
 ) -> (r: Result<String, Error>)
     ensures
         !root_ok(*data) ==> r == Err::<String, Error>(Error::Type),
@@ -136,12 +141,9 @@ pub fn render_prepared(
                 == Err::<Seq<char>, Error>(e),
         },
 {
-    if !check_root(data) {
-        return Err(Error::Type);
-    }
-    match data {
-        Value::Obj(root) => render(root, prepared, nodes),
-        _ => Err(Error::Type),
+    match render_prepared_detailed(nodes, data, prepared) {
+        Ok(s) => Ok(s),
+        Err(f) => Err(f.kind),
     }
 }
 
@@ -183,17 +185,6 @@ pub fn render_source(
     let owned = prepare_partials(partials);
     let prepared = borrow_partials(&owned);
     render_prepared(&nodes, data, &prepared)
-}
-
-/// The text of a partial given as bytes (spec 2.0, 4.6.2.1): its characters
-/// if the bytes are valid UTF-8, and otherwise `{[`, which cannot be parsed
-/// (so the error is reported when the partial is included, not before).
-pub open spec fn partial_text(bytes: Seq<u8>) -> Seq<char> {
-    if valid_utf8(bytes) { decode_utf8(bytes) } else { seq!['{', '['] }
-}
-
-pub open spec fn pbview(ps: Seq<(String, Vec<u8>)>) -> Seq<(Seq<char>, Seq<char>)> {
-    Seq::new(ps.len(), |k: int| (ps[k].0@, partial_text(ps[k].1@)))
 }
 
 /// Decode UTF-8 with the standard library.
@@ -283,11 +274,6 @@ pub fn render_bytes(
             == start_env(root_of(*data), pparse_seq(srcview(texts@))));
     }
     render_source(text, data, &texts)
-}
-
-/// The environment a render of byte-given partials starts in.
-pub open spec fn byte_env<'a>(root: Seq<(&'a str, Value<'a>)>, partials: Seq<(String, Vec<u8>)>) -> Env<'a> {
-    start_env(root, pparse_seq(pbview(partials)))
 }
 
 } // verus!

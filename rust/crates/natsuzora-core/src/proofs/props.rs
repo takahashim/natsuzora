@@ -6,7 +6,7 @@
 //! says about itself, so that a change to it that broke one would be found.
 
 #[cfg(verus_only)]
-use crate::api::pparse_seq;
+use crate::partials::pparse_seq;
 #[cfg(verus_only)]
 use crate::data::*;
 #[cfg(verus_only)]
@@ -16,7 +16,7 @@ use crate::lex::*;
 #[cfg(verus_only)]
 use crate::parse::parse_source;
 #[cfg(verus_only)]
-use crate::tag::keys_distinct;
+use crate::args::keys_distinct;
 #[cfg(verus_only)]
 use crate::types::*;
 use vstd::prelude::*;
