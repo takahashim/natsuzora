@@ -3,11 +3,12 @@
 Monorepo-wide changelog (spec, Rust, Ruby, tree-sitter).
 Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
-## Unreleased
+## 0.7.0
 
 **Breaking: the minimum supported Rust version is 1.85 (it was 1.77)**, because
-`natsuzora` now builds on `natsuzora-core`, whose `vstd` needs it. Release it
-as 0.7.0, with `natsuzora-core` published first.
+`natsuzora` now builds on `natsuzora-core`, whose `vstd` needs it.
+`natsuzora-core` is a crate of its own, released with `natsuzora` and meant
+only for it.
 
 ### Added
 - Rust: checked templates. `Template::parse_checked` / `parse_bytes_checked`

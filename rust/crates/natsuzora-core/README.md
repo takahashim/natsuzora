@@ -1,5 +1,9 @@
 # natsuzora-core
 
+> This crate is an implementation detail of [`natsuzora`](../natsuzora/README.md),
+> released together with it, with no API of its own that is kept stable. Use
+> `natsuzora`.
+
 The renderer of Natsuzora, written so that Verus checks it. Unlike the
 mirror models in `rust/proofs/`, the proofs here are about the code
 that runs: `cargo build` erases the proof annotations and compiles the
