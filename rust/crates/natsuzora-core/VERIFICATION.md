@@ -1,0 +1,117 @@
+# What is verified, and how it meets the Lean development
+
+`natsuzora-core` is proved with Verus; `formal/` is proved with Lean 4. They
+are two developments about one language, so it matters where they meet and
+where they do not. This is the account.
+
+## The shape of the argument
+
+```
+Lean:   RenderSpec (relations, Spec/)  <=proved=>  Lean functions (render, tokenize, applyTrim, parse)
+                                                          ^
+                                                          | port, read line by line, and compared by the
+                                                          | differential tests (Lean worker)
+                                                          v
+Verus:  specification functions (lex, apply_trim, parse_tag, eval_nodes ...)  <=proved=>  Rust code that runs
+```
+
+- **Verus proves the right-hand arrow** for every layer: the Rust code is
+  equal to the specification functions, for every input.
+- **Lean proves the left-hand arrow**: its functions are equal to the relations
+  of `Spec/`, which are normative.
+- **The middle arrow is a port of the Lean functions into Verus**, not a proof.
+  It is checked by reading and by the differential tests (Rust, Ruby and the
+  Lean worker agree on 20,000 to 50,000 generated and random cases, and on the
+  shared tests). Where it can be proved cheaply, it is (below).
+
+So a Verus proof is a proof about the code against the Lean *functions*, and the
+Lean proofs carry that to the Lean *relations* only if the port is faithful.
+
+## Lean's theorems (`Theorems.lean`) and their Verus counterpart
+
+| Lean | Verus | Status |
+|---|---|---|
+| `render_correct` (`render = o ↔ RenderSpec`) | `api::render_source` ensures; the specification functions | Rust = functions: **proved**. Functions = `RenderSpec`: port, tests |
+| `render_bytes_correct` | `api::render_bytes` ensures, with `decode_exec` | **proved**, given the standard library's UTF-8 check (trusted) |
+| `tokenize_correct` (`tokenize = ok ↔ WFToks ∧ unlex = src`) | `lexrel::lex_sound` | the **⇒ half proved**: what the lexer returns is well formed and writes back to the source. The ⇐ half (no other token list, and failure only where none exists) is not |
+| `trim_correct` (`applyTrim = items ↔ TrimRel`) | `trimrel::apply_trim_tags` | only that the **tags are kept, in order**. The equality with the two scans of `TrimRel` is not proved |
+| `parse_correct` (`parse = some ↔ Derives`) | — | not proved. The port of `parseTag` and `PState` is checked by tests |
+| `render_deterministic`, `render_total` | the specification is a total function | by construction |
+| `render_xss_safe` | `xss::xss_nodes`, and for the code that runs `audit::render_checked` | **proved** |
+| `render_provenance`, `render_provenance_safe` | — | not ported (`xss` is its consequence) |
+| `literal_output` | — | not ported |
+| `bnf_language_eq` | — | not ported |
+
+## Lean's properties of the evaluation (`SemanticsProperties.lean`)
+
+Ported in `props.rs`, as proofs about the specification functions:
+`eval_first_error`, `evalNodes_cons_inv` (`eval_nodes_cons`),
+`evalNodes_append` (`eval_nodes_append`), `if_unless_dual`, `each_first_error`,
+`include_arg_wins`, `include_caller_visible`, `render_parse_error_cases`,
+`render_data_error`, `render_eval_error`. Not ported: `evalNodes_deterministic`
+and `renderSpec_total` (functions), `evalNodes_texts`.
+
+Lean's `remaining` (the measure the evaluation recurses on, `Proofs.lean`) and
+`remaining_lt` are ported (`eval::remaining`, `lemma_remaining_lt`); the
+specification has no case beyond Lean's.
+
+## The specification, rule by rule
+
+`Spec/Eval.lean` is a relation with one rule per case; the Verus specification
+is a function with one case per rule. Read side by side:
+
+| Lean rule(s) | Verus (`eval.rs`) |
+|---|---|
+| `text` | `eval_node` `Text` |
+| `var_unresolved`, `var_ok`, `var_stringify_error` | `Var`: `resolve`, then `stringify`, then `escape_seq` |
+| `unsecure_*` | `Unsecure`: `resolve`, then `plain` |
+| `if_unresolved`, `if_then`, `if_else`, `if_empty` | `If` |
+| `unless_*` | `Unless` |
+| `each_unresolved`, `each_not_array`, `each_items` | `Each` |
+| `each_nil`, `each_shadow`, `each_cons_ok`, `_head_error`, `_tail_error` | `eval_each` (an accumulator: the first error stops it) |
+| `include_cycle`, `include_missing`, `include_syntax`, `include_args_error`, `include_ok` | `Include`, in that order |
+| `nodes_nil`, `nodes_cons_ok`, `_head_error`, `_tail_error` | `eval_nodes` |
+
+`Spec/Prim.lean`: `TruthySpec` → `truthy`; `StringifySpec` → `stringify`;
+`PlainSpec` → `plain`; `DecInt` → `text::dec_int`; `EscapeList` →
+`text::escape_seq`; `ValueOk`/`RootOk` → `data::value_ok`/`root_ok`; `Find`,
+`LookupIn`, `WalkSpec`, `ResolveSpec`, `BindsSpec`, `ArgsSpec` → `find`,
+`lookup`, `walk`, `resolve`, `binds`, `eval_args`. `Spec/Render.lean`:
+`RenderSpec`'s three rules → `api::render_source`'s ensures, in the same order
+(a template that does not read, then bad data, then the evaluation).
+
+## What was found by this review
+
+- **A case that Lean does not have.** The first port stopped an `include`
+  when the stack was as long as the list of partials, returning an include
+  error, to make the recursion's measure well founded (the stack holds
+  distinct names of listed partials, so the case cannot happen; this was argued,
+  not proved). Fixed: the measure is now Lean's `remaining`, and the case is
+  gone. The executable code lost the same check.
+- **One place where the specification differs from Lean's on trees the
+  parser does not make.** Lean keeps the arguments of an `include` in a scope
+  of their own where the first of a repeated name wins; the specification
+  here has one list of bindings where the last wins. The parser refuses a
+  repeated argument name (`Nodup`), so for every template that parses the two
+  are the same; `props::include_arg_wins` states it with the distinct names as
+  its premise. It matters only to someone who builds a tree by hand.
+- No other difference was found: the lexer, the trimming, the tag reader and
+  the block matcher were read against `Lexer.lean` and `Parser.lean`, and the
+  reserved words, the character classes and the error cases agree; the
+  differential tests found none either.
+
+## What is trusted
+
+Verus and `vstd`; the standard library where a small function says what it
+relies on (`api::decode_exec`, `block::string_of_vec`); `serde_json` for
+reading data (`json::from_serde`). See `README.md`.
+
+## Not covered, and what would cover it
+
+1. **The port of the lexer, trimming and parsing against the relations**
+   (`tokenize` ⇐, `trim_correct`, `parse_correct`). Each is a development of
+   its own in Lean (`LexProofs`, `TrimSpec`, `ParseTag`, 2,000 lines between
+   them). Until then the differential tests are what carries it.
+2. `render_provenance`, `literal_output`: smaller, not yet done.
+3. `ValidUtf8` of Lean against `vstd`'s `valid_utf8` (both say RFC 3629; the
+   two are not compared).

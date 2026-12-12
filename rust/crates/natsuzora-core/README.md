@@ -32,6 +32,10 @@ input. The layers, each proved equal to its specification:
   resolved in the caller's scope before any is bound, and the body rendered
   with the partial's name on the stack. Port of `Spec/Prim.lean` and
   `Spec/Eval.lean`, as functions since evaluation is deterministic.
+- `lexrel.rs`, `trimrel.rs`, `props.rs`: what the Lean development proves of
+  its reference, proved here of the specification: the lexer's output is well
+  formed and writes back to the source; trimming keeps the tags; the order of
+  evaluation, the `include` scopes, where errors come from.
 - `audit.rs`: the audit behind checked templates. `audit_nodes` and
   `audit_partials` are proved equal to `no_unsecure_nodes` and
   `partials_safe`, and `render_checked` renders only if both hold, and then
@@ -79,6 +83,11 @@ abstraction of the data, which has not been done.
 against the verified renderer, partials included, through `json::from_serde`.
 Skipped: hex-byte templates and partials (the difftest harness runs those).
 
+## How this meets the Lean development
+
+See [VERIFICATION.md](VERIFICATION.md): what is proved, what is a port checked
+by reading and by tests, and what Lean proves that is not proved here.
+
 ## Differential tests
 
 `natsuzora-difftest/tests/core_differential.rs` runs the core (`run_core` in
@@ -104,12 +113,6 @@ the core agrees with all three.
 - The agreement of the specification functions with the Lean relations is
   by port and review, not by proof. It is checked by the shared tests and
   by the differential tests below.
-- One branch of the `include` specification is a guard that cannot be
-  reached: when the stack is as long as the list of partials (the stack
-  holds distinct names of listed partials, so a further `include` finds
-  every name on it). It exists to make the recursion's measure
-  (partials not yet on the stack) well founded, and returns the include
-  error. The reachability is argued, not proved.
 - Performance: the names in scope are copied when bound, a render copies
   the structure of the data (see above), and parsing is
   about 8% slower than the current implementation (19 komadome-rs templates,

@@ -13,10 +13,13 @@ pub mod eval;
 pub mod data;
 pub mod xss;
 pub mod audit;
+pub mod props;
 #[cfg(feature = "serde_json")]
 pub mod json;
 pub mod lex;
+pub mod lexrel;
 pub mod trim;
+pub mod trimrel;
 pub mod tag;
 pub mod block;
 pub mod parse;
