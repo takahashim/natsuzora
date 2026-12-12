@@ -82,9 +82,12 @@ pub fn audit_nodes(ns: &Nodes) -> (r: bool)
     }
 }
 
-/// `partials_safe`, executable: no partial that parses has `unsecure` output.
-pub fn audit_partials(ps: &Vec<(String, Option<&Nodes>)>) -> (r: bool)
-    ensures r == partials_safe(pview(ps@)),
+/// The first partial that parses and has `unsecure` output, if there is one.
+/// `None` is `partials_safe`.
+pub fn first_unsafe_partial(ps: &Vec<(String, Option<&Nodes>)>) -> (r: Option<usize>)
+    ensures
+        r is None <==> partials_safe(pview(ps@)),
+        r is Some ==> r->Some_0 < ps@.len(),
 {
     let mut k = 0;
     while k < ps.len()
@@ -106,7 +109,7 @@ pub fn audit_partials(ps: &Vec<(String, Option<&Nodes>)>) -> (r: bool)
                     });
                     assert(!partials_safe(v));
                 }
-                return false;
+                return Some(k);
             }
         }
         k += 1;
@@ -118,13 +121,15 @@ pub fn audit_partials(ps: &Vec<(String, Option<&Nodes>)>) -> (r: bool)
             None => true,
         });
     }
-    true
+    None
 }
 
 /// Why a checked render did not produce a page.
 pub enum Checked {
-    /// The template, or a partial it can reach, has `unsecure` output.
-    Unsecure,
+    /// The template, or a partial it can reach, has `unsecure` output. The
+    /// index is the first partial (of those given) that has some; `None` if
+    /// it is the template itself.
+    Unsecure(Option<usize>),
     /// The evaluation failed (or the data was refused).
     Failed(Error),
 }
@@ -150,13 +155,16 @@ pub fn render_checked(
             Ok(s) => no_unsecure_nodes(view_nodes(*nodes))
                 && partials_safe(pview(prepared@))
                 && specials_from_text(s@, view_nodes(*nodes), pview(prepared@)),
-            Err(Checked::Unsecure) => !(no_unsecure_nodes(view_nodes(*nodes))
+            Err(Checked::Unsecure(_)) => !(no_unsecure_nodes(view_nodes(*nodes))
                 && partials_safe(pview(prepared@))),
             Err(Checked::Failed(_)) => true,
         },
 {
-    if !audit_nodes(nodes) || !audit_partials(prepared) {
-        return Err(Checked::Unsecure);
+    if !audit_nodes(nodes) {
+        return Err(Checked::Unsecure(None));
+    }
+    if let Some(k) = first_unsafe_partial(prepared) {
+        return Err(Checked::Unsecure(Some(k)));
     }
     match render_prepared(nodes, data, prepared) {
         Ok(s) => {

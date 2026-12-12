@@ -66,7 +66,7 @@ impl CheckedTemplate {
     /// reach have no `unsecure` output either.
     pub fn render(&self, data: &serde_json::Value) -> Result<String> {
         self.template.run(data, natsuzora_core::audit::render_checked, |refused, held| match refused {
-            Checked::Unsecure => self.partial_rejection(held),
+            Checked::Unsecure(which) => self.partial_rejection(which, held),
             Checked::Failed(kind) => self.template.explain(data, kind),
         })
     }
@@ -76,27 +76,22 @@ impl CheckedTemplate {
         self.template.ast()
     }
 
-    /// The error for the partial that has `unsecure` output.
-    fn partial_rejection(&self, held: &[Reached]) -> NatsuzoraError {
-        let Some(partials) = &self.template.partials else {
+    /// The error for the partial the core found `unsecure` output in (the
+    /// index is into the partials it was given, which are `held`).
+    fn partial_rejection(&self, which: Option<usize>, held: &[Reached]) -> NatsuzoraError {
+        let (Some(partials), Some((name, _))) = (&self.template.partials, which.and_then(|k| held.get(k)))
+        else {
             return unlocated();
         };
-        for (name, loaded) in held {
-            let Some(loaded) = loaded else { continue };
-            if audit_nodes(&loaded.tree) {
-                continue;
-            }
-            // The location is the partial's own; the trace says which partial.
-            let location = partials
-                .ast_of(name)
-                .and_then(|ast| first_unsecure(ast.nodes()))
-                .unwrap_or(Location::new(1, 1, 0));
-            return NatsuzoraError::WithIncludeTrace {
-                trace: partials.describe(name),
-                source: Box::new(rejection(Some(location))),
-            };
+        // The location is the partial's own; the trace says which partial.
+        let location = partials
+            .ast_of(name)
+            .and_then(|ast| first_unsecure(ast.nodes()))
+            .unwrap_or(Location::new(1, 1, 0));
+        NatsuzoraError::WithIncludeTrace {
+            trace: partials.describe(name),
+            source: Box::new(rejection(Some(location))),
         }
-        unlocated()
     }
 }
 

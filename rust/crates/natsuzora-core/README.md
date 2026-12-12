@@ -48,8 +48,8 @@ input. The layers, each proved equal to its specification:
   from; the output is text and escaped data (and unescaped data only with
   `unsecure`); any text can be output as a literal.
 - `audit.rs`: the audit behind checked templates. `audit_nodes` and
-  `audit_partials` are proved equal to `no_unsecure_nodes` and
-  `partials_safe`, and `render_checked` renders only if both hold, and then
+  `first_unsafe_partial` (which says which partial) are proved equal to
+  `no_unsecure_nodes` and `partials_safe`, and `render_checked` renders only if both hold, and then
   every special character of the output is in the text of the template or of
   a partial (the `xss_safe` theorem, for the code that runs).
 - `data.rs`: the data check (spec 3.2): the root is an object and every number
