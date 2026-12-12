@@ -5,13 +5,16 @@
 //! its specification, so the pair is proved equal to the composition of
 //! the specification functions.
 //!
-//! Not yet covered: `include`. A template with an `include` tag is
-//! rejected as a parse error, which the Lean reference does not do.
+//! Input as bytes (`render_bytes`) is decoded with the standard library's
+//! UTF-8 check, which is trusted (see `decode_exec`); everything after it
+//! is proved.
 
 use crate::eval::*;
 use crate::parse::*;
 use crate::types::*;
 use vstd::prelude::*;
+#[cfg(verus_only)]
+use vstd::utf8::{decode_utf8, valid_utf8};
 
 verus! {
 
@@ -45,6 +48,106 @@ pub fn render_source(
         Err(e) => Err(e),
         Ok(nodes) => render(root, partials, &nodes),
     }
+}
+
+/// The text of a partial given as bytes (spec 2.0, 4.6.2.1): its characters
+/// if the bytes are valid UTF-8, and otherwise `{[`, which cannot be parsed
+/// (so the error is reported when the partial is included, not before).
+pub open spec fn partial_text(bytes: Seq<u8>) -> Seq<char> {
+    if valid_utf8(bytes) { decode_utf8(bytes) } else { seq!['{', '['] }
+}
+
+pub open spec fn pbview(ps: Seq<(String, Vec<u8>)>) -> Seq<(Seq<char>, Seq<char>)> {
+    Seq::new(ps.len(), |k: int| (ps[k].0@, partial_text(ps[k].1@)))
+}
+
+/// Decode UTF-8 with the standard library.
+///
+/// **Trusted.** The body is `core::str::from_utf8`; the specification says
+/// that it accepts exactly the byte sequences RFC 3629 allows (vstd's
+/// `valid_utf8`: no overlong forms, no surrogates, nothing above U+10FFFF,
+/// no truncated sequence) and returns their characters. That is what the
+/// standard library documents and tests; it is not proved here.
+#[verifier::external_body]
+pub fn decode_exec(bytes: &[u8]) -> (r: Option<&str>)
+    ensures
+        (r is Some) == valid_utf8(bytes@),
+        r is Some ==> r->Some_0@ == decode_utf8(bytes@),
+{
+    core::str::from_utf8(bytes).ok()
+}
+
+/// `{[`, the text of a partial that is not valid UTF-8.
+fn unreadable_partial() -> (s: String)
+    ensures s@ == seq!['{', '['],
+{
+    let mut s = String::new();
+    s.push('{');
+    s.push('[');
+    s
+}
+
+/// Render a template given as bytes, with partials given as bytes.
+///
+/// A template that is not valid UTF-8 is a syntax error, whatever the data
+/// and the partials are. Otherwise the result is the one `render_source`
+/// gives, with each partial read by `partial_text`.
+pub fn render_bytes(
+    src: &[u8],
+    root: &Vec<(String, Value)>,
+    partials: &Vec<(String, Vec<u8>)>,
+) -> (r: Result<String, Error>)
+    ensures
+        !valid_utf8(src@) ==> r == Err::<String, Error>(Error::Parse),
+        valid_utf8(src@) ==> match r {
+            Ok(s) => match parse_source(decode_utf8(src@)) {
+                Ok(n) => eval_nodes(byte_env(root@, partials@), n) == Ok::<Seq<char>, Error>(s@),
+                Err(_) => false,
+            },
+            Err(e) => match parse_source(decode_utf8(src@)) {
+                Ok(n) => eval_nodes(byte_env(root@, partials@), n) == Err::<Seq<char>, Error>(e),
+                Err(pe) => pe == e,
+            },
+        },
+{
+    let text = match decode_exec(src) {
+        Some(t) => t,
+        None => return Err(Error::Parse),
+    };
+    let mut texts: Vec<(String, String)> = Vec::new();
+    proof { assert(pview(texts@) =~= Seq::<(Seq<char>, Seq<char>)>::empty()); }
+    let mut k = 0;
+    while k < partials.len()
+        invariant
+            k <= partials@.len(),
+            pview(texts@) == pbview(partials@.subrange(0, k as int)),
+        decreases partials@.len() - k,
+    {
+        let name = crate::block::string_of_vec(&crate::parse::chars_of(partials[k].0.as_str()));
+        let body = match decode_exec(partials[k].1.as_slice()) {
+            Some(t) => crate::block::string_of_vec(&crate::parse::chars_of(t)),
+            None => unreadable_partial(),
+        };
+        let ghost before = pview(texts@);
+        texts.push((name, body));
+        proof {
+            assert(partials@.subrange(0, k as int + 1) =~= partials@.subrange(0, k as int).push(partials@[k as int]));
+            assert(pview(texts@) =~= before.push((partials@[k as int].0@, partial_text(partials@[k as int].1@))));
+            assert(pbview(partials@.subrange(0, k as int + 1))
+                =~= pbview(partials@.subrange(0, k as int)).push((partials@[k as int].0@, partial_text(partials@[k as int].1@))));
+        }
+        k += 1;
+    }
+    proof {
+        assert(partials@.subrange(0, partials@.len() as int) =~= partials@);
+        assert(byte_env(root@, partials@) == start_env(root@, texts@));
+    }
+    render_source(text, root, &texts)
+}
+
+/// The environment a render of byte-given partials starts in.
+pub open spec fn byte_env(root: Seq<(String, Value)>, partials: Seq<(String, Vec<u8>)>) -> Env {
+    Env { root, scopes: Seq::empty(), partials: pbview(partials), stack: Seq::empty() }
 }
 
 } // verus!

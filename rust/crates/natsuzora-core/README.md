@@ -67,9 +67,11 @@ the core agrees with all three.
 ## What is not (yet)
 
 - The data check (spec 3.2): the caller must reject numbers that are not
-  integers before building a `Value`. Invalid UTF-8 (spec 2.0) is the
-  caller's job too; the API takes `&str`, and partials as `&str`. (The
-  difftest harness does both.)
+  integers before building a `Value`. (The difftest harness does.)
+  Invalid UTF-8 (spec 2.0) is handled: `render_bytes` takes the template and
+  the partials as bytes, decodes them with the standard library, and is proved
+  to report a template that is not valid UTF-8 as a syntax error and to read
+  a partial that is not as `{[`.
 - The checked-template audit.
 - The agreement of the specification functions with the Lean relations is
   by port and review, not by proof. It is checked by the shared tests and
@@ -83,4 +85,10 @@ the core agrees with all three.
 - Performance: a partial is parsed each time it is included, and the names
   in scope are copied when bound. Recursion depth is one frame per node of
   a node list, so a very long list uses a long stack.
-- Trusted: Verus and `vstd` (including the `String` / `Vec` specifications).
+- Trusted: Verus and `vstd` (including the `String` / `Vec` specifications),
+  and the stable parts of the Rust standard library. Where the core uses one
+  that has no specification in `vstd`, a small function states what it relies
+  on and the body is the standard call: today that is `decode_exec`
+  (`core::str::from_utf8`, accepting exactly RFC 3629's byte sequences). The
+  decision is that stable standard-library behavior is part of the trusted
+  base and is not re-proved.

@@ -67,14 +67,12 @@ pub fn canonical_error(error: &NatsuzoraError) -> String {
 /// Renders a case with the verified core (`natsuzora-core`), normalizing the
 /// result.
 ///
-/// The core takes text, and the data as its own `Value`. The two checks that
-/// are not part of it happen here, in the order of spec 6: invalid UTF-8 in
-/// the template is a syntax error before anything else; a template that does
-/// not parse is reported before the data is checked (spec 3.2); a partial
-/// that is not valid UTF-8 reads as `{[`, which fails to parse when it is
-/// included (spec 2.0, 4.6.2.1).
+/// The core takes the template and the partials as bytes (`render_bytes`) and
+/// the data as its own `Value`. The one check left here is the data check
+/// (spec 3.2), which comes after the parse (spec 6): a template that does
+/// not read is reported before bad data is.
 pub fn run_core(case: &TestCase) -> Outcome {
-    use natsuzora_core::api::render_source;
+    use natsuzora_core::api::{decode_exec, render_bytes};
     use natsuzora_core::parse::{chars_of, parse_chars};
     use natsuzora_core::types::Error;
 
@@ -91,23 +89,18 @@ pub fn run_core(case: &TestCase) -> Outcome {
         )
     };
 
-    let Ok(template) = String::from_utf8(case.template_bytes()) else {
+    let template = case.template_bytes();
+    let Some(text) = decode_exec(&template) else {
         return Outcome::Error("ParseError".to_string());
     };
-    if let Err(e) = parse_chars(&chars_of(&template)) {
+    if let Err(e) = parse_chars(&chars_of(text)) {
         return canonical(e);
     }
     let Some(natsuzora_core::types::Value::Obj(root)) = json_to_value(&case.data) else {
         return Outcome::Error("TypeError".to_string());
     };
-    let partials: Vec<(String, String)> = case
-        .partial_bytes()
-        .into_iter()
-        .map(|(name, bytes)| {
-            (name, String::from_utf8(bytes).unwrap_or_else(|_| "{[".to_string()))
-        })
-        .collect();
-    match render_source(&template, &root, &partials) {
+    let partials: Vec<(String, Vec<u8>)> = case.partial_bytes().into_iter().collect();
+    match render_bytes(&template, &root, &partials) {
         Ok(output) => Outcome::Output(output),
         Err(e) => canonical(e),
     }
