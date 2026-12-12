@@ -63,3 +63,89 @@ pub fn canonical_error(error: &NatsuzoraError) -> String {
         NatsuzoraError::WithIncludeTrace { source, .. } => canonical_error(source),
     }
 }
+
+/// Renders a case with the verified core (`natsuzora-core`), normalizing the
+/// result.
+///
+/// The core takes text, and the data as its own `Value`. The two checks that
+/// are not part of it happen here, in the order of spec 6: invalid UTF-8 in
+/// the template is a syntax error before anything else; a template that does
+/// not parse is reported before the data is checked (spec 3.2); a partial
+/// that is not valid UTF-8 reads as `{[`, which fails to parse when it is
+/// included (spec 2.0, 4.6.2.1).
+pub fn run_core(case: &TestCase) -> Outcome {
+    use natsuzora_core::api::render_source;
+    use natsuzora_core::parse::{chars_of, parse_chars};
+    use natsuzora_core::types::Error;
+
+    let canonical = |e: Error| {
+        Outcome::Error(
+            match e {
+                Error::Parse => "ParseError",
+                Error::UndefinedVariable => "UndefinedVariable",
+                Error::Type => "TypeError",
+                Error::Shadowing => "ShadowingError",
+                Error::Include => "IncludeError",
+            }
+            .to_string(),
+        )
+    };
+
+    let Ok(template) = String::from_utf8(case.template_bytes()) else {
+        return Outcome::Error("ParseError".to_string());
+    };
+    if let Err(e) = parse_chars(&chars_of(&template)) {
+        return canonical(e);
+    }
+    let Some(natsuzora_core::types::Value::Obj(root)) = json_to_value(&case.data) else {
+        return Outcome::Error("TypeError".to_string());
+    };
+    let partials: Vec<(String, String)> = case
+        .partial_bytes()
+        .into_iter()
+        .map(|(name, bytes)| {
+            (name, String::from_utf8(bytes).unwrap_or_else(|_| "{[".to_string()))
+        })
+        .collect();
+    match render_source(&template, &root, &partials) {
+        Ok(output) => Outcome::Output(output),
+        Err(e) => canonical(e),
+    }
+}
+
+/// The input data as the core's `Value`, or `None` if it holds a forbidden
+/// number (spec 3.2): one that is not an integer in -(2^53-1)..=2^53-1.
+/// `3.0` is the integer 3.
+fn json_to_value(json: &serde_json::Value) -> Option<natsuzora_core::types::Value> {
+    use natsuzora_core::types::Value;
+    const MAX: i64 = 9_007_199_254_740_991;
+    Some(match json {
+        serde_json::Value::Null => Value::Null,
+        serde_json::Value::Bool(b) => Value::Bool(*b),
+        serde_json::Value::Number(n) => {
+            let i = match n.as_i64() {
+                Some(i) => i,
+                None => {
+                    let f = n.as_f64()?;
+                    if f.fract() != 0.0 || !(-(MAX as f64)..=MAX as f64).contains(&f) {
+                        return None;
+                    }
+                    f as i64
+                }
+            };
+            if !(-MAX..=MAX).contains(&i) {
+                return None;
+            }
+            Value::Int(i)
+        }
+        serde_json::Value::String(s) => Value::Str(s.clone()),
+        serde_json::Value::Array(xs) => {
+            Value::Arr(xs.iter().map(json_to_value).collect::<Option<Vec<_>>>()?)
+        }
+        serde_json::Value::Object(m) => Value::Obj(
+            m.iter()
+                .map(|(k, v)| Some((k.clone(), json_to_value(v)?)))
+                .collect::<Option<Vec<_>>>()?,
+        ),
+    })
+}

@@ -48,15 +48,32 @@ executable node to its mirror.
 against the verified renderer, partials included: 330 pass, none fail.
 Skipped: hex-byte templates and partials, and data with non-integer numbers.
 
+## Differential tests
+
+`natsuzora-difftest/tests/core_differential.rs` runs the core (`run_core` in
+`runner.rs`, which also does the data check and the UTF-8 check) against the
+Rust and Ruby implementations and the Lean worker:
+
+- generated well-formed templates (the harness's usual generator);
+- all shared tests, hex-byte cases and non-integer data included (373);
+- "noise" templates: random sequences of valid and malformed tags with
+  partials, so that acceptance and rejection, every kind of error, include
+  cycles and shadowing are compared too.
+
+Run with `NATSUZORA_DIFFTEST_LEAN_CMD=formal/.lake/build/bin/worker` to
+include Lean; `PROPTEST_CASES=50000` for more. At 20,000 to 50,000 cases each,
+the core agrees with all three.
+
 ## What is not (yet)
 
 - The data check (spec 3.2): the caller must reject numbers that are not
   integers before building a `Value`. Invalid UTF-8 (spec 2.0) is the
-  caller's job too; the API takes `&str`, and partials as `&str`.
+  caller's job too; the API takes `&str`, and partials as `&str`. (The
+  difftest harness does both.)
 - The checked-template audit.
 - The agreement of the specification functions with the Lean relations is
-  by port and review, and by the shared tests above, not by proof. The Lean
-  worker (difftest) is the next check.
+  by port and review, not by proof. It is checked by the shared tests and
+  by the differential tests below.
 - One branch of the `include` specification is a guard that cannot be
   reached: when the stack is as long as the list of partials (the stack
   holds distinct names of listed partials, so a further `include` finds

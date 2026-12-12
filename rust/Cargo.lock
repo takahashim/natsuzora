@@ -494,6 +494,7 @@ version = "0.6.0"
 dependencies = [
  "natsuzora",
  "natsuzora-contract",
+ "natsuzora-core",
  "proptest",
  "serde",
  "serde_json",
