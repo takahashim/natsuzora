@@ -378,3 +378,27 @@ fn an_error_is_still_reported_when_a_partial_is_edited_between_reads() {
         Err(NatsuzoraError::UndefinedVariable { .. })
     ));
 }
+
+/// The location of an error in a partial is in the text the core parsed, even
+/// if the file is edited afterwards.
+#[test]
+fn error_location_in_a_partial_follows_the_text_the_core_read() {
+    use natsuzora::{NatsuzoraError, Partials, Template};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("_p.ntzr");
+    std::fs::write(&file, "x {[ missing ]}").unwrap();
+    let partials = Partials::new(dir.path()).unwrap();
+    let page = Template::parse("{[!include /p ]}").unwrap().with_partials(&partials);
+    let location = |page: &Template| match page.render(&serde_json::json!({})) {
+        Err(NatsuzoraError::WithIncludeTrace { source, .. }) => match *source {
+            NatsuzoraError::UndefinedVariable { location, .. } => (location.line, location.column),
+            other => panic!("unexpected {other:?}"),
+        },
+        other => panic!("unexpected {other:?}"),
+    };
+    assert_eq!(location(&page), (1, 6));
+    // The partial is kept after it is read; an edit is not seen (spec 4.6),
+    // and neither is it in the location of the error.
+    std::fs::write(&file, "\n\nx {[ missing ]}").unwrap();
+    assert_eq!(location(&page), (1, 6));
+}

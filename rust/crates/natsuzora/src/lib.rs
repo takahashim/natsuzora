@@ -161,19 +161,6 @@ impl Template {
         })
     }
 
-    /// Whether a partial this template reaches has changed on disk since the
-    /// core read it.
-    pub(crate) fn partials_edited(&self) -> bool {
-        let Some(partials) = &self.partials else {
-            return false;
-        };
-        self.reached().iter().any(|(name, loaded)| {
-            loaded
-                .as_ref()
-                .is_some_and(|l| !partials.unchanged_since_read(name, l))
-        })
-    }
-
     /// The AST with locations, built the first time it is asked for.
     pub(crate) fn located(&self) -> std::result::Result<&ast::Template, &ParseError> {
         self.located.get_or_init(|| ast::parse(&self.source)).as_ref()
