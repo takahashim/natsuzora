@@ -282,6 +282,48 @@ pub open spec fn eval_each<'a>(
     }
 }
 
+/// `eval_nodes`, with the output of the nodes before `ns` in `acc`: the
+/// executable code goes along the list node by node (a long list must not use
+/// a stack frame for each node), and this is the state it is in.
+pub open spec fn eval_nodes_from(env: Env, ns: SNodes, acc: Seq<char>) -> Result<Seq<char>, Error>
+    decreases ns,
+{
+    match ns {
+        SNodes::Nil => Ok(acc),
+        SNodes::Cons(h, t) => match eval_node(env, *h) {
+            Err(e) => Err(e),
+            Ok(a) => eval_nodes_from(env, *t, acc + a),
+        },
+    }
+}
+
+/// Going along the list with the output so far gives what `eval_nodes` gives,
+/// after that output.
+pub proof fn lemma_eval_nodes_from(env: Env, ns: SNodes, acc: Seq<char>)
+    ensures
+        eval_nodes_from(env, ns, acc) == match eval_nodes(env, ns) {
+            Ok(b) => Ok::<Seq<char>, Error>(acc + b),
+            Err(e) => Err::<Seq<char>, Error>(e),
+        },
+    decreases ns,
+{
+    reveal_with_fuel(eval_nodes, 2);
+    reveal_with_fuel(eval_nodes_from, 2);
+    match ns {
+        SNodes::Nil => {
+            assert(acc + Seq::<char>::empty() =~= acc);
+        }
+        SNodes::Cons(h, t) => {
+            if let Ok(a) = eval_node(env, *h) {
+                lemma_eval_nodes_from(env, *t, acc + a);
+                if let Ok(b) = eval_nodes(env, *t) {
+                    assert(acc + (a + b) =~= acc + a + b);
+                }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- exec
 
 /// The spec view of the executable scope stack (references are read through).
@@ -782,7 +824,7 @@ pub fn eval_node_exec<'a>(
 }
 
 
-/// Render a list of nodes.
+/// Render a list of nodes, one node after the other.
 pub fn eval_nodes_exec<'a>(
     root: &'a Vec<(&'a str, Value<'a>)>,
     partials: &Vec<(String, Option<&Nodes>)>,
@@ -802,26 +844,74 @@ pub fn eval_nodes_exec<'a>(
         ),
     decreases partials@.len() - stack@.len(), *ns, 0int,
 {
-    match ns {
-        Nodes::Nil => Ok(()),
-        Nodes::Cons(h, t) => {
-            let ghost mid;
-            match eval_node_exec(root, partials, scopes, stack, &**h, out) {
-                Err(e) => Err(e),
-                Ok(()) => {
-                    proof { mid = out@; }
-                    let r = eval_nodes_exec(root, partials, scopes, stack, &**t, out);
-                    proof {
-                        if r is Ok {
-                            let env = env_of(root@, partials@, old(scopes)@, old(stack)@);
-                            let a = eval_node(env, view_node(**h))->Ok_0;
-                            let b = eval_nodes(env, view_nodes(**t))->Ok_0;
-                            assert(mid =~= old(out)@ + a);
-                            assert(out@ =~= mid + b);
-                            assert(out@ =~= old(out)@ + (a + b));
+    let ghost env = env_of(root@, partials@, scopes@, stack@);
+    let ghost start = eval_nodes_from(env, view_nodes(*ns), Seq::<char>::empty());
+    let ghost old_out = out@;
+    let ghost mut acc: Seq<char> = Seq::empty();
+    proof { lemma_eval_nodes_from(env, view_nodes(*ns), Seq::empty()); }
+    let mut cur: &Nodes = ns;
+    loop
+        invariant
+            scopes@ == old(scopes)@,
+            stack@ == old(stack)@,
+            env == env_of(root@, partials@, old(scopes)@, old(stack)@),
+            old_out == old(out)@,
+            out@ == old_out + acc,
+            *cur == *ns || decreases_to!(*ns => *cur),
+            eval_nodes_from(env, view_nodes(*cur), acc) == start,
+            start == eval_nodes_from(
+                env_of(root@, partials@, old(scopes)@, old(stack)@),
+                view_nodes(*ns),
+                Seq::<char>::empty(),
+            ),
+            start == match eval_nodes(env, view_nodes(*ns)) {
+                Ok(b) => Ok::<Seq<char>, Error>(Seq::<char>::empty() + b),
+                Err(e) => Err::<Seq<char>, Error>(e),
+            },
+        decreases *cur,
+    {
+        match cur {
+            Nodes::Nil => {
+                proof {
+                    reveal_with_fuel(eval_nodes_from, 2);
+                    reveal_with_fuel(view_nodes, 2);
+                    // Nothing left: the output is the evaluation's.
+                    assert(view_nodes(*cur) == SNodes::Nil);
+                    assert(start == Ok::<Seq<char>, Error>(acc));
+                    assert(eval_nodes(env, view_nodes(*ns)) is Ok);
+                    let b = eval_nodes(env, view_nodes(*ns))->Ok_0;
+                    assert(Seq::<char>::empty() + b =~= b);
+                    assert(acc == b);
+                    assert(out@ =~= old_out + b);
+                }
+                return Ok(());
+            }
+            Nodes::Cons(h, t) => {
+                proof {
+                    reveal_with_fuel(eval_nodes_from, 2);
+                    assert(decreases_to!(*cur => **h));
+                    assert(decreases_to!(*ns => **h));
+                }
+                let ghost before = out@;
+                match eval_node_exec(root, partials, scopes, stack, &**h, out) {
+                    Err(e) => {
+                        proof {
+                            assert(eval_node(env, view_node(**h)) == Err::<Seq<char>, Error>(e));
+                            assert(start == Err::<Seq<char>, Error>(e));
                         }
+                        return Err(e);
                     }
-                    r
+                    Ok(()) => {
+                        proof {
+                            let a = eval_node(env, view_node(**h))->Ok_0;
+                            assert(out@ =~= before + a);
+                            assert(out@ =~= old_out + (acc + a));
+                            acc = acc + a;
+                            assert(decreases_to!(*cur => **t));
+                            assert(decreases_to!(*ns => **t));
+                        }
+                        cur = &**t;
+                    }
                 }
             }
         }

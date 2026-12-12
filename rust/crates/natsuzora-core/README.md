@@ -32,6 +32,11 @@ input. The layers, each proved equal to its specification:
   resolved in the caller's scope before any is bound, and the body rendered
   with the partial's name on the stack. Port of `Spec/Prim.lean` and
   `Spec/Eval.lean`, as functions since evaluation is deterministic.
+- `audit.rs`: the audit behind checked templates. `audit_nodes` and
+  `audit_partials` are proved equal to `no_unsecure_nodes` and
+  `partials_safe`, and `render_checked` renders only if both hold, and then
+  every special character of the output is in the text of the template or of
+  a partial (the `xss_safe` theorem, for the code that runs).
 - `data.rs`: the data check (spec 3.2): the root is an object and every number
   is an integer in -(2^53-1)..=2^53-1. Port of `RootOk` / `ValueOk`. A number
   that is not an integer is a `Value::Float`.
@@ -96,7 +101,6 @@ the core agrees with all three.
   the partials as bytes, decodes them with the standard library, and is proved
   to report a template that is not valid UTF-8 as a syntax error and to read
   a partial that is not as `{[`.
-- The checked-template audit.
 - The agreement of the specification functions with the Lean relations is
   by port and review, not by proof. It is checked by the shared tests and
   by the differential tests below.
@@ -110,9 +114,13 @@ the core agrees with all three.
   the structure of the data (see above), and parsing is
   about 8% slower than the current implementation (19 komadome-rs templates,
   184 KB: 0.66 ms against 0.62 ms, once per run; `parse_profile` in
-  `natsuzora-difftest/examples` shows where the time goes). Recursion depth
-  is one frame per node of a node list, so a very long list uses a long
-  stack.
+  `natsuzora-difftest/examples` shows where the time goes).
+- Stack: a list of nodes is walked, rendered, audited and dropped node by
+  node, so a long run of nodes (200,000 in `natsuzora/tests/long_templates.rs`,
+  on a 256 KB stack) does not use the stack. Nesting does: each level of
+  `if`, `unless`, `each` or `include` takes stack frames, so a template
+  nested tens of thousands deep (as in the implementation before the core)
+  would overflow it.
 - Trusted: Verus and `vstd` (including the `String` / `Vec` specifications),
   and the stable parts of the Rust standard library. Where the core uses one
   that has no specification in `vstd`, a small function states what it relies

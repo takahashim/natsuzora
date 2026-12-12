@@ -12,6 +12,7 @@ pub mod text;
 pub mod eval;
 pub mod data;
 pub mod xss;
+pub mod audit;
 #[cfg(feature = "serde_json")]
 pub mod json;
 pub mod lex;

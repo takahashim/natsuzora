@@ -127,9 +127,12 @@ pub(crate) enum PartialText {
 }
 
 /// The partials under an include root, shared by the templates that use
-/// them (spec 4.6). A partial is read and parsed when an include of it is
-/// first evaluated, and kept: later renders, of any template sharing this
-/// handle, reuse it. A partial that fails to load is not kept. Edits to a
+/// them (spec 4.6). A render reads and parses the partials its template can
+/// reach (every `include`, in a branch that may not be taken too, and those
+/// of the partials it reaches) before it evaluates anything, and keeps them:
+/// later renders, of any template sharing this handle, reuse them. A partial
+/// that is missing or does not parse is not kept, so each render looks for it
+/// again. Edits to a
 /// partial on disk after it is kept are not seen; make a new `Partials` to
 /// see them.
 ///
@@ -244,6 +247,17 @@ impl Partials {
             .collect();
         parts.push("current include".to_string());
         parts.join(" > ")
+    }
+
+    /// The AST of the partial `name`, for locating an error in it (read and
+    /// parsed if it is not kept yet).
+    pub(crate) fn ast_of(&self, name: &str) -> Option<Arc<Template>> {
+        self.get(name).ok()
+    }
+
+    /// `name (path)`, for the trace of an error in that partial.
+    pub(crate) fn describe(&self, name: &str) -> String {
+        format!("{name} ({})", self.path(name).display())
     }
 
     fn path(&self, name: &str) -> PathBuf {

@@ -39,6 +39,7 @@ pub(crate) mod partials;
 pub(crate) mod renderer;
 pub(crate) mod value;
 pub(crate) mod verified;
+mod checked;
 
 // Public modules
 pub mod ast;
@@ -46,6 +47,7 @@ pub mod error;
 
 pub use ast::{Location, ParseError, ParseErrorKind};
 pub use error::{NatsuzoraError, Result};
+pub use checked::{render_checked, CheckedTemplate};
 pub use partials::Partials;
 
 use renderer::Renderer;
@@ -56,11 +58,11 @@ use renderer::Renderer;
 /// Parsing and rendering are done by the verified core (`natsuzora-core`);
 /// see the `verified` module.
 pub struct Template {
-    source: String,
-    nodes: verified::CoreNodes,
+    pub(crate) source: String,
+    pub(crate) nodes: verified::CoreNodes,
     /// The names its `include` tags give.
-    includes: Vec<String>,
-    partials: Option<Partials>,
+    pub(crate) includes: Vec<String>,
+    pub(crate) partials: Option<Partials>,
     /// The AST with locations, built when it or the details of an error are
     /// asked for.
     legacy: std::sync::OnceLock<std::result::Result<ast::Template, ParseError>>,
@@ -107,18 +109,19 @@ impl Template {
         self
     }
 
+    /// The partials the template can reach, kept by `Partials` once read.
+    pub(crate) fn reached(&self) -> Vec<verified::Reached> {
+        match &self.partials {
+            Some(partials) => verified::reach(partials, &self.includes),
+            None => Vec::new(),
+        }
+    }
+
     /// Render the template with the given JSON data.
     pub fn render(&self, data: &serde_json::Value) -> Result<String> {
         let value = natsuzora_core::json::from_serde(data);
-        // The partials the template can reach, kept by `Partials` once read.
-        let held = match &self.partials {
-            Some(partials) => verified::reach(partials, &self.includes),
-            None => Vec::new(),
-        };
-        let prepared: Vec<(String, Option<&verified::CoreNodes>)> = held
-            .iter()
-            .map(|(name, loaded)| (name.clone(), loaded.as_ref().map(|l| &l.tree)))
-            .collect();
+        let held = self.reached();
+        let prepared = verified::borrowed(&held);
         match natsuzora_core::api::render_prepared(&self.nodes, &value, &prepared) {
             Ok(output) => Ok(output),
             Err(kind) => Err(self.explain(data, kind)),
@@ -128,7 +131,11 @@ impl Template {
     /// The details of an error the core reported: this crate's own renderer
     /// runs the template again and its error is used if it is of the same
     /// class.
-    fn explain(&self, data: &serde_json::Value, kind: natsuzora_core::types::Error) -> NatsuzoraError {
+    pub(crate) fn explain(
+        &self,
+        data: &serde_json::Value,
+        kind: natsuzora_core::types::Error,
+    ) -> NatsuzoraError {
         let detailed = self
             .legacy_ast()
             .ok()
@@ -136,8 +143,11 @@ impl Template {
         match detailed {
             Some(e) if verified::kind_of(&e) == kind => e,
             other => {
+                // A template that includes partials can disagree with this
+                // renderer when a partial is edited on disk between the two
+                // reads (this renderer has its own copies of the partials).
                 debug_assert!(
-                    false,
+                    !self.includes.is_empty(),
                     "the verified core reported {kind:?} where this crate's renderer gave {other:?}"
                 );
                 verified::plain_error(kind)

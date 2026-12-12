@@ -116,3 +116,21 @@ pub open spec fn view_nodes(ns: Nodes) -> SNodes
 }
 
 } // verus!
+
+/// Dropping a list of nodes one node at a time, not by recursing down the
+/// list: a template with many nodes in a row must not use a stack frame for
+/// each of them.
+impl Drop for Nodes {
+    fn drop(&mut self) {
+        let mut rest = match self {
+            Nodes::Cons(_, tail) => std::mem::replace(&mut **tail, Nodes::Nil),
+            Nodes::Nil => return,
+        };
+        // Each `rest` is taken apart before it is dropped, so what drops is a
+        // node and an empty tail.
+        while let Nodes::Cons(_, tail) = &mut rest {
+            let next = std::mem::replace(&mut **tail, Nodes::Nil);
+            rest = next;
+        }
+    }
+}
