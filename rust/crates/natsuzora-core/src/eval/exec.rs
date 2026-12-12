@@ -334,25 +334,37 @@ pub fn resolve_args_exec<'a>(
 
 
 
+/// What a render reads and never changes: the root object and the parsed
+/// partials.
+pub struct Ctx<'a, 'p> {
+    pub root: &'a Vec<(&'a str, Value<'a>)>,
+    pub partials: &'p Vec<(String, Option<&'a Nodes>)>,
+}
+
+/// What a render changes as it goes: the local bindings (innermost last) and
+/// the `include`s being evaluated (outermost first).
+pub struct Frames<'a> {
+    pub scopes: Vec<(&'a str, &'a Value<'a>)>,
+    pub stack: Vec<&'a str>,
+}
+
 /// Render one node, appending to `out`. On `Err`, `out` is unspecified.
 pub fn eval_node_exec<'a>(
-    root: &'a Vec<(&'a str, Value<'a>)>,
-    partials: &Vec<(String, Option<&'a Nodes>)>,
-    scopes: &mut Vec<(&'a str, &'a Value<'a>)>,
-    stack: &mut Vec<&'a str>,
+    cx: &Ctx<'a, '_>,
+    fr: &mut Frames<'a>,
     n: &'a Node,
     out: &mut String,
 ) -> (r: Result<(), Error>)
     ensures
-        final(scopes)@ == old(scopes)@,
-        final(stack)@ == old(stack)@,
+        final(fr).scopes@ == old(fr).scopes@,
+        final(fr).stack@ == old(fr).stack@,
         agrees(
-            eval_node(env_of(root@, partials@, old(scopes)@, old(stack)@), view_node(*n)),
+            eval_node(env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@), view_node(*n)),
             r,
             old(out)@,
             final(out)@,
         ),
-    decreases remaining(pview(partials@), sview(stack@)), *n, 2int,
+    decreases remaining(pview(cx.partials@), sview(fr.stack@)), *n, 2int,
 {
     match n {
         Node::Text(s) => {
@@ -360,7 +372,7 @@ pub fn eval_node_exec<'a>(
             Ok(())
         }
         Node::Var(p, m) => {
-            let v = match resolve_exec(Ghost(env_of(root@, partials@, scopes@, stack@)), root, scopes, p) {
+            let v = match resolve_exec(Ghost(env_of(cx.root@, cx.partials@, fr.scopes@, fr.stack@)), cx.root, &fr.scopes, p) {
                 Ok(v) => v,
                 Err(e) => return Err(e),
             };
@@ -384,7 +396,7 @@ pub fn eval_node_exec<'a>(
             }
         }
         Node::Unsecure(p) => {
-            let v = match resolve_exec(Ghost(env_of(root@, partials@, scopes@, stack@)), root, scopes, p) {
+            let v = match resolve_exec(Ghost(env_of(cx.root@, cx.partials@, fr.scopes@, fr.stack@)), cx.root, &fr.scopes, p) {
                 Ok(v) => v,
                 Err(e) => return Err(e),
             };
@@ -401,62 +413,60 @@ pub fn eval_node_exec<'a>(
             }
         }
         Node::If(p, t, e) => {
-            let v = match resolve_exec(Ghost(env_of(root@, partials@, scopes@, stack@)), root, scopes, p) {
+            let v = match resolve_exec(Ghost(env_of(cx.root@, cx.partials@, fr.scopes@, fr.stack@)), cx.root, &fr.scopes, p) {
                 Ok(v) => v,
                 Err(e) => return Err(e),
             };
             if truthy_exec(v) {
-                eval_nodes_exec(root, partials, scopes, stack, &**t, out)
+                eval_nodes_exec(cx, fr, &**t, out)
             } else {
                 match e {
-                    Some(b) => eval_nodes_exec(root, partials, scopes, stack, &**b, out),
+                    Some(b) => eval_nodes_exec(cx, fr, &**b, out),
                     None => Ok(()),
                 }
             }
         }
         Node::Unless(p, b) => {
-            let v = match resolve_exec(Ghost(env_of(root@, partials@, scopes@, stack@)), root, scopes, p) {
+            let v = match resolve_exec(Ghost(env_of(cx.root@, cx.partials@, fr.scopes@, fr.stack@)), cx.root, &fr.scopes, p) {
                 Ok(v) => v,
                 Err(e) => return Err(e),
             };
-            if truthy_exec(v) { Ok(()) } else { eval_nodes_exec(root, partials, scopes, stack, &**b, out) }
+            if truthy_exec(v) { Ok(()) } else { eval_nodes_exec(cx, fr, &**b, out) }
         }
         Node::Each(p, name, b) => {
-            let v = match resolve_exec(Ghost(env_of(root@, partials@, scopes@, stack@)), root, scopes, p) {
+            let v = match resolve_exec(Ghost(env_of(cx.root@, cx.partials@, fr.scopes@, fr.stack@)), cx.root, &fr.scopes, p) {
                 Ok(v) => v,
                 Err(e) => return Err(e),
             };
             match v {
-                Value::Arr(xs) => eval_each_exec(root, partials, scopes, stack, name, &**b, xs, out),
+                Value::Arr(xs) => eval_each_exec(cx, fr, name, &**b, xs, out),
                 _ => Err(Error::Type),
             }
         }
-        Node::Include(_, _) => eval_include_exec(root, partials, scopes, stack, n, out),
+        Node::Include(_, _) => eval_include_exec(cx, fr, n, out),
     }
 }
 
 
 /// Render a list of nodes, one node after the other.
 pub fn eval_nodes_exec<'a>(
-    root: &'a Vec<(&'a str, Value<'a>)>,
-    partials: &Vec<(String, Option<&'a Nodes>)>,
-    scopes: &mut Vec<(&'a str, &'a Value<'a>)>,
-    stack: &mut Vec<&'a str>,
+    cx: &Ctx<'a, '_>,
+    fr: &mut Frames<'a>,
     ns: &'a Nodes,
     out: &mut String,
 ) -> (r: Result<(), Error>)
     ensures
-        final(scopes)@ == old(scopes)@,
-        final(stack)@ == old(stack)@,
+        final(fr).scopes@ == old(fr).scopes@,
+        final(fr).stack@ == old(fr).stack@,
         agrees(
-            eval_nodes(env_of(root@, partials@, old(scopes)@, old(stack)@), view_nodes(*ns)),
+            eval_nodes(env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@), view_nodes(*ns)),
             r,
             old(out)@,
             final(out)@,
         ),
-    decreases remaining(pview(partials@), sview(stack@)), *ns, 0int,
+    decreases remaining(pview(cx.partials@), sview(fr.stack@)), *ns, 0int,
 {
-    let ghost env = env_of(root@, partials@, scopes@, stack@);
+    let ghost env = env_of(cx.root@, cx.partials@, fr.scopes@, fr.stack@);
     let ghost start = eval_nodes_from(env, view_nodes(*ns), Seq::<char>::empty());
     let ghost old_out = out@;
     let ghost mut acc: Seq<char> = Seq::empty();
@@ -464,15 +474,15 @@ pub fn eval_nodes_exec<'a>(
     let mut cur: &Nodes = ns;
     loop
         invariant
-            scopes@ == old(scopes)@,
-            stack@ == old(stack)@,
-            env == env_of(root@, partials@, old(scopes)@, old(stack)@),
+            fr.scopes@ == old(fr).scopes@,
+            fr.stack@ == old(fr).stack@,
+            env == env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@),
             old_out == old(out)@,
             out@ == old_out + acc,
             *cur == *ns || decreases_to!(*ns => *cur),
             eval_nodes_from(env, view_nodes(*cur), acc) == start,
             start == eval_nodes_from(
-                env_of(root@, partials@, old(scopes)@, old(stack)@),
+                env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@),
                 view_nodes(*ns),
                 Seq::<char>::empty(),
             ),
@@ -505,7 +515,7 @@ pub fn eval_nodes_exec<'a>(
                     assert(decreases_to!(*ns => **h));
                 }
                 let ghost before = out@;
-                match eval_node_exec(root, partials, scopes, stack, &**h, out) {
+                match eval_node_exec(cx, fr, &**h, out) {
                     Err(e) => {
                         proof {
                             assert(eval_node(env, view_node(**h)) == Err::<Seq<char>, Error>(e));
@@ -532,21 +542,19 @@ pub fn eval_nodes_exec<'a>(
 
 /// The iterations of `each`.
 pub fn eval_each_exec<'a>(
-    root: &'a Vec<(&'a str, Value<'a>)>,
-    partials: &Vec<(String, Option<&'a Nodes>)>,
-    scopes: &mut Vec<(&'a str, &'a Value<'a>)>,
-    stack: &mut Vec<&'a str>,
+    cx: &Ctx<'a, '_>,
+    fr: &mut Frames<'a>,
     name: &'a String,
     body: &'a Nodes,
     items: &'a Vec<Value<'a>>,
     out: &mut String,
 ) -> (r: Result<(), Error>)
     ensures
-        final(scopes)@ == old(scopes)@,
-        final(stack)@ == old(stack)@,
+        final(fr).scopes@ == old(fr).scopes@,
+        final(fr).stack@ == old(fr).stack@,
         agrees(
             eval_each(
-                env_of(root@, partials@, old(scopes)@, old(stack)@),
+                env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@),
                 name@,
                 view_nodes(*body),
                 items@,
@@ -557,9 +565,9 @@ pub fn eval_each_exec<'a>(
             old(out)@,
             final(out)@,
         ),
-    decreases remaining(pview(partials@), sview(stack@)), *body, 1int,
+    decreases remaining(pview(cx.partials@), sview(fr.stack@)), *body, 1int,
 {
-    let ghost env = env_of(root@, partials@, scopes@, stack@);
+    let ghost env = env_of(cx.root@, cx.partials@, fr.scopes@, fr.stack@);
     let ghost start = eval_each(env, name@, view_nodes(*body), items@, 0, Seq::<char>::empty());
     let ghost old_out = out@;
     let ghost mut acc: Seq<char> = Seq::empty();
@@ -567,13 +575,13 @@ pub fn eval_each_exec<'a>(
     while i < items.len()
         invariant
             i <= items@.len(),
-            scopes@ == old(scopes)@,
-            stack@ == old(stack)@,
-            env == env_of(root@, partials@, old(scopes)@, old(stack)@),
+            fr.scopes@ == old(fr).scopes@,
+            fr.stack@ == old(fr).stack@,
+            env == env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@),
             out@ == old_out + acc,
             eval_each(env, name@, view_nodes(*body), items@, i as int, acc) == start,
             start == eval_each(
-                env_of(root@, partials@, old(scopes)@, old(stack)@),
+                env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@),
                 name@,
                 view_nodes(*body),
                 items@,
@@ -583,18 +591,18 @@ pub fn eval_each_exec<'a>(
         decreases items@.len() - i,
     {
         proof { reveal_with_fuel(eval_each, 2); }
-        if binds_exec(Ghost(env), root, scopes, name.as_str()) {
+        if binds_exec(Ghost(env), cx.root, &fr.scopes, name.as_str()) {
             return Err(Error::Shadowing);
         }
-        scopes.push((name.as_str(), &items[i]));
+        fr.scopes.push((name.as_str(), &items[i]));
         proof {
-            assert(ds(scopes@) =~= ds(old(scopes)@).push((name@, items@[i as int])));
+            assert(ds(fr.scopes@) =~= ds(old(fr).scopes@).push((name@, items@[i as int])));
         }
         let ghost before = out@;
-        let r = eval_nodes_exec(root, partials, scopes, stack, body, out);
-        scopes.pop();
+        let r = eval_nodes_exec(cx, fr, body, out);
+        fr.scopes.pop();
         proof {
-            assert(scopes@ =~= old(scopes)@);
+            assert(fr.scopes@ =~= old(fr).scopes@);
         }
         match r {
             Err(e) => {
@@ -642,39 +650,37 @@ pub fn args_distinct_exec(args: &Vec<(String, Vec<String>)>) -> (r: bool)
 }
 
 /// `include`: the partial is read, its arguments are bound in a new scope,
-/// and its body is rendered with the partial's name on the stack.
+/// and its body is rendered with the partial's name on the fr.stack.
 pub fn eval_include_exec<'a>(
-    root: &'a Vec<(&'a str, Value<'a>)>,
-    partials: &Vec<(String, Option<&'a Nodes>)>,
-    scopes: &mut Vec<(&'a str, &'a Value<'a>)>,
-    stack: &mut Vec<&'a str>,
+    cx: &Ctx<'a, '_>,
+    fr: &mut Frames<'a>,
     n: &'a Node,
     out: &mut String,
 ) -> (r: Result<(), Error>)
     requires n is Include,
     ensures
-        final(scopes)@ == old(scopes)@,
-        final(stack)@ == old(stack)@,
+        final(fr).scopes@ == old(fr).scopes@,
+        final(fr).stack@ == old(fr).stack@,
         agrees(
-            eval_node(env_of(root@, partials@, old(scopes)@, old(stack)@), view_node(*n)),
+            eval_node(env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@), view_node(*n)),
             r,
             old(out)@,
             final(out)@,
         ),
-    decreases remaining(pview(partials@), sview(stack@)), *n, 1int,
+    decreases remaining(pview(cx.partials@), sview(fr.stack@)), *n, 1int,
 {
     let (name, args) = match n {
         Node::Include(name, args) => (name, args),
         _ => return Err(Error::Include),
     };
-    let ghost env = env_of(root@, partials@, scopes@, stack@);
+    let ghost env = env_of(cx.root@, cx.partials@, fr.scopes@, fr.stack@);
     if !args_distinct_exec(args) {
         return Err(Error::Parse);
     }
-    if stack_contains(stack, name) {
+    if stack_contains(&fr.stack, name) {
         return Err(Error::Include);
     }
-    let found = match find_partial_exec(partials, name) {
+    let found = match find_partial_exec(cx.partials, name) {
         Some(p) => p,
         None => return Err(Error::Include),
     };
@@ -682,40 +688,40 @@ pub fn eval_include_exec<'a>(
         Some(b) => b,
         None => return Err(Error::Parse),
     };
-    let bound = match resolve_args_exec(Ghost(env), root, scopes, args) {
+    let bound = match resolve_args_exec(Ghost(env), cx.root, &fr.scopes, args) {
         Ok(b) => b,
         Err(e) => return Err(e),
     };
-    let base = scopes.len();
+    let base = fr.scopes.len();
     let mut bound = bound;
     let ghost bound_view = ds(bound@);
-    scopes.append(&mut bound);
-    stack.push(name.as_str());
+    fr.scopes.append(&mut bound);
+    fr.stack.push(name.as_str());
     proof {
-        assert(ds(scopes@) =~= ds(old(scopes)@) + bound_view);
-        assert(sview(stack@) =~= sview(old(stack)@).push(name@));
-        // The partial is listed and not on the stack, so `remaining` goes down.
-        lemma_find_partial_name(pview(partials@), name@, 0);
-        lemma_remaining_lt(pview(partials@), sview(old(stack)@), name@, 0);
+        assert(ds(fr.scopes@) =~= ds(old(fr).scopes@) + bound_view);
+        assert(sview(fr.stack@) =~= sview(old(fr).stack@).push(name@));
+        // The partial is listed and not on the fr.stack, so `remaining` goes down.
+        lemma_find_partial_name(pview(cx.partials@), name@, 0);
+        lemma_remaining_lt(pview(cx.partials@), sview(old(fr).stack@), name@, 0);
     }
     let ghost before = out@;
-    let r = eval_nodes_exec(root, partials, scopes, stack, body, out);
-    stack.pop();
-    let mut k = scopes.len();
+    let r = eval_nodes_exec(cx, fr, body, out);
+    fr.stack.pop();
+    let mut k = fr.scopes.len();
     while k > base
         invariant
-            base <= k <= scopes@.len(),
-            scopes@.len() == k,
-            base == old(scopes)@.len(),
-            scopes@ == old(scopes)@ + scopes@.subrange(base as int, k as int),
+            base <= k <= fr.scopes@.len(),
+            fr.scopes@.len() == k,
+            base == old(fr).scopes@.len(),
+            fr.scopes@ == old(fr).scopes@ + fr.scopes@.subrange(base as int, k as int),
         decreases k,
     {
-        scopes.pop();
+        fr.scopes.pop();
         k -= 1;
     }
     proof {
-        assert(scopes@ =~= old(scopes)@);
-        assert(stack@ =~= old(stack)@);
+        assert(fr.scopes@ =~= old(fr).scopes@);
+        assert(fr.stack@ =~= old(fr).stack@);
     }
     r
 }
@@ -738,15 +744,15 @@ pub fn render<'a>(
                 == Err::<Seq<char>, Error>(e),
         },
 {
-    let mut scopes: Vec<(&'a str, &'a Value<'a>)> = Vec::new();
-    let mut stack: Vec<&str> = Vec::new();
+    let cx = Ctx { root, partials };
+    let mut fr = Frames { scopes: Vec::new(), stack: Vec::new() };
     let mut out = String::new();
     proof {
-        assert(ds(scopes@) =~= Seq::<(Seq<char>, Value<'a>)>::empty());
-        assert(sview(stack@) =~= Seq::<Seq<char>>::empty());
-        assert(env_of(root@, partials@, scopes@, stack@) == start_env(root@, pview(partials@)));
+        assert(ds(fr.scopes@) =~= Seq::<(Seq<char>, Value<'a>)>::empty());
+        assert(sview(fr.stack@) =~= Seq::<Seq<char>>::empty());
+        assert(env_of(root@, partials@, fr.scopes@, fr.stack@) == start_env(root@, pview(partials@)));
     }
-    match eval_nodes_exec(root, partials, &mut scopes, &mut stack, nodes, &mut out) {
+    match eval_nodes_exec(&cx, &mut fr, nodes, &mut out) {
         Ok(()) => {
             proof {
                 assert(out@ =~= Seq::<char>::empty() + eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))->Ok_0);
