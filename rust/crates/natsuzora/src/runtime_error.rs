@@ -121,7 +121,23 @@ impl Template {
                     });
                 }
                 if let Err(e) = partials.get(&n.name) {
-                    return Some(e);
+                    // A partial that does not parse is traced by its own name;
+                    // the includes that led to it come first.
+                    return Some(match e {
+                        NatsuzoraError::WithIncludeTrace { source, .. } if !stack.is_empty() => {
+                            let route: Vec<String> = stack
+                                .iter()
+                                .copied()
+                                .chain([n.name.as_str()])
+                                .map(|name| partials.describe(name))
+                                .collect();
+                            NatsuzoraError::WithIncludeTrace {
+                                trace: route.join(" > "),
+                                source,
+                            }
+                        }
+                        other => other,
+                    });
                 }
                 // Arguments are evaluated in the caller's scope (spec 4.6).
                 n.args.iter().find_map(|arg| seen.resolve(&arg.value, arg.location).err())

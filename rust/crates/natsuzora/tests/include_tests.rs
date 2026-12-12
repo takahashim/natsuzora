@@ -402,3 +402,17 @@ fn error_location_in_a_partial_follows_the_text_the_core_read() {
     std::fs::write(&file, "\n\nx {[ missing ]}").unwrap();
     assert_eq!(location(&page), (1, 6));
 }
+
+/// A partial that does not parse is reported with the includes that led to it.
+#[test]
+fn a_syntax_error_in_a_nested_partial_names_the_whole_route() {
+    use natsuzora::{Partials, Template};
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("_a.ntzr"), "{[!include /bad ]}").unwrap();
+    std::fs::write(dir.path().join("_bad.ntzr"), "{[ $ ]}").unwrap();
+    let partials = Partials::new(dir.path()).unwrap();
+    let page = Template::parse("{[!include /a ]}").unwrap().with_partials(&partials);
+    let message = page.render(&serde_json::json!({})).unwrap_err().to_string();
+    let route = message.split("within include ").nth(1).unwrap_or_default();
+    assert!(route.contains("/a (") && route.contains("> /bad ("), "{message}");
+}
