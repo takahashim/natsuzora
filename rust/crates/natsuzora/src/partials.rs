@@ -246,6 +246,17 @@ impl Partials {
         parts.join(" > ")
     }
 
+    /// The AST of the partial `name`, for locating an error in it (read and
+    /// parsed if it is not kept yet).
+    pub(crate) fn ast_of(&self, name: &str) -> Option<Arc<Template>> {
+        self.get(name).ok()
+    }
+
+    /// `name (path)`, for the trace of an error in that partial.
+    pub(crate) fn describe(&self, name: &str) -> String {
+        format!("{name} ({})", self.path(name).display())
+    }
+
     fn path(&self, name: &str) -> PathBuf {
         self.inner.path_resolver.resolve_template_path(name)
     }

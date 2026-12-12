@@ -1,0 +1,152 @@
+//! The audit behind checked templates: no `unsecure` output anywhere in a
+//! template, or in the partials it can reach.
+//!
+//! With that, the Lean `xss_safe` theorem (`xss.rs`) says that every `<`, `>`,
+//! `"` and `'` in the output was written in the template or in a partial: no
+//! character of the data reaches the output unescaped. `render_checked`
+//! states it for the code that runs.
+
+use crate::api::render_prepared;
+#[cfg(verus_only)]
+use crate::data::*;
+#[cfg(verus_only)]
+use crate::eval::*;
+use crate::types::*;
+#[cfg(verus_only)]
+use crate::xss::*;
+use vstd::prelude::*;
+
+verus! {
+
+broadcast use {vstd::std_specs::vec::group_vec_axioms, vstd::seq::group_seq_lemmas};
+
+/// `no_unsecure_node`, executable: the node and what is inside it have no
+/// `unsecure` output, in any branch.
+pub fn audit_node(n: &Node) -> (r: bool)
+    ensures r == no_unsecure_node(view_node(*n)),
+    decreases *n, 2int,
+{
+    match n {
+        Node::Unsecure(_) => false,
+        Node::If(_, t, e) => {
+            if !audit_nodes(&**t) {
+                return false;
+            }
+            match e {
+                Some(b) => audit_nodes(&**b),
+                None => true,
+            }
+        }
+        Node::Unless(_, b) => audit_nodes(&**b),
+        Node::Each(_, _, b) => audit_nodes(&**b),
+        _ => true,
+    }
+}
+
+/// `no_unsecure_nodes`, executable.
+pub fn audit_nodes(ns: &Nodes) -> (r: bool)
+    ensures r == no_unsecure_nodes(view_nodes(*ns)),
+    decreases *ns, 0int,
+{
+    match ns {
+        Nodes::Nil => true,
+        Nodes::Cons(h, t) => audit_node(&**h) && audit_nodes(&**t),
+    }
+}
+
+/// `partials_safe`, executable: no partial that parses has `unsecure` output.
+pub fn audit_partials(ps: &Vec<(String, Option<&Nodes>)>) -> (r: bool)
+    ensures r == partials_safe(pview(ps@)),
+{
+    let mut k = 0;
+    while k < ps.len()
+        invariant
+            k <= ps@.len(),
+            forall|j: int| 0 <= j < k ==> match (#[trigger] pview(ps@)[j]).1 {
+                Some(b) => no_unsecure_nodes(b),
+                None => true,
+            },
+        decreases ps@.len() - k,
+    {
+        if let Some(n) = ps[k].1 {
+            if !audit_nodes(n) {
+                proof {
+                    let v = pview(ps@);
+                    assert(match v[k as int].1 {
+                        Some(b) => !no_unsecure_nodes(b),
+                        None => false,
+                    });
+                    assert(!partials_safe(v));
+                }
+                return false;
+            }
+        }
+        k += 1;
+    }
+    proof {
+        let v = pview(ps@);
+        assert(forall|j: int| 0 <= j < v.len() ==> match (#[trigger] v[j]).1 {
+            Some(b) => no_unsecure_nodes(b),
+            None => true,
+        });
+    }
+    true
+}
+
+/// Why a checked render did not produce a page.
+pub enum Checked {
+    /// The template, or a partial it can reach, has `unsecure` output.
+    Unsecure,
+    /// The evaluation failed (or the data was refused).
+    Failed(Error),
+}
+
+/// Every special character (`<`, `>`, `"`, `'`) in `out` was written in the
+/// template or in a partial.
+pub open spec fn specials_from_text(out: Seq<char>, nodes: SNodes, ps: Seq<(Seq<char>, Option<SNodes>)>) -> bool {
+    forall|c: char| is_special(c) && out.contains(c)
+        ==> nodes_has_char(nodes, c) || partials_have_char(ps, c)
+}
+
+/// Render a parsed template only if it, and the partials it can reach, have
+/// no `unsecure` output. Then no character of the data reaches the output
+/// unescaped: every `<`, `>`, `"` and `'` in it was written in the template
+/// or in a partial.
+pub fn render_checked(
+    nodes: &Nodes,
+    data: &Value,
+    prepared: &Vec<(String, Option<&Nodes>)>,
+) -> (r: Result<String, Checked>)
+    ensures
+        match r {
+            Ok(s) => no_unsecure_nodes(view_nodes(*nodes))
+                && partials_safe(pview(prepared@))
+                && specials_from_text(s@, view_nodes(*nodes), pview(prepared@)),
+            Err(Checked::Unsecure) => !(no_unsecure_nodes(view_nodes(*nodes))
+                && partials_safe(pview(prepared@))),
+            Err(Checked::Failed(_)) => true,
+        },
+{
+    if !audit_nodes(nodes) || !audit_partials(prepared) {
+        return Err(Checked::Unsecure);
+    }
+    match render_prepared(nodes, data, prepared) {
+        Ok(s) => {
+            proof {
+                // Rendered: the data was fine, and the string is the evaluation's.
+                let env = start_env(root_of(*data), pview(prepared@));
+                assert(root_ok(*data));
+                let out = eval_nodes(env, view_nodes(*nodes));
+                assert(out == Ok::<Seq<char>, Error>(s@));
+                assert forall|c: char| is_special(c) && s@.contains(c)
+                    implies nodes_has_char(view_nodes(*nodes), c) || partials_have_char(pview(prepared@), c) by {
+                    xss_nodes(env, view_nodes(*nodes), c);
+                }
+            }
+            Ok(s)
+        }
+        Err(e) => Err(Checked::Failed(e)),
+    }
+}
+
+} // verus!

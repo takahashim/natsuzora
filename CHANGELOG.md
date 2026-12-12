@@ -5,6 +5,19 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+- Rust: checked templates. `Template::parse_checked` / `parse_bytes_checked`
+  give a `CheckedTemplate`, and `render_checked` parses and renders in one
+  call. A template with `{[!unsecure ... ]}` output anywhere, in any branch,
+  is refused (a parse error at that tag), and rendering a `CheckedTemplate`
+  refuses it if a partial it can reach has any (an error with the include
+  trace), before anything is evaluated. Then every `<`, `>`, `"` and `'` in
+  the output was written in the template or in a partial: no character of
+  the data reaches the output unescaped. The audit and that guarantee are
+  proved for the code that runs (`natsuzora-core`, `audit::render_checked`).
+  `CheckedTemplate` is a type of its own, not a `Template`. The plain
+  `Template` API is unchanged.
+
 ### Changed
 - Rust: parsing and rendering are done by `natsuzora-core`, a renderer whose
   lexer, whitespace control, tag parser, block matching, evaluation (with

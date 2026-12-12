@@ -43,6 +43,17 @@ pub(crate) fn include_names(nodes: &Nodes) -> Vec<String> {
     out
 }
 
+/// A partial the template reaches: its name, and its parsed body (`None` if
+/// the core does not parse it).
+pub(crate) type Reached = (String, Option<Arc<CoreLoaded>>);
+
+/// The reached partials as the core takes them.
+pub(crate) fn borrowed(held: &[Reached]) -> Vec<(String, Option<&CoreNodes>)> {
+    held.iter()
+        .map(|(name, loaded)| (name.clone(), loaded.as_ref().map(|l| &l.tree)))
+        .collect()
+}
+
 /// The partials a template can reach, by the names its `include` tags and
 /// theirs give: each one the core parses, and each one it does not (`None`;
 /// the core reports a parse error if it is evaluated). One that is not there
@@ -50,8 +61,8 @@ pub(crate) fn include_names(nodes: &Nodes) -> Vec<String> {
 pub(crate) fn reach(
     partials: &Partials,
     includes: &[String],
-) -> Vec<(String, Option<Arc<CoreLoaded>>)> {
-    let mut found: Vec<(String, Option<Arc<CoreLoaded>>)> = Vec::new();
+) -> Vec<Reached> {
+    let mut found: Vec<Reached> = Vec::new();
     let mut queue: Vec<String> = includes.to_vec();
     let mut next = 0;
     while next < queue.len() {

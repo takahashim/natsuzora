@@ -52,6 +52,29 @@ let html = page.render(&json!({}))?;
 changes; make a new `Partials` to see the change. `Template` is
 `Send + Sync`, so pages can render in parallel.
 
+## Checked templates (no `unsecure` anywhere)
+
+`Template::parse_checked` (and `render_checked`) refuses a template that has
+`{[!unsecure ... ]}` output anywhere, including in branches that may not be
+taken. A `CheckedTemplate` refuses to render if a partial it can reach has
+any; the partials are audited before anything is evaluated. Use it for a
+template that people edit:
+
+```rust,ignore
+use natsuzora::{Partials, Template};
+use serde_json::json;
+
+let partials = Partials::new("templates/shared")?;
+let page = Template::parse_checked("{[!include /components/header ]}")?
+    .with_partials(&partials);
+let html = page.render(&json!({ "name": "<Alice>" }))?;
+```
+
+Then every `<`, `>`, `"` and `'` in the output was written in the template or
+in a partial; none comes from the data. (Text written in a template is
+trusted: it is output as it is.) This is proved for the code that runs; see
+the next section.
+
 ## Verified core
 
 Parsing and rendering are done by [`natsuzora-core`](../natsuzora-core/README.md),
