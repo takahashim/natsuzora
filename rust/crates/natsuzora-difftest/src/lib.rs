@@ -13,6 +13,7 @@ pub mod contract_generator;
 pub mod corpus;
 pub mod env;
 pub mod generator;
+pub mod legacy;
 pub mod runner;
 pub mod worker;
 
