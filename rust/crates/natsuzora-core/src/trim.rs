@@ -7,7 +7,6 @@
 //! previous text, if only blanks follow it.
 
 use crate::lex::*;
-use crate::types::*;
 use vstd::prelude::*;
 
 verus! {

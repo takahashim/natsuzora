@@ -482,6 +482,7 @@ dependencies = [
 name = "natsuzora-core"
 version = "0.6.0"
 dependencies = [
+ "serde_json",
  "verus_builtin",
  "verus_builtin_macros",
  "vstd",

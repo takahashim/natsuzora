@@ -8,7 +8,7 @@ verus! {
 broadcast use vstd::std_specs::vec::group_vec_axioms;
 
 /// spec.md section 6. `ReservedWordError` is a `Parse`.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Error {
     Parse,
     UndefinedVariable,
