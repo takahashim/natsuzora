@@ -105,14 +105,16 @@ the core agrees with all three.
   (partials not yet on the stack) well founded, and returns the include
   error. The reachability is argued, not proved.
 - Performance: the names in scope are copied when bound, and parsing is
-  about twice as slow as the current implementation (19 komadome-rs
-  templates, 184 KB: 1.2 ms against 0.57 ms, once per run). Recursion depth
+  about 8% slower than the current implementation (19 komadome-rs templates,
+  184 KB: 0.66 ms against 0.62 ms, once per run; `parse_profile` in
+  `natsuzora-difftest/examples` shows where the time goes). Recursion depth
   is one frame per node of a node list, so a very long list uses a long
   stack.
 - Trusted: Verus and `vstd` (including the `String` / `Vec` specifications),
   and the stable parts of the Rust standard library. Where the core uses one
   that has no specification in `vstd`, a small function states what it relies
   on and the body is the standard call: today that is `decode_exec`
-  (`core::str::from_utf8`, accepting exactly RFC 3629's byte sequences). The
+  (`core::str::from_utf8`, accepting exactly RFC 3629's byte sequences) and
+  `block::string_of_vec` (collecting characters into a `String`). The
   decision is that stable standard-library behavior is part of the trusted
   base and is not re-proved.

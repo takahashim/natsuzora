@@ -217,23 +217,14 @@ pub open spec fn pst_of(top: Seq<Node>, stack: Seq<EFrame>) -> PSt {
 }
 
 /// The characters as a `String`.
+///
+/// **Trusted.** The body is the standard library's `collect` of the
+/// characters into a `String`, whose characters are those it was given.
+#[verifier::external_body]
 pub fn string_of_vec(v: &Vec<char>) -> (s: String)
     ensures s@ == v@,
 {
-    let mut s = String::new();
-    let mut k = 0;
-    while k < v.len()
-        invariant
-            k <= v@.len(),
-            s@ == v@.subrange(0, k as int),
-        decreases v@.len() - k,
-    {
-        s.push(v[k]);
-        proof { assert(v@.subrange(0, k as int + 1) =~= v@.subrange(0, k as int).push(v@[k as int])); }
-        k += 1;
-    }
-    proof { assert(v@.subrange(0, v@.len() as int) =~= v@); }
-    s
+    v.iter().collect()
 }
 
 /// A path of character vectors as a path of strings.

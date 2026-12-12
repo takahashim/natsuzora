@@ -26,7 +26,7 @@ pub open spec fn parse_source(cs: Seq<char>) -> Result<SNodes, Error> {
 pub fn chars_of(s: &str) -> (v: Vec<char>)
     ensures v@ == s@,
 {
-    let mut v: Vec<char> = Vec::new();
+    let mut v: Vec<char> = Vec::with_capacity(s.len());
     let mut it = s.chars();
     let ghost mut idx: int = 0;
     let mut done = false;

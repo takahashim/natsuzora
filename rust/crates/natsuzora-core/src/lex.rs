@@ -112,19 +112,10 @@ pub fn vec_of(cs: &Vec<char>, a: usize, b: usize) -> (s: Vec<char>)
     requires a <= b <= cs@.len(),
     ensures s@ == cs@.subrange(a as int, b as int),
 {
-    let mut s: Vec<char> = Vec::new();
-    let mut k = a;
-    while k < b
-        invariant
-            a <= k <= b <= cs@.len(),
-            s@ == cs@.subrange(a as int, k as int),
-        decreases b - k,
-    {
-        s.push(cs[k]);
-        proof {
-            assert(cs@.subrange(a as int, k as int + 1) =~= cs@.subrange(a as int, k as int).push(cs@[k as int]));
-        }
-        k += 1;
+    let mut s: Vec<char> = Vec::with_capacity(b - a);
+    s.extend_from_slice(vstd::slice::slice_subrange(cs.as_slice(), a, b));
+    proof {
+        assert(s@ =~= cs@.subrange(a as int, b as int));
     }
     s
 }
@@ -150,6 +141,25 @@ pub fn find_close_exec(cs: &Vec<char>, i: usize) -> (r: Option<usize>)
         k += 1;
     }
     None
+}
+
+/// A run of characters that are not `{` is plain text: reading it one character
+/// at a time ends where reading it at once does.
+pub proof fn lemma_lex_run(cs: Seq<char>, i: int, j: int, acc: Seq<char>, out: Seq<STok>)
+    requires
+        0 <= i <= j <= cs.len(),
+        forall|m: int| i <= m < j ==> cs[m] != '{',
+    ensures
+        lex_from(cs, i, acc, out) == lex_from(cs, j, acc + cs.subrange(i, j), out),
+    decreases j - i,
+{
+    if i == j {
+        assert(acc + cs.subrange(i, j) =~= acc);
+    } else {
+        reveal_with_fuel(lex_from, 2);
+        lemma_lex_run(cs, i + 1, j, acc.push(cs[i]), out);
+        assert(acc.push(cs[i]) + cs.subrange(i + 1, j) =~= acc + cs.subrange(i, j));
+    }
 }
 
 pub fn lex_exec(cs: &Vec<char>) -> (r: Result<Vec<Tok>, Error>)
@@ -211,6 +221,22 @@ pub fn lex_exec(cs: &Vec<char>) -> (r: Result<Vec<Tok>, Error>)
                     i = j + 2;
                 }
             }
+        } else if cs[i] != '{' {
+            // A run of characters that are not `{`.
+            let mut j = i + 1;
+            while j < cs.len() && cs[j] != '{'
+                invariant
+                    i < j <= cs@.len(),
+                    forall|m: int| i <= m < j ==> cs@[m] != '{',
+                decreases cs@.len() - j,
+            {
+                j += 1;
+            }
+            proof { lemma_lex_run(cs@, i as int, j as int, acc@, view_toks(out@)); }
+            let ghost acc_before = acc@;
+            acc.extend_from_slice(vstd::slice::slice_subrange(cs.as_slice(), i, j));
+            proof { assert(acc@ =~= acc_before + cs@.subrange(i as int, j as int)); }
+            i = j;
         } else {
             let c = cs[i];
             acc.push(c);
