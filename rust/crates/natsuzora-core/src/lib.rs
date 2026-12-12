@@ -15,4 +15,5 @@ pub mod lex;
 pub mod trim;
 pub mod tag;
 pub mod block;
+pub mod parse;
 pub mod api;

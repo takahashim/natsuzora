@@ -61,7 +61,7 @@ pub open spec fn tag_step(st: PSt, tag: STag) -> Option<PSt> {
     match tag {
         STag::Var(p, m) => Some(st_add(st, SNode::Var(p, m))),
         STag::Unsecure(p) => Some(st_add(st, SNode::Unsecure(p))),
-        STag::Include(_, _) => None, // `include` is not in the tree yet
+        STag::Include(name, args) => Some(st_add(st, SNode::Include(name, args))),
         STag::IfOpen(p) => Some(PSt {
             top: st.top,
             stack: st.stack.push(Frame { kind: FKind::IfK(p), cur: Seq::empty(), then_part: None }),
@@ -262,6 +262,33 @@ pub fn strings_of(vv: &Vec<Vec<char>>) -> (r: Vec<String>)
     r
 }
 
+/// The arguments of an `include` with their names and paths as strings.
+pub fn args_of(a: &Vec<(Vec<char>, Vec<Vec<char>>)>) -> (r: Vec<(String, Vec<String>)>)
+    ensures view_args(r@) == aview(a@),
+{
+    let mut r: Vec<(String, Vec<String>)> = Vec::new();
+    let mut k = 0;
+    proof { assert(view_args(r@) =~= Seq::<(Seq<char>, Seq<Seq<char>>)>::empty()); }
+    while k < a.len()
+        invariant
+            k <= a@.len(),
+            view_args(r@) == aview(a@.subrange(0, k as int)),
+        decreases a@.len() - k,
+    {
+        let name = string_of_vec(&a[k].0);
+        let path = strings_of(&a[k].1);
+        let ghost before = view_args(r@);
+        r.push((name, path));
+        proof {
+            assert(aview(a@.subrange(0, k as int + 1)) =~= aview(a@.subrange(0, k as int)).push((a@[k as int].0@, vview(a@[k as int].1@))));
+            assert(view_args(r@) =~= before.push((name@, view_path(path@))));
+        }
+        k += 1;
+    }
+    proof { assert(a@.subrange(0, a@.len() as int) =~= a@); }
+    r
+}
+
 /// The nodes of `v` as a list, in order.
 pub fn list_of(v: Vec<Node>) -> (r: Nodes)
     ensures view_nodes(r) == to_snodes(nview(v@)),
@@ -339,7 +366,12 @@ pub fn tag_step_exec(top: &mut Vec<Node>, stack: &mut Vec<EFrame>, tag: ETag) ->
             add_exec(top, stack, Node::Unsecure(ps));
             true
         }
-        ETag::Include(_, _) => false,
+        ETag::Include(name, args) => {
+            let n = string_of_vec(&name);
+            let a = args_of(&args);
+            add_exec(top, stack, Node::Include(n, a));
+            true
+        }
         ETag::IfOpen(p) => {
             let ps = strings_of(&p);
             let ghost pv = view_path(ps@);

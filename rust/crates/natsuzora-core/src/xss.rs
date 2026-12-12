@@ -1,13 +1,15 @@
 //! The escape-safety theorem (Lean `xss_safe`, `SemanticsProperties.lean`),
 //! proved for the evaluation specification of `eval.rs`.
 //!
-//! If a template has no `unsecure` node, every special character
-//! (`<`, `>`, `"`, `'`) that appears in its output is written in the
-//! template text. A character from the data cannot reach the output
+//! If a template and the partials have no `unsecure` node, every special
+//! character (`<`, `>`, `"`, `'`) that appears in its output is written
+//! in the template text or in a partial's text. A character from the data cannot reach the output
 //! unescaped. (`&` is not special here: the escaped forms contain it.)
 
 #[cfg(verus_only)]
 use crate::eval::*;
+#[cfg(verus_only)]
+use crate::parse::parse_source;
 #[cfg(verus_only)]
 use crate::text::*;
 #[cfg(verus_only)]
@@ -72,6 +74,33 @@ pub open spec fn nodes_has_char(ns: SNodes, c: char) -> bool
     }
 }
 
+/// `PartialsSafe`: no partial that reads has an `unsecure` node.
+pub open spec fn partials_safe(ps: Seq<(Seq<char>, Seq<char>)>) -> bool {
+    forall|k: int| 0 <= k < ps.len() ==> match parse_source(#[trigger] ps[k].1) {
+        Ok(b) => no_unsecure_nodes(b),
+        Err(_) => true,
+    }
+}
+
+/// `PartialChars`: `c` is in the text of some partial that reads.
+pub open spec fn partials_have_char(ps: Seq<(Seq<char>, Seq<char>)>, c: char) -> bool {
+    exists|k: int| 0 <= k < ps.len() && match parse_source(#[trigger] ps[k].1) {
+        Ok(b) => nodes_has_char(b, c),
+        Err(_) => false,
+    }
+}
+
+/// A partial found by name is one of the list.
+pub proof fn lemma_find_partial_mem(ps: Seq<(Seq<char>, Seq<char>)>, name: Seq<char>, i: int)
+    requires find_partial_from(ps, name, i) is Some,
+    ensures exists|k: int| 0 <= k < ps.len() && (#[trigger] ps[k]).1 == find_partial_from(ps, name, i)->Some_0,
+    decreases ps.len() - i,
+{
+    if 0 <= i < ps.len() && ps[i].0 != name {
+        lemma_find_partial_mem(ps, name, i + 1);
+    }
+}
+
 /// Escaping removes every special character (`escape_no_special`).
 pub proof fn escape_no_special(s: Seq<char>, c: char)
     requires is_special(c),
@@ -112,11 +141,12 @@ pub proof fn lemma_contains_add(a: Seq<char>, b: Seq<char>, c: char)
 pub proof fn xss_node(env: Env, n: SNode, c: char)
     requires
         is_special(c),
+        partials_safe(env.partials),
         no_unsecure_node(n),
         eval_node(env, n) is Ok,
         eval_node(env, n)->Ok_0.contains(c),
-    ensures node_has_char(n, c),
-    decreases n, 2int,
+    ensures node_has_char(n, c) || partials_have_char(env.partials, c),
+    decreases env.partials.len() - env.stack.len(), n, 2int,
 {
     match n {
         SNode::Text(_) => {}
@@ -151,17 +181,44 @@ pub proof fn xss_node(env: Env, n: SNode, c: char)
                 }
             }
         }
+        SNode::Include(name, args) => {
+            if !env.stack.contains(name) {
+                if let Some(src) = find_partial(env.partials, name) {
+                    if let Ok(body) = parse_source(src) {
+                        if let Ok(bound) = eval_args(env, args, 0) {
+                            if env.stack.len() < env.partials.len() {
+                                let inner = Env {
+                                    scopes: env.scopes + bound,
+                                    stack: env.stack.push(name),
+                                    ..env
+                                };
+                                lemma_find_partial_mem(env.partials, name, 0);
+                                let k = choose|k: int| 0 <= k < env.partials.len()
+                                    && (#[trigger] env.partials[k]).1 == src;
+                                assert(no_unsecure_nodes(body));
+                                xss_nodes(inner, body, c);
+                                if nodes_has_char(body, c) {
+                                    assert(env.partials[k].1 == src);
+                                    assert(partials_have_char(env.partials, c));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 pub proof fn xss_nodes(env: Env, ns: SNodes, c: char)
     requires
         is_special(c),
+        partials_safe(env.partials),
         no_unsecure_nodes(ns),
         eval_nodes(env, ns) is Ok,
         eval_nodes(env, ns)->Ok_0.contains(c),
-    ensures nodes_has_char(ns, c),
-    decreases ns, 0int,
+    ensures nodes_has_char(ns, c) || partials_have_char(env.partials, c),
+    decreases env.partials.len() - env.stack.len(), ns, 0int,
 {
     if let SNodes::Cons(h, t) = ns {
         if let Ok(a) = eval_node(env, *h) {
@@ -189,14 +246,15 @@ pub proof fn xss_each(
 )
     requires
         is_special(c),
+        partials_safe(env.partials),
         no_unsecure_nodes(body),
         eval_each(env, name, body, items, i, acc) is Ok,
         eval_each(env, name, body, items, i, acc)->Ok_0.contains(c),
-    ensures acc.contains(c) || nodes_has_char(body, c),
-    decreases body, items.len() - i,
+    ensures acc.contains(c) || nodes_has_char(body, c) || partials_have_char(env.partials, c),
+    decreases env.partials.len() - env.stack.len(), body, items.len() - i,
 {
     if 0 <= i < items.len() && !binds(env, name) {
-        let inner = Env { root: env.root, scopes: env.scopes.push((name, items[i])) };
+        let inner = Env { scopes: env.scopes.push((name, items[i])), ..env };
         if let Ok(a) = eval_nodes(inner, body) {
             lemma_contains_add(acc, a, c);
             xss_each(env, name, body, items, i + 1, acc + a, c);

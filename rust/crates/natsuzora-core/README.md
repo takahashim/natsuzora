@@ -27,12 +27,16 @@ input. The layers, each proved equal to its specification:
   `parse` in `Parser.lean`.
 - `eval.rs`: evaluation. Name resolution (innermost scope first, then the
   root; first key wins), truthiness, the modifier table, `each` with its
-  shadowing check, the error that comes first. Port of `Spec/Prim.lean` and
+  shadowing check, the error that comes first, and `include`: the cycle
+  check, the missing partial, a partial that does not parse, the arguments
+  resolved in the caller's scope before any is bound, and the body rendered
+  with the partial's name on the stack. Port of `Spec/Prim.lean` and
   `Spec/Eval.lean`, as functions since evaluation is deterministic.
 - `text.rs`: HTML escaping and decimal integers equal their specifications.
 - `xss.rs`: the Lean `xss_safe` theorem for the evaluation specification. If
-  a template has no `unsecure` node, every `<`, `>`, `"`, `'` in the output is
-  written in the template text.
+  a template and the partials it can read have no `unsecure` node, every `<`,
+  `>`, `"`, `'` in the output is written in the template text or in a
+  partial's text.
 
 The specification of the tree uses `Seq<char>` mirrors of the AST
 (`SNode`), since a spec cannot build a `String`; `view_node` relates an
@@ -41,21 +45,25 @@ executable node to its mirror.
 ## Tests
 
 `tests/shared.rs` runs the repository's shared cases (`tests/*.json`)
-against the verified renderer: 265 pass, none fail. Skipped: cases with
-partials or `include`, hex-byte templates, and data with non-integer
-numbers.
+against the verified renderer, partials included: 330 pass, none fail.
+Skipped: hex-byte templates and partials, and data with non-integer numbers.
 
 ## What is not (yet)
 
-- `include` and partials. A template with an `include` tag is rejected as a
-  parse error, which the Lean reference does not do. The checked-template
-  audit is also missing.
 - The data check (spec 3.2): the caller must reject numbers that are not
-  integers before building a `Value`. Invalid UTF-8 input (spec 2.0) is the
-  caller's job too; `render_source` takes a `&str`.
+  integers before building a `Value`. Invalid UTF-8 (spec 2.0) is the
+  caller's job too; the API takes `&str`, and partials as `&str`.
+- The checked-template audit.
 - The agreement of the specification functions with the Lean relations is
   by port and review, and by the shared tests above, not by proof. The Lean
   worker (difftest) is the next check.
-- Recursion depth: rendering recurses once per node of a block and per
-  nested block, so a very long node list uses a long stack.
+- One branch of the `include` specification is a guard that cannot be
+  reached: when the stack is as long as the list of partials (the stack
+  holds distinct names of listed partials, so a further `include` finds
+  every name on it). It exists to make the recursion's measure
+  (partials not yet on the stack) well founded, and returns the include
+  error. The reachability is argued, not proved.
+- Performance: a partial is parsed each time it is included, and the names
+  in scope are copied when bound. Recursion depth is one frame per node of
+  a node list, so a very long list uses a long stack.
 - Trusted: Verus and `vstd` (including the `String` / `Vec` specifications).

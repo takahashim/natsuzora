@@ -51,6 +51,8 @@ pub enum Node {
     If(Path, Box<Nodes>, Option<Box<Nodes>>),
     Unless(Path, Box<Nodes>),
     Each(Path, String, Box<Nodes>),
+    /// `include`: the partial's name (with its slashes) and the arguments.
+    Include(String, Vec<(String, Path)>),
 }
 
 // ---- The specification's view of the AST ----
@@ -72,10 +74,15 @@ pub ghost enum SNode {
     If(Seq<Seq<char>>, Box<SNodes>, Option<Box<SNodes>>),
     Unless(Seq<Seq<char>>, Box<SNodes>),
     Each(Seq<Seq<char>>, Seq<char>, Box<SNodes>),
+    Include(Seq<char>, Seq<(Seq<char>, Seq<Seq<char>>)>),
 }
 
 pub open spec fn view_path(p: Seq<String>) -> Seq<Seq<char>> {
     Seq::new(p.len(), |i: int| p[i]@)
+}
+
+pub open spec fn view_args(a: Seq<(String, Path)>) -> Seq<(Seq<char>, Seq<Seq<char>>)> {
+    Seq::new(a.len(), |k: int| (a[k].0@, view_path(a[k].1@)))
 }
 
 pub open spec fn view_node(n: Node) -> SNode
@@ -91,6 +98,7 @@ pub open spec fn view_node(n: Node) -> SNode
         }),
         Node::Unless(p, b) => SNode::Unless(view_path(p@), Box::new(view_nodes(*b))),
         Node::Each(p, name, b) => SNode::Each(view_path(p@), name@, Box::new(view_nodes(*b))),
+        Node::Include(name, args) => SNode::Include(name@, view_args(args@)),
     }
 }
 

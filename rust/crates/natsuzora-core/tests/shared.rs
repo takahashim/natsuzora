@@ -1,10 +1,10 @@
 //! The shared test cases (`tests/*.json` at the repository root), run
 //! against the verified renderer.
 //!
-//! Skipped, because the verified core does not cover them yet: cases with
-//! partials or `include`, cases that give the template as hex bytes, and
-//! cases whose data holds a number that is not an integer (the data check
-//! is not part of the core).
+//! Skipped, because the verified core does not cover them yet: cases that
+//! give the template or the partials as hex bytes, and cases whose data
+//! holds a number that is not an integer (the data check is not part of
+//! the core).
 
 use natsuzora_core::api::render_source;
 use natsuzora_core::types::{Error, Value};
@@ -62,16 +62,23 @@ fn shared_cases() {
                 skipped += 1;
                 continue;
             };
-            if case.get("partials").is_some() || template.contains("include") {
+            if case.get("partials_hex").is_some() {
                 skipped += 1;
                 continue;
             }
+            let partials: Vec<(String, String)> = match case.get("partials") {
+                Some(Json::Object(m)) => m
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+                    .collect(),
+                _ => Vec::new(),
+            };
             let Some(Value::Obj(root)) = to_value(&case["data"]) else {
                 skipped += 1;
                 continue;
             };
             run += 1;
-            let got = render_source(template, &root);
+            let got = render_source(template, &root, &partials);
             let ok = match (case.get("expected"), case.get("error")) {
                 (Some(e), _) => got.as_deref() == Ok(e.as_str().unwrap()),
                 (None, Some(e)) => got == Err(error_of(e.as_str().unwrap())),
