@@ -54,9 +54,11 @@ only for it.
 - Rust: the minimum Rust version is 1.85 (it was 1.77), for `vstd`, which
   `natsuzora-core` builds on.
 - Rust: rendering reads the data into the core's value first (borrowing its
-  strings), so a render takes longer: on komadome-rs's pages 6 to 22% (at
-  most about a microsecond on a page of a few KB). Parsing takes about 7%
-  longer.
+  strings), so a render takes a little longer: on komadome-rs's pages up to
+  about 10% (at most half a microsecond on a page of a few KB), and 16% on a
+  list of 10,000 rows (2.0 ms to 2.4 ms). Parsing takes about 10% longer.
+  (Medians of three interleaved runs against 0.6.0, `cargo bench -p natsuzora
+  --bench engine`; the noise is about 10%, and one page came out faster.)
 
 ## 0.6.0
 
