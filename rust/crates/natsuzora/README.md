@@ -85,8 +85,9 @@ line numbers or names in messages: the AST with locations (`Template::ast`)
 is built from what the core parsed (the places are not part of what is
 proved, and are compared with the old parser's by the differential tests),
 syntax errors are explained from the tag the core rejected, and the details
-of a runtime error come from this crate's own renderer, which runs only after
-the core reports an error.
+of a runtime error are made from where the core says it failed (the node, the
+names visible there, the `include`s being evaluated; the kind of the error is
+the core's and proved, where it happened is not).
 
 ## Syntax overview
 

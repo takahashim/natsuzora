@@ -1,5 +1,5 @@
 //! The escape-safety theorem (Lean `xss_safe`, `SemanticsProperties.lean`),
-//! proved for the evaluation specification of `eval.rs`.
+//! proved for the evaluation specification of `eval/spec.rs`.
 //!
 //! If a template and the partials have no `unsecure` node, every special
 //! character (`<`, `>`, `"`, `'`) that appears in its output is written

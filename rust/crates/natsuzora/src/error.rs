@@ -7,6 +7,7 @@ pub use crate::ast::Location;
 
 /// All errors that can occur in Natsuzora
 #[derive(Error, Debug)]
+#[non_exhaustive]
 pub enum NatsuzoraError {
     /// A syntax error or a reserved word in a template or a partial, or
     /// bytes that are not valid UTF-8 (spec 2.0, 6).

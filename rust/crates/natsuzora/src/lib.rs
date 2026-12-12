@@ -72,7 +72,7 @@ fn borrow_reached(held: &[Reached]) -> CorePartials<'_> {
 /// template can render in several threads at once.
 ///
 /// Parsing and rendering are done by the verified core (`natsuzora-core`);
-/// see the `verified` module.
+/// this crate explains its errors (`runtime_error`).
 pub struct Template {
     pub(crate) source: String,
     pub(crate) nodes: core_tree::CoreNodes,
