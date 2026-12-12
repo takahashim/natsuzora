@@ -28,15 +28,15 @@ pub enum Modifier {
 /// not an integer is `Float` (spec 3.2 forbids it; `data::root_ok` rejects it
 /// before anything is evaluated). An `Int` outside the safe range is forbidden
 /// too and rejected the same way.
-pub enum Value {
+pub enum Value<'a> {
     Null,
     Bool(bool),
     Int(i64),
     /// A number that is not an integer (its value does not matter).
     Float,
-    Str(String),
-    Arr(Vec<Value>),
-    Obj(Vec<(String, Value)>),
+    Str(&'a str),
+    Arr(Vec<Value<'a>>),
+    Obj(Vec<(&'a str, Value<'a>)>),
 }
 
 /// A path such as `user.name`.

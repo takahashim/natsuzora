@@ -230,11 +230,11 @@ pub proof fn xss_nodes(env: Env, ns: SNodes, c: char)
 }
 
 /// The iterations from item `i`, with `acc` written so far.
-pub proof fn xss_each(
+pub proof fn xss_each<'a>(
     env: Env,
     name: Seq<char>,
     body: SNodes,
-    items: Seq<Value>,
+    items: Seq<Value<'a>>,
     i: int,
     acc: Seq<char>,
     c: char,

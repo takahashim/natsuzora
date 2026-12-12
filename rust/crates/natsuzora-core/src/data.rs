@@ -28,14 +28,14 @@ pub open spec fn value_ok(v: Value) -> bool
 }
 
 /// The elements of an array from index `i` on.
-pub open spec fn elems_ok(xs: Vec<Value>, i: int) -> bool
+pub open spec fn elems_ok<'a>(xs: Vec<Value<'a>>, i: int) -> bool
     decreases xs, xs@.len() - i,
 {
     if i < 0 || i >= xs@.len() { true } else { value_ok(xs@[i]) && elems_ok(xs, i + 1) }
 }
 
 /// The values of an object from index `i` on.
-pub open spec fn members_ok(kvs: Vec<(String, Value)>, i: int) -> bool
+pub open spec fn members_ok<'a>(kvs: Vec<(&'a str, Value<'a>)>, i: int) -> bool
     decreases kvs, kvs@.len() - i,
 {
     if i < 0 || i >= kvs@.len() { true } else { value_ok(kvs@[i].1) && members_ok(kvs, i + 1) }
@@ -47,7 +47,7 @@ pub open spec fn root_ok(v: Value) -> bool {
 }
 
 /// The members of an object value (none for anything else).
-pub open spec fn root_of(v: Value) -> Seq<(String, Value)> {
+pub open spec fn root_of<'a>(v: Value) -> Seq<(&'a str, Value<'a>)> {
     match v {
         Value::Obj(kvs) => kvs@,
         _ => Seq::empty(),
@@ -69,7 +69,7 @@ pub fn check_value(v: &Value) -> (r: bool)
 }
 
 /// `elems_ok(xs, 0)`, executable.
-pub fn check_elems(xs: &Vec<Value>) -> (r: bool)
+pub fn check_elems<'a>(xs: &Vec<Value<'a>>) -> (r: bool)
     ensures r == elems_ok(*xs, 0),
     decreases *xs, 2int,
 {
@@ -91,7 +91,7 @@ pub fn check_elems(xs: &Vec<Value>) -> (r: bool)
 }
 
 /// `members_ok(kvs, 0)`, executable.
-pub fn check_members(kvs: &Vec<(String, Value)>) -> (r: bool)
+pub fn check_members<'a>(kvs: &Vec<(&'a str, Value<'a>)>) -> (r: bool)
     ensures r == members_ok(*kvs, 0),
     decreases *kvs, 2int,
 {

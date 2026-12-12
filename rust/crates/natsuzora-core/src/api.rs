@@ -286,7 +286,7 @@ pub fn render_bytes(
 }
 
 /// The environment a render of byte-given partials starts in.
-pub open spec fn byte_env(root: Seq<(String, Value)>, partials: Seq<(String, Vec<u8>)>) -> Env {
+pub open spec fn byte_env<'a>(root: Seq<(&'a str, Value<'a>)>, partials: Seq<(String, Vec<u8>)>) -> Env<'a> {
     start_env(root, pparse_seq(pbview(partials)))
 }
 

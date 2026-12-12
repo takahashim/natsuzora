@@ -15,7 +15,7 @@ use crate::types::Value;
 const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
 
 /// The core's value for a `serde_json` value.
-pub fn from_serde(json: &serde_json::Value) -> Value {
+pub fn from_serde(json: &serde_json::Value) -> Value<'_> {
     match json {
         serde_json::Value::Null => Value::Null,
         serde_json::Value::Bool(b) => Value::Bool(*b),
@@ -28,10 +28,10 @@ pub fn from_serde(json: &serde_json::Value) -> Value {
                 _ => Value::Float,
             },
         },
-        serde_json::Value::String(s) => Value::Str(s.clone()),
+        serde_json::Value::String(s) => Value::Str(s.as_str()),
         serde_json::Value::Array(xs) => Value::Arr(xs.iter().map(from_serde).collect()),
         serde_json::Value::Object(m) => {
-            Value::Obj(m.iter().map(|(k, v)| (k.clone(), from_serde(v))).collect())
+            Value::Obj(m.iter().map(|(k, v)| (k.as_str(), from_serde(v))).collect())
         }
     }
 }

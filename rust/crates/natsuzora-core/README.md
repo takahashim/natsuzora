@@ -59,12 +59,14 @@ decides what a number is (`as_i64`; else an integral `f64` in range is the
 integer it stands for; else `Float`). Everything else about the data is
 checked by the verified `data::check_root`. Trusted: `serde_json`.
 
-It copies the data. On komadome-rs's templates and contexts
-(`natsuzora-difftest/examples/komadome_bench.rs`; the outputs are identical
-to the current implementation's), rendering alone takes as long as the
-current implementation, and the copy adds 1 to 3 µs for a page of a few KB
-and about as much as the render for 650 KB (1.8 ms for 10,000 rows). Convert
-once and reuse the `Value` where several renders share the data.
+The core's `Value` borrows the strings of the `serde_json` value (`Value<'a>`
+holds `&'a str`), so reading it allocates only the arrays and the objects.
+Against the implementation before the core, on komadome-rs's pages
+(`cargo bench -p natsuzora --bench engine`), a render takes 6 to 22% longer
+(0.3 to 1 µs on a page of a few KB; 0.5 ms on 10,000 rows). The rest is
+those allocations. Reading the `serde_json` value without copying it would
+remove them; it needs the specification and the proofs to be stated over an
+abstraction of the data, which has not been done.
 
 ## Tests
 
@@ -104,7 +106,8 @@ the core agrees with all three.
   every name on it). It exists to make the recursion's measure
   (partials not yet on the stack) well founded, and returns the include
   error. The reachability is argued, not proved.
-- Performance: the names in scope are copied when bound, and parsing is
+- Performance: the names in scope are copied when bound, a render copies
+  the structure of the data (see above), and parsing is
   about 8% slower than the current implementation (19 komadome-rs templates,
   184 KB: 0.66 ms against 0.62 ms, once per run; `parse_profile` in
   `natsuzora-difftest/examples` shows where the time goes). Recursion depth

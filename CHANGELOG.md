@@ -19,9 +19,10 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
   trace); they run only when the AST or an error is asked for.
 - Rust: the minimum Rust version is 1.85 (it was 1.77), for `vstd`, which
   `natsuzora-core` builds on.
-- Rust: rendering copies the data into the core's value first, so a render
-  takes longer: on komadome-rs's pages 30 to 60% (a few microseconds), and
-  about twice for a 650 KB list. Parsing takes about 7% longer.
+- Rust: rendering reads the data into the core's value first (borrowing its
+  strings), so a render takes longer: on komadome-rs's pages 6 to 22% (at
+  most about a microsecond on a page of a few KB). Parsing takes about 7%
+  longer.
 
 ## 0.6.0
 
