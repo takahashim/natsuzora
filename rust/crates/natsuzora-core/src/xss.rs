@@ -9,6 +9,8 @@
 #[cfg(verus_only)]
 use crate::eval::*;
 #[cfg(verus_only)]
+use crate::tag::keys_distinct;
+#[cfg(verus_only)]
 use crate::text::*;
 #[cfg(verus_only)]
 use crate::types::*;
@@ -144,7 +146,7 @@ pub proof fn xss_node(env: Env, n: SNode, c: char)
         eval_node(env, n) is Ok,
         eval_node(env, n)->Ok_0.contains(c),
     ensures node_has_char(n, c) || partials_have_char(env.partials, c),
-    decreases env.partials.len() - env.stack.len(), n, 2int,
+    decreases remaining(env.partials, env.stack), n, 2int,
 {
     match n {
         SNode::Text(_) => {}
@@ -180,23 +182,23 @@ pub proof fn xss_node(env: Env, n: SNode, c: char)
             }
         }
         SNode::Include(name, args) => {
-            if !env.stack.contains(name) {
+            if keys_distinct(args) && !env.stack.contains(name) {
                 if let Some(Some(body)) = find_partial(env.partials, name) {
                     if let Ok(bound) = eval_args(env, args, 0) {
-                        if env.stack.len() < env.partials.len() {
-                            let inner = Env {
-                                scopes: env.scopes + bound,
-                                stack: env.stack.push(name),
-                                ..env
-                            };
-                            lemma_find_partial_mem(env.partials, name, 0);
-                            let k = choose|k: int| 0 <= k < env.partials.len()
-                                && (#[trigger] env.partials[k]).1 == Some(body);
-                            assert(no_unsecure_nodes(body));
-                            xss_nodes(inner, body, c);
-                            if nodes_has_char(body, c) {
-                                assert(partials_have_char(env.partials, c));
-                            }
+                        let inner = Env {
+                            scopes: env.scopes + bound,
+                            stack: env.stack.push(name),
+                            ..env
+                        };
+                        lemma_find_partial_mem(env.partials, name, 0);
+                        lemma_find_partial_name(env.partials, name, 0);
+                        lemma_remaining_lt(env.partials, env.stack, name, 0);
+                        let k = choose|k: int| 0 <= k < env.partials.len()
+                            && (#[trigger] env.partials[k]).1 == Some(body);
+                        assert(no_unsecure_nodes(body));
+                        xss_nodes(inner, body, c);
+                        if nodes_has_char(body, c) {
+                            assert(partials_have_char(env.partials, c));
                         }
                     }
                 }
@@ -213,7 +215,7 @@ pub proof fn xss_nodes(env: Env, ns: SNodes, c: char)
         eval_nodes(env, ns) is Ok,
         eval_nodes(env, ns)->Ok_0.contains(c),
     ensures nodes_has_char(ns, c) || partials_have_char(env.partials, c),
-    decreases env.partials.len() - env.stack.len(), ns, 0int,
+    decreases remaining(env.partials, env.stack), ns, 0int,
 {
     if let SNodes::Cons(h, t) = ns {
         if let Ok(a) = eval_node(env, *h) {
@@ -246,7 +248,7 @@ pub proof fn xss_each<'a>(
         eval_each(env, name, body, items, i, acc) is Ok,
         eval_each(env, name, body, items, i, acc)->Ok_0.contains(c),
     ensures acc.contains(c) || nodes_has_char(body, c) || partials_have_char(env.partials, c),
-    decreases env.partials.len() - env.stack.len(), body, items.len() - i,
+    decreases remaining(env.partials, env.stack), body, items.len() - i,
 {
     if 0 <= i < items.len() && !binds(env, name) {
         let inner = Env { scopes: env.scopes.push((name, items[i])), ..env };
