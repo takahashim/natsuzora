@@ -5,6 +5,10 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
 ## Unreleased
 
+**Breaking: the minimum supported Rust version is 1.85 (it was 1.77)**, because
+`natsuzora` now builds on `natsuzora-core`, whose `vstd` needs it. Release it
+as 0.7.0, with `natsuzora-core` published first.
+
 ### Added
 - Rust: checked templates. `Template::parse_checked` / `parse_bytes_checked`
   give a `CheckedTemplate`, and `render_checked` parses and renders in one

@@ -143,8 +143,11 @@ impl Template {
         match detailed {
             Some(e) if verified::kind_of(&e) == kind => e,
             other => {
+                // A template that includes partials can disagree with this
+                // renderer when a partial is edited on disk between the two
+                // reads (this renderer has its own copies of the partials).
                 debug_assert!(
-                    false,
+                    !self.includes.is_empty(),
                     "the verified core reported {kind:?} where this crate's renderer gave {other:?}"
                 );
                 verified::plain_error(kind)

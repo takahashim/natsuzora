@@ -359,3 +359,22 @@ fn templates_render_in_parallel() {
         }
     });
 }
+
+#[test]
+fn an_error_is_still_reported_when_a_partial_is_edited_between_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let partial = dir.path().join("_a.ntzr");
+    fs::write(&partial, "ok").unwrap();
+    let partials = Partials::new(dir.path()).unwrap();
+    let template = Template::parse("{[!include /a ]}{[ missing ]}")
+        .unwrap()
+        .with_partials(&partials);
+    assert_eq!(template.render(&json!({"missing": "!"})).unwrap(), "ok!");
+    // The partial is kept by the handle, so the edit is not seen by the
+    // render; the error is the template's own.
+    fs::write(&partial, "{[ bad").unwrap();
+    assert!(matches!(
+        template.render(&json!({})),
+        Err(NatsuzoraError::UndefinedVariable { .. })
+    ));
+}

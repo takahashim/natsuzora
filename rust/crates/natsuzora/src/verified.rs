@@ -63,12 +63,15 @@ pub(crate) fn reach(
     includes: &[String],
 ) -> Vec<Reached> {
     let mut found: Vec<Reached> = Vec::new();
+    // Every name looked up, including those that are not there: a missing
+    // partial named by several `include` tags is looked for once.
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut queue: Vec<String> = includes.to_vec();
     let mut next = 0;
     while next < queue.len() {
         let name = queue[next].clone();
         next += 1;
-        if found.iter().any(|(seen, _)| *seen == name) {
+        if !seen.insert(name.clone()) {
             continue;
         }
         match partials.core_entry(&name) {

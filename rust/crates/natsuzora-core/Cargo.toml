@@ -5,7 +5,9 @@ edition.workspace = true
 description = "Verus-verified core of the Natsuzora renderer"
 license.workspace = true
 repository.workspace = true
-publish = false
+readme = "README.md"
+keywords = ["template", "verified", "verus"]
+categories = ["template-engine"]
 
 [dependencies]
 serde_json = { workspace = true, optional = true }

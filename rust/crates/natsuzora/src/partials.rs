@@ -127,9 +127,12 @@ pub(crate) enum PartialText {
 }
 
 /// The partials under an include root, shared by the templates that use
-/// them (spec 4.6). A partial is read and parsed when an include of it is
-/// first evaluated, and kept: later renders, of any template sharing this
-/// handle, reuse it. A partial that fails to load is not kept. Edits to a
+/// them (spec 4.6). A render reads and parses the partials its template can
+/// reach (every `include`, in a branch that may not be taken too, and those
+/// of the partials it reaches) before it evaluates anything, and keeps them:
+/// later renders, of any template sharing this handle, reuse them. A partial
+/// that is missing or does not parse is not kept, so each render looks for it
+/// again. Edits to a
 /// partial on disk after it is kept are not seen; make a new `Partials` to
 /// see them.
 ///
