@@ -2,6 +2,8 @@
 name = "natsuzora-core"
 version.workspace = true
 edition.workspace = true
+# vstd (Verus) needs a newer compiler than the workspace default used to be.
+rust-version = "1.85"
 description = "Verus-verified core of the Natsuzora renderer"
 license.workspace = true
 repository.workspace = true

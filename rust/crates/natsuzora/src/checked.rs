@@ -16,8 +16,8 @@ use crate::error::{NatsuzoraError, Result};
 use crate::{verified, Partials, Template};
 use natsuzora_core::audit::{audit_nodes, Checked};
 
-/// A template with no `unsecure` output, whose partials are audited as they
-/// are reached, before it is evaluated. Not a `Template`: nothing that takes
+/// A template with no `unsecure` output, whose partials are all read and
+/// audited when it is rendered, before anything is evaluated. Not a `Template`: nothing that takes
 /// one can be given a `CheckedTemplate` by mistake, and the other way round.
 pub struct CheckedTemplate {
     template: Template,

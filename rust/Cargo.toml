@@ -10,7 +10,7 @@ resolver = "2"
 [workspace.package]
 version = "0.6.0"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.85"
 description = "Minimal template language for safe HTML generation"
 license = "MIT"
 repository = "https://github.com/takahashim/natsuzora"
