@@ -26,4 +26,5 @@ pub mod trimrel;
 pub mod tag;
 pub mod block;
 pub mod parse;
+pub mod partials;
 pub mod api;

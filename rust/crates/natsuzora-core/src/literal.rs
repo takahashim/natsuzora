@@ -6,7 +6,7 @@
 //! parser and the evaluation.
 
 #[cfg(verus_only)]
-use crate::api::pparse_seq;
+use crate::partials::pparse_seq;
 #[cfg(verus_only)]
 use crate::block::*;
 #[cfg(verus_only)]
