@@ -14,9 +14,11 @@ verus! {
 broadcast use {vstd::std_specs::vec::group_vec_axioms, vstd::seq::group_seq_lemmas};
 
 /// An item: text, or the inner text of a tag that is not a comment.
+/// The `usize` is where the token it comes from starts in the source (see
+/// `Tok`); it does not take part in the specification.
 pub enum Item {
-    Text(Vec<char>),
-    Tag(Vec<char>),
+    Text(Vec<char>, usize),
+    Tag(Vec<char>, usize),
 }
 
 pub ghost enum SItem {
@@ -26,8 +28,8 @@ pub ghost enum SItem {
 
 pub open spec fn view_item(t: Item) -> SItem {
     match t {
-        Item::Text(s) => SItem::Text(s@),
-        Item::Tag(s) => SItem::Tag(s@),
+        Item::Text(s, _) => SItem::Text(s@),
+        Item::Tag(s, _) => SItem::Tag(s@),
     }
 }
 
@@ -266,7 +268,7 @@ pub fn trim_last_text_exec(out: &mut Vec<Item>)
         decreases n,
     {
         match &out[n - 1] {
-            Item::Text(s) => {
+            Item::Text(s, pos) => {
                 let e = trim_trailing_end_exec(s);
                 proof { lemma_trim_trailing_end_le(s@); }
                 let t = take_vec(s, e);
@@ -276,7 +278,7 @@ pub fn trim_last_text_exec(out: &mut Vec<Item>)
                     assert(before[n as int - 1] == SItem::Text(s@));
                     assert(trim_last_at(before, n as int) == before.update(n as int - 1, SItem::Text(trim_trailing(s@))));
                 }
-                out.set(n - 1, Item::Text(t));
+                out.set(n - 1, Item::Text(t, *pos));
                 proof {
                     assert(view_items(out@) =~= before.update(n as int - 1, SItem::Text(trim_trailing(s@))));
                     assert(trim_last_text(orig) == view_items(out@));
@@ -284,7 +286,7 @@ pub fn trim_last_text_exec(out: &mut Vec<Item>)
                 }
                 return;
             }
-            Item::Tag(_) => {
+            Item::Tag(_, _) => {
                 proof { reveal_with_fuel(trim_last_at, 2); }
                 n -= 1;
             }
@@ -310,7 +312,7 @@ pub fn trim_exec(toks: &Vec<Tok>) -> (r: Vec<Item>)
         proof { reveal_with_fuel(trim_from, 2); }
         let ghost st = TrimSt { out: view_items(out@), strip };
         match &toks[i] {
-            Tok::Text(s) => {
+            Tok::Text(s, pos) => {
                 let s2 = if strip {
                     let k = trim_leading_start_exec(s);
                     skip_vec(s, k)
@@ -320,12 +322,12 @@ pub fn trim_exec(toks: &Vec<Tok>) -> (r: Vec<Item>)
                 proof { assert(s2@ == (if st.strip { trim_leading(s@) } else { s@ })); }
                 if s2.len() != 0 {
                     let ghost before = view_items(out@);
-                    out.push(Item::Text(s2));
+                    out.push(Item::Text(s2, *pos));
                     proof { assert(view_items(out@) =~= before.push(SItem::Text(s2@))); }
                 }
                 strip = false;
             }
-            Tok::Tag(l, r, inner) => {
+            Tok::Tag(l, r, inner, pos) => {
                 if *l {
                     trim_last_text_exec(&mut out);
                 }
@@ -333,7 +335,7 @@ pub fn trim_exec(toks: &Vec<Tok>) -> (r: Vec<Item>)
                 if !is_comment {
                     let ghost before = view_items(out@);
                     let copy = vec_of(inner, 0, inner.len());
-                    out.push(Item::Tag(copy));
+                    out.push(Item::Tag(copy, *pos));
                     proof {
                         assert(copy@ =~= inner@);
                         assert(view_items(out@) =~= before.push(SItem::Tag(inner@)));

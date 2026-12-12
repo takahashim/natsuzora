@@ -64,13 +64,39 @@ pub fn parse_chars(cs: &Vec<char>) -> (r: Result<Nodes, Error>)
 {
     let toks = match lex_exec(cs) {
         Ok(t) => t,
-        Err(e) => return Err(e),
+        Err(_) => return Err(Error::Parse),
     };
     let items = trim_exec(&toks);
     match parse_items_exec(&items) {
-        Some(n) => Ok(n),
-        None => Err(Error::Parse),
+        Ok(n) => Ok(n),
+        Err(_) => Err(Error::Parse),
     }
 }
 
 } // verus!
+
+/// Why a template does not parse, and where.
+pub enum ParseFailure {
+    /// A `{[` that is never closed, at this character of the source.
+    Unclosed(usize),
+    /// The tag that is the item with this number does not read or does not
+    /// fit the blocks before it; or, if the number is that of the items,
+    /// blocks are still open at the end.
+    Item { index: usize, items: Vec<crate::trim::Item> },
+}
+
+/// `parse_chars`, keeping what locates the nodes and the failures: the
+/// items (with the place of each in the source) the tree was built from.
+///
+/// The tree is the one `parse_chars` gives; the items are the verified
+/// lexer's and trimmer's. The places are not part of what is proved.
+pub fn parse_detailed(
+    cs: &Vec<char>,
+) -> Result<(Nodes, Vec<crate::trim::Item>), ParseFailure> {
+    let toks = lex_exec(cs).map_err(ParseFailure::Unclosed)?;
+    let items = trim_exec(&toks);
+    match parse_items_exec(&items) {
+        Ok(nodes) => Ok((nodes, items)),
+        Err(index) => Err(ParseFailure::Item { index, items }),
+    }
+}

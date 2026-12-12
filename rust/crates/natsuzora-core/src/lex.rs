@@ -13,9 +13,12 @@ verus! {
 broadcast use {vstd::std_specs::vec::group_vec_axioms, vstd::seq::group_seq_lemmas};
 
 /// A token: text, or a tag with its trim marks and its inner text.
+/// The `usize` is where the token starts in the source: for text, its first
+/// character; for a tag, its `{[`. It does not take part in the specification
+/// (`view_tok` leaves it out); it is for locating errors and nodes.
 pub enum Tok {
-    Text(Vec<char>),
-    Tag(bool, bool, Vec<char>),
+    Text(Vec<char>, usize),
+    Tag(bool, bool, Vec<char>, usize),
 }
 
 pub ghost enum STok {
@@ -25,8 +28,8 @@ pub ghost enum STok {
 
 pub open spec fn view_tok(t: Tok) -> STok {
     match t {
-        Tok::Text(s) => STok::Text(s@),
-        Tok::Tag(l, r, s) => STok::Tag(l, r, s@),
+        Tok::Text(s, _) => STok::Text(s@),
+        Tok::Tag(l, r, s, _) => STok::Tag(l, r, s@),
     }
 }
 
@@ -162,15 +165,17 @@ pub proof fn lemma_lex_run(cs: Seq<char>, i: int, j: int, acc: Seq<char>, out: S
     }
 }
 
-pub fn lex_exec(cs: &Vec<char>) -> (r: Result<Vec<Tok>, Error>)
+/// On a failure the `usize` is where the unclosed `{[` is.
+pub fn lex_exec(cs: &Vec<char>) -> (r: Result<Vec<Tok>, usize>)
     ensures
         match r {
             Ok(ts) => lex(cs@) == Ok::<Seq<STok>, Error>(view_toks(ts@)),
-            Err(e) => lex(cs@) == Err::<Seq<STok>, Error>(e),
+            Err(_) => lex(cs@) == Err::<Seq<STok>, Error>(Error::Parse),
         },
 {
     let mut i = 0;
     let mut acc: Vec<char> = Vec::new();
+    let mut acc_start = 0usize;
     let mut out: Vec<Tok> = Vec::new();
     proof { assert(view_toks(out@) =~= Seq::<STok>::empty()); }
     while i < cs.len()
@@ -183,13 +188,16 @@ pub fn lex_exec(cs: &Vec<char>) -> (r: Result<Vec<Tok>, Error>)
         if cs.len() - i > 4 && cs[i] == '{' && cs[i + 1] == '[' && cs[i + 2] == '{'
             && cs[i + 3] == ']' && cs[i + 4] == '}'
         {
+            if acc.len() == 0 {
+                acc_start = i;
+            }
             acc.push('{');
             acc.push('[');
             i += 5;
         } else if cs.len() - i > 1 && cs[i] == '{' && cs[i + 1] == '[' {
             match find_close_exec(cs, i + 2) {
                 None => {
-                    return Err(Error::Parse);
+                    return Err(i);
                 }
                 Some(j) => {
                     proof { lemma_find_close(cs@, i as int + 2); }
@@ -210,9 +218,9 @@ pub fn lex_exec(cs: &Vec<char>) -> (r: Result<Vec<Tok>, Error>)
                     let ghost acc_before = acc@;
                     if acc.is_empty() {
                     } else {
-                        out.push(Tok::Text(acc));
+                        out.push(Tok::Text(acc, acc_start));
                     }
-                    out.push(Tok::Tag(l, r, inner));
+                    out.push(Tok::Tag(l, r, inner, i));
                     acc = Vec::new();
                     proof {
                         let body = cs@.subrange(s0 as int, j as int);
@@ -223,6 +231,9 @@ pub fn lex_exec(cs: &Vec<char>) -> (r: Result<Vec<Tok>, Error>)
             }
         } else if cs[i] != '{' {
             // A run of characters that are not `{`.
+            if acc.len() == 0 {
+                acc_start = i;
+            }
             let mut j = i + 1;
             while j < cs.len() && cs[j] != '{'
                 invariant
@@ -239,6 +250,9 @@ pub fn lex_exec(cs: &Vec<char>) -> (r: Result<Vec<Tok>, Error>)
             i = j;
         } else {
             let c = cs[i];
+            if acc.len() == 0 {
+                acc_start = i;
+            }
             acc.push(c);
             i += 1;
         }
@@ -247,7 +261,7 @@ pub fn lex_exec(cs: &Vec<char>) -> (r: Result<Vec<Tok>, Error>)
     let ghost before = view_toks(out@);
     let ghost acc_before = acc@;
     if !acc.is_empty() {
-        out.push(Tok::Text(acc));
+        out.push(Tok::Text(acc, acc_start));
     }
     proof { assert(view_toks(out@) =~= flush(acc_before, before)); }
     Ok(out)

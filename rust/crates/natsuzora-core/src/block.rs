@@ -499,12 +499,14 @@ pub fn tag_step_exec(top: &mut Vec<Node>, stack: &mut Vec<EFrame>, tag: ETag) ->
     }
 }
 
-/// `parse_items`.
-pub fn parse_items_exec(items: &Vec<Item>) -> (r: Option<Nodes>)
+/// `parse_items`. On a failure the `usize` is the number of the item where it
+/// is found: a tag that does not read, or one that does not fit the blocks
+/// before it; the number of items if blocks are still open at the end.
+pub fn parse_items_exec(items: &Vec<Item>) -> (r: Result<Nodes, usize>)
     ensures
         match r {
-            Some(n) => parse_items(view_items(items@)) == Some(view_nodes(n)),
-            None => parse_items(view_items(items@)) is None,
+            Ok(n) => parse_items(view_items(items@)) == Some(view_nodes(n)),
+            Err(_) => parse_items(view_items(items@)) is None,
         },
 {
     let mut top: Vec<Node> = Vec::new();
@@ -526,17 +528,17 @@ pub fn parse_items_exec(items: &Vec<Item>) -> (r: Option<Nodes>)
     {
         proof { reveal_with_fuel(parse_from, 2); }
         match &items[i] {
-            Item::Text(s) => {
+            Item::Text(s, _) => {
                 let text = string_of_vec(s);
                 proof { assert(vitems[i as int] == SItem::Text(s@)); }
                 add_exec(&mut top, &mut stack, Node::Text(text));
             }
-            Item::Tag(inner) => {
+            Item::Tag(inner, _) => {
                 proof { assert(vitems[i as int] == SItem::Tag(inner@)); }
                 match parse_tag_exec(inner) {
                     None => {
                         proof { assert(res is None); }
-                        return None;
+                        return Err(i);
                     }
                     Some(tag) => {
                         let ghost st0 = pst_of(top@, stack@);
@@ -546,7 +548,7 @@ pub fn parse_items_exec(items: &Vec<Item>) -> (r: Option<Nodes>)
                                 assert(tag_step(st0, vt) is None);
                                 assert(res is None);
                             }
-                            return None;
+                            return Err(i);
                         }
                     }
                 }
@@ -556,9 +558,9 @@ pub fn parse_items_exec(items: &Vec<Item>) -> (r: Option<Nodes>)
     }
     proof { reveal_with_fuel(parse_from, 2); }
     if stack.len() == 0 {
-        Some(list_of(top))
+        Ok(list_of(top))
     } else {
-        None
+        Err(items.len())
     }
 }
 
