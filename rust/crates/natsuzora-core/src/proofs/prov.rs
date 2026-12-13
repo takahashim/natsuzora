@@ -363,8 +363,8 @@ pub proof fn prov_node(env: Env, st: SHtml, n: SNode)
                     let none = Seq::<Seg>::empty();
                     reveal_with_fuel(join_segs, 2);
                     assert(segs_ok(ps, *b, none));
-                    prov_each(env, st, name, *b, xs@, 0, Seq::empty(), none);
-                    let out = eval_each(env, st, name, *b, xs@, 0, Seq::empty())->Ok_0;
+                    prov_each(env, each_entry(env.policy, st, *b), name, *b, xs@, 0, Seq::empty(), none);
+                    let out = eval_each(env, each_entry(env.policy, st, *b), name, *b, xs@, 0, Seq::empty())->Ok_0;
                     let segs = choose|segs: Seq<Seg>| join_segs(segs) == out && segs_ok(ps, *b, segs);
                     lemma_widens_node(n, *b);
                     lemma_prov_wrap(ps, *b, single(n), segs, out);
@@ -374,7 +374,8 @@ pub proof fn prov_node(env: Env, st: SHtml, n: SNode)
         SNode::Include(name, args) => {
             if keys_distinct(args) && !env.stack.contains(name) {
                 if let Some(Some(body)) = find_partial(env.partials, name) {
-                    if let Ok(bound) = eval_args(env, args, 0) {
+                    if partial_ok(env.policy, body) && eval_args(env, args, 0) is Ok {
+                        let bound = eval_args(env, args, 0)->Ok_0;
                         let inner = Env {
                             scopes: env.scopes + bound,
                             stack: env.stack.push(name),
@@ -382,8 +383,8 @@ pub proof fn prov_node(env: Env, st: SHtml, n: SNode)
                         };
                         lemma_find_partial_name(env.partials, name, 0);
                         lemma_remaining_lt(env.partials, env.stack, name, 0);
-                        prov_nodes(inner, st, body);
-                        let out = eval_nodes(inner, st, body)->Ok_0;
+                        prov_nodes(inner, SHtml::Data, body);
+                        let out = eval_nodes(inner, SHtml::Data, body)->Ok_0;
                         let segs = choose|segs: Seq<Seg>| join_segs(segs) == out && segs_ok(ps, body, segs);
                         lemma_include_segs_ok(ps, name, body, single(n), segs);
                         assert(join_segs(segs) == out && segs_ok(ps, single(n), segs));
@@ -408,9 +409,9 @@ pub proof fn prov_nodes(env: Env, st: SHtml, ns: SNodes)
         SNodes::Nil => lemma_prov_empty(ps, ns),
         SNodes::Cons(h, t) => {
             if let Ok(a) = eval_node(env, st, *h) {
-                if let Ok(b) = eval_nodes(env, html_feed(st, a), *t) {
+                if let Ok(b) = eval_nodes(env, after_node(env.policy, st, *h), *t) {
                     prov_node(env, st, *h);
-                    prov_nodes(env, html_feed(st, a), *t);
+                    prov_nodes(env, after_node(env.policy, st, *h), *t);
                     let s1 = choose|segs: Seq<Seg>| join_segs(segs) == a && segs_ok(ps, single(*h), segs);
                     let s2 = choose|segs: Seq<Seg>| join_segs(segs) == b && segs_ok(ps, *t, segs);
                     lemma_widens_cons(*h, *t);
@@ -451,8 +452,8 @@ pub proof fn prov_each(
     let ps = env.partials;
     if 0 <= i < items.len() && !binds(env, name) {
         let inner = Env { scopes: env.scopes.push((name, items[i])), ..env };
-        if let Ok(a) = eval_nodes(inner, html_feed(st, acc), body) {
-            prov_nodes(inner, html_feed(st, acc), body);
+        if let Ok(a) = eval_nodes(inner, st, body) {
+            prov_nodes(inner, st, body);
             let sa = choose|segs: Seq<Seg>| join_segs(segs) == a && segs_ok(ps, body, segs);
             lemma_join_segs_append(segs0, sa);
             lemma_segs_ok_concat(ps, body, segs0, sa);

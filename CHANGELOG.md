@@ -6,17 +6,31 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 ## 0.7.0
 
 **Breaking: an interpolation is checked against where it is output, read as
-HTML (spec 4.7, v4.3).** A `{[ x ]}` inside a tag but not in a quoted
-attribute value (`<div {[ x ]}>`, `<a title={[ x ]}>`, `<{[ x ]}>`), in an
-event handler attribute (`on...`), `srcdoc` or an SVG animation value, or one
-that makes a URL attribute's value (`href`, `src`, `action`, ...) start with
-`javascript:`, `vbscript:` or `data:`, is a new error, `ContextError`
-(Rust: `NatsuzoraError::ContextError`, Ruby: `Natsuzora::ContextError`).
-Escaping alone did not stop script from running through an attribute. Text
-written in the template is not checked, nor is `unsecure` output, which only
-moves the context on. Rendering costs more, since every character of the output
-is read: the pages of the Rust benchmark take about 10 to 25 times as long
-(still tens of microseconds; `rust/docs/engine-design.md`).
+HTML (spec 4.7, v4.3).** Before evaluation, the template text is read with a
+small HTML state machine (after Go's `html/template`, made stricter), and the
+place of each `{[ x ]}` is decided from the template alone. These are a new
+error, `ContextError` (Rust: `NatsuzoraError::ContextError`, Ruby:
+`Natsuzora::ContextError`), whatever the data and even in a branch not taken:
+an interpolation inside a tag but not in a quoted attribute value, in an
+attribute that runs script (`on...`, also after `data-`), `srcdoc`, an SVG
+animation value, `script src`, `base href`, the contents of `script` and
+`style`, or an HTML comment; `unsecure` and `include` anywhere but in text; a
+partial that does not end in text; branches of `if`/`unless` and the body of
+`each` that end in different places. At evaluation, a value at the head of a
+URL attribute (`href`, `src`, names with `url`, `uri`, `src`, ...) must be a
+relative URL or use `http`, `https`, `mailto` or `tel`, and a value in `style`
+must not hold characters that make a declaration or a function (`;`, `(`,
+`/`, quotes, ...). Rendering costs about the same as before; the analysis is
+part of the parse, which takes about twice as long
+(`rust/docs/engine-design.md`).
+
+**Policy (spec 4.7.7).** The lists of forbidden attributes, URL and CSS
+attributes and allowed schemes are a policy, passed to the parse (Rust:
+`natsuzora::Policy`, `Template::parse_with_policy`, `render_with_policy`;
+Ruby: `Natsuzora::Policy`, the `policy:` keyword). The default is strict; a
+policy can tighten it (forbid `x-on:`, `hx-on`) or loosen it (allow `style`
+unchecked, the `data` scheme). The schemes `javascript` and `vbscript`, and
+interpolation in `script` and `style` contents, are never allowed.
 
 **Breaking: the minimum supported Rust version is 1.85 (it was 1.77)**, because
 `natsuzora` now builds on `natsuzora-core`, whose `vstd` needs it.

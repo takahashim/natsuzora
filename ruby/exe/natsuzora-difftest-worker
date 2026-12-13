@@ -66,12 +66,13 @@ module DifftestWorker
     template = template_of(request)
     data = request.fetch('data')
     partials = partials_of(request)
+    policy = request['policy'] ? Natsuzora::Policy.from_edits(request['policy']) : Natsuzora::Policy.default
 
-    return Natsuzora.render(template, data) if partials.empty?
+    return Natsuzora.render(template, data, policy: policy) if partials.empty?
 
     Dir.mktmpdir('natsuzora_difftest') do |dir|
       materialize_partials(partials, dir)
-      Natsuzora.render(template, data, include_root: dir)
+      Natsuzora.render(template, data, include_root: dir, policy: policy)
     end
   end
 

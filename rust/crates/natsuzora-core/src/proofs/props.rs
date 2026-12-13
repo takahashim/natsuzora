@@ -42,12 +42,12 @@ pub proof fn eval_first_error(env: Env, st: SHtml, n: SNode, ns: SNodes, e: Erro
 /// the first node's error, or its output followed by the rest's result. The
 /// rest is evaluated in the same environment, so what the first node binds
 /// (an `each` variable, the arguments of an `include`) is not seen by it, and
-/// in the context the first node's output leaves.
+/// in the context the analysis leaves after the first node.
 pub proof fn eval_nodes_cons(env: Env, st: SHtml, n: SNode, ns: SNodes)
     ensures
         eval_nodes(env, st, SNodes::Cons(Box::new(n), Box::new(ns))) == match eval_node(env, st, n) {
             Err(e) => Err::<Seq<char>, Error>(e),
-            Ok(a) => match eval_nodes(env, html_feed(st, a), ns) {
+            Ok(a) => match eval_nodes(env, after_node(env.policy, st, n), ns) {
                 Err(e) => Err::<Seq<char>, Error>(e),
                 Ok(b) => Ok(a + b),
             },
@@ -66,14 +66,24 @@ pub open spec fn snodes_append(a: SNodes, b: SNodes) -> SNodes
     }
 }
 
+/// `afterNodes`: the context the evaluation goes on in after a list of nodes.
+pub open spec fn after_nodes(p: SPolicy, st: SHtml, ns: SNodes) -> SHtml
+    decreases ns,
+{
+    match ns {
+        SNodes::Nil => st,
+        SNodes::Cons(h, t) => after_nodes(p, after_node(p, st, *h), *t),
+    }
+}
+
 /// `evalNodes_append`: the evaluation of two lists in a row is the first's,
-/// then the second's, in the context the first's output leaves; if the first
-/// fails the second is not evaluated.
+/// then the second's, in the context the analysis leaves after the first; if
+/// the first fails the second is not evaluated.
 pub proof fn eval_nodes_append(env: Env, st: SHtml, a: SNodes, b: SNodes)
     ensures
         eval_nodes(env, st, snodes_append(a, b)) == match eval_nodes(env, st, a) {
             Err(e) => Err::<Seq<char>, Error>(e),
-            Ok(x) => match eval_nodes(env, html_feed(st, x), b) {
+            Ok(x) => match eval_nodes(env, after_nodes(env.policy, st, a), b) {
                 Err(e) => Err::<Seq<char>, Error>(e),
                 Ok(y) => Ok(x + y),
             },
@@ -84,17 +94,16 @@ pub proof fn eval_nodes_append(env: Env, st: SHtml, a: SNodes, b: SNodes)
     reveal_with_fuel(snodes_append, 2);
     match a {
         SNodes::Nil => {
-            assert(html_feed(st, Seq::<char>::empty()) == st);
             if let Ok(y) = eval_nodes(env, st, b) {
                 assert(Seq::<char>::empty() + y =~= y);
             }
         }
         SNodes::Cons(h, t) => {
             if let Ok(x1) = eval_node(env, st, *h) {
-                eval_nodes_append(env, html_feed(st, x1), *t, b);
-                if let Ok(x2) = eval_nodes(env, html_feed(st, x1), *t) {
-                    lemma_html_feed_append(st, x1, x2);
-                    if let Ok(y) = eval_nodes(env, html_feed(st, x1 + x2), b) {
+                let s1 = after_node(env.policy, st, *h);
+                eval_nodes_append(env, s1, *t, b);
+                if let Ok(x2) = eval_nodes(env, s1, *t) {
+                    if let Ok(y) = eval_nodes(env, after_nodes(env.policy, s1, *t), b) {
                         assert(x1 + (x2 + y) =~= (x1 + x2) + y);
                     }
                 }
@@ -137,7 +146,7 @@ pub proof fn each_first_error(
     requires
         0 <= i < items.len(),
         !binds(env, name),
-        eval_nodes(Env { scopes: env.scopes.push((name, items[i])), ..env }, html_feed(st, acc), body)
+        eval_nodes(Env { scopes: env.scopes.push((name, items[i])), ..env }, st, body)
             == Err::<Seq<char>, Error>(e),
     ensures eval_each(env, st, name, body, items, i, acc) == Err::<Seq<char>, Error>(e),
 {
@@ -238,19 +247,23 @@ pub proof fn include_caller_visible(env: Env, bound: Seq<(Seq<char>, Value)>, k:
 
 /// The result of rendering `src` with `data` and the partials `ps` (names and
 /// sources), as the specification says: a template that does not read is a
-/// syntax error, then data that is not fit is a type error, then the
+/// syntax error, then an interpolation where the output context forbids it
+/// is a context error, then data that is not fit is a type error, then the
 /// evaluation. (`api::render_source` is proved to give this.)
 pub open spec fn render_spec(
     src: Seq<char>,
     data: Value,
     ps: Seq<(Seq<char>, Seq<char>)>,
+    p: SPolicy,
 ) -> Result<Seq<char>, Error> {
     match parse_source(src) {
         Err(e) => Err(e),
-        Ok(n) => if !root_ok(data) {
+        Ok(n) => if analyze_nodes(p, SHtml::Data, n) is None {
+            Err(Error::Context)
+        } else if !root_ok(data) {
             Err(Error::Type)
         } else {
-            eval_nodes(start_env(root_of(data), pparse_seq(ps)), SHtml::Data, n)
+            eval_nodes(start_env(root_of(data), pparse_seq(ps), p), SHtml::Data, n)
         },
     }
 }
@@ -289,13 +302,13 @@ pub proof fn lemma_parse_error_is_parse(src: Seq<char>, e: Error)
 
 /// `render_parse_error_cases`: a syntax error is a template that does not read,
 /// or the syntax error of a partial met during the evaluation.
-pub proof fn render_parse_error_cases(src: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<char>)>)
-    requires render_spec(src, data, ps) == Err::<Seq<char>, Error>(Error::Parse),
+pub proof fn render_parse_error_cases(src: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<char>)>, p: SPolicy)
+    requires render_spec(src, data, ps, p) == Err::<Seq<char>, Error>(Error::Parse),
     ensures
         parse_source(src) is Err
             || (exists|n: SNodes| parse_source(src) == Ok::<SNodes, Error>(n)
                 && root_ok(data)
-                && eval_nodes(start_env(root_of(data), pparse_seq(ps)), SHtml::Data, n)
+                && eval_nodes(start_env(root_of(data), pparse_seq(ps), p), SHtml::Data, n)
                     == Err::<Seq<char>, Error>(Error::Parse)),
 {
     if let Ok(n) = parse_source(src) {
@@ -303,27 +316,33 @@ pub proof fn render_parse_error_cases(src: Seq<char>, data: Value, ps: Seq<(Seq<
     }
 }
 
-/// `render_data_error`: data that is not an object, or holds a number that is
-/// not a safe integer, is a type error whenever the template reads, and the
-/// template is not evaluated.
-pub proof fn render_data_error(src: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<char>)>, n: SNodes)
-    requires parse_source(src) == Ok::<SNodes, Error>(n), !root_ok(data),
-    ensures render_spec(src, data, ps) == Err::<Seq<char>, Error>(Error::Type),
+/// `render_context_before_data`: a template where the output context forbids
+/// an interpolation is a context error, whatever the data is.
+pub proof fn render_context_before_data(src: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<char>)>, p: SPolicy, n: SNodes)
+    requires parse_source(src) == Ok::<SNodes, Error>(n), analyze_nodes(p, SHtml::Data, n) is None,
+    ensures render_spec(src, data, ps, p) == Err::<Seq<char>, Error>(Error::Context),
 {
 }
 
-/// `render_eval_error`: an undefined variable, a shadowing, an include error or
-/// a context error comes only from the evaluation, after the template reads and
-/// the data is fit.
-pub proof fn render_eval_error(src: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<char>)>, e: Error)
+/// `render_data_error`: data that is not an object, or holds a number that is
+/// not a safe integer, is a type error whenever the template reads and is
+/// analyzed, and the template is not evaluated.
+pub proof fn render_data_error(src: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<char>)>, p: SPolicy, n: SNodes)
+    requires parse_source(src) == Ok::<SNodes, Error>(n), analyze_nodes(p, SHtml::Data, n) is Some, !root_ok(data),
+    ensures render_spec(src, data, ps, p) == Err::<Seq<char>, Error>(Error::Type),
+{
+}
+
+/// `render_eval_error`: an undefined variable, a shadowing or an include error
+/// comes only from the evaluation, after the template reads and the data is fit.
+pub proof fn render_eval_error(src: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<char>)>, p: SPolicy, e: Error)
     requires
-        e == Error::UndefinedVariable || e == Error::Shadowing || e == Error::Include
-            || e == Error::Context,
-        render_spec(src, data, ps) == Err::<Seq<char>, Error>(e),
+        e == Error::UndefinedVariable || e == Error::Shadowing || e == Error::Include,
+        render_spec(src, data, ps, p) == Err::<Seq<char>, Error>(e),
     ensures
         exists|n: SNodes| parse_source(src) == Ok::<SNodes, Error>(n)
             && root_ok(data)
-            && eval_nodes(start_env(root_of(data), pparse_seq(ps)), SHtml::Data, n) == Err::<Seq<char>, Error>(e),
+            && eval_nodes(start_env(root_of(data), pparse_seq(ps), p), SHtml::Data, n) == Err::<Seq<char>, Error>(e),
 {
     match parse_source(src) {
         Ok(n) => {

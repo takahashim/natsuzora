@@ -1,5 +1,5 @@
 {
-  "description": "Output context tests (spec.md 4.7): interpolation in attribute values that run script, unquoted values, tags, and dangerous URL schemes is a ContextError",
+  "description": "Output context tests (spec.md 4.7): the context of each interpolation is decided from the template text before evaluation; interpolation in tags, comments, script and style contents, unquoted values and forbidden attributes is a ContextError, and URL and CSS values are checked. The optional policy field edits the default policy (4.7.7).",
   "tests": [
     {
       "name": "text content",
@@ -51,14 +51,6 @@
       "expected": "<a href=\"/\">t</a>"
     },
     {
-      "name": "comment",
-      "template": "<!-- {[ x ]} -->",
-      "data": {
-        "x": "c"
-      },
-      "expected": "<!-- c -->"
-    },
-    {
       "name": "doctype then text",
       "template": "<!DOCTYPE html><p>{[ x ]}</p>",
       "data": {
@@ -67,180 +59,36 @@
       "expected": "<!DOCTYPE html><p>t</p>"
     },
     {
-      "name": "script element content",
-      "template": "<script>var n = {[ n ]};</script>",
-      "data": {
-        "n": 1
-      },
-      "expected": "<script>var n = 1;</script>"
-    },
-    {
-      "name": "less-than inside script is not a tag",
-      "template": "<script>if (a<b) { f() }</script><p>{[ x ]}</p><script>a<b</script>{[ x ]}",
-      "data": {
-        "x": "t"
-      },
-      "expected": "<script>if (a<b) { f() }</script><p>t</p><script>a<b</script>t"
-    },
-    {
       "name": "textarea content",
       "template": "<textarea>{[ x ]}</textarea>",
       "data": {
-        "x": "</textarea>"
+        "x": "</textarea><script>"
       },
-      "expected": "<textarea>&lt;/textarea&gt;</textarea>"
+      "expected": "<textarea>&lt;/textarea&gt;&lt;script&gt;</textarea>"
     },
     {
-      "name": "raw text end tag is case-insensitive",
-      "template": "<STYLE>p{}</Style>{[ x ]}",
+      "name": "title content",
+      "template": "<title>{[ x ]}</title>",
       "data": {
         "x": "t"
       },
-      "expected": "<STYLE>p{}</Style>t"
+      "expected": "<title>t</title>"
     },
     {
-      "name": "less-than then space is text",
-      "template": "a < {[ x ]}",
-      "data": {
-        "x": "b"
-      },
-      "expected": "a < b"
-    },
-    {
-      "name": "relative url",
-      "template": "<a href=\"/users/{[ id ]}\">",
-      "data": {
-        "id": "javascript:alert(1)"
-      },
-      "expected": "<a href=\"/users/javascript:alert(1)\">"
-    },
-    {
-      "name": "https url from data",
-      "template": "<a href=\"{[ url ]}\">",
-      "data": {
-        "url": "https://example.com/"
-      },
-      "expected": "<a href=\"https://example.com/\">"
-    },
-    {
-      "name": "url with scheme in template",
-      "template": "<a href=\"https://{[ host ]}/\">",
-      "data": {
-        "host": "javascript:x"
-      },
-      "expected": "<a href=\"https://javascript:x/\">"
-    },
-    {
-      "name": "static javascript url is not checked",
-      "template": "<a href=\"javascript:{[ x ]}\">",
-      "data": {
-        "x": "void(0)"
-      },
-      "expected": "<a href=\"javascript:void(0)\">"
-    },
-    {
-      "name": "javascript in a non-url attribute",
-      "template": "<a title=\"{[ x ]}\">",
-      "data": {
-        "x": "javascript:alert(1)"
-      },
-      "expected": "<a title=\"javascript:alert(1)\">"
-    },
-    {
-      "name": "static event handler",
-      "template": "<button onclick=\"go()\">{[ x ]}</button>",
+      "name": "less-than in text is not a tag",
+      "template": "a < b {[ x ]}",
       "data": {
         "x": "t"
       },
-      "expected": "<button onclick=\"go()\">t</button>"
+      "expected": "a < b t"
     },
     {
-      "name": "unsecure is not checked",
-      "template": "<a {[!unsecure attrs ]}>{[ x ]}</a>",
-      "data": {
-        "attrs": "onclick=\"f()\"",
-        "x": "t"
-      },
-      "expected": "<a onclick=\"f()\">t</a>"
-    },
-    {
-      "name": "unsecure moves the context",
-      "template": "{[!unsecure open ]}{[ x ]}\">",
-      "data": {
-        "open": "<a title=\"",
-        "x": "t"
-      },
-      "expected": "<a title=\"t\">"
-    },
-    {
-      "name": "partial continues the context of the caller",
-      "template": "<a title=\"{[!include /t ]}\">",
+      "name": "bogus comment",
+      "template": "<?x {[ x ]}>",
       "data": {
         "x": "t"
       },
-      "expected": "<a title=\"t\">",
-      "partials": {
-        "/t": "{[ x ]}"
-      }
-    },
-    {
-      "name": "context continues across each iterations",
-      "template": "{[#each xs as x]}<b>{[ x ]}</b>{[/each]}",
-      "data": {
-        "xs": [
-          "a",
-          "b"
-        ]
-      },
-      "expected": "<b>a</b><b>b</b>"
-    },
-    {
-      "name": "nullable null in an attribute",
-      "template": "<a title=\"{[ x? ]}\">",
-      "data": {
-        "x": null
-      },
-      "expected": "<a title=\"\">"
-    },
-    {
-      "name": "event handler attribute",
-      "template": "<a onclick=\"{[ x ]}\">",
-      "data": {
-        "x": "f()"
-      },
-      "error": "ContextError"
-    },
-    {
-      "name": "event handler attribute in upper case",
-      "template": "<a ONMouseOver=\"{[ x ]}\">",
-      "data": {
-        "x": "f()"
-      },
-      "error": "ContextError"
-    },
-    {
-      "name": "event handler with empty value",
-      "template": "<a onclick=\"{[ x ]}\">",
-      "data": {
-        "x": ""
-      },
-      "error": "ContextError"
-    },
-    {
-      "name": "srcdoc attribute",
-      "template": "<iframe srcdoc=\"{[ x ]}\"></iframe>",
-      "data": {
-        "x": "<script>alert(1)</script>"
-      },
-      "error": "ContextError"
-    },
-    {
-      "name": "svg animation value",
-      "template": "<svg><set attributeName=\"href\" to=\"{[ x ]}\"/></svg>",
-      "data": {
-        "x": "javascript:alert(1)"
-      },
-      "error": "ContextError"
+      "expected": "<?x t>"
     },
     {
       "name": "unquoted attribute value",
@@ -251,26 +99,10 @@
       "error": "ContextError"
     },
     {
-      "name": "attribute name position",
-      "template": "<div {[ x ]}>",
+      "name": "inside a tag",
+      "template": "<a {[ x ]}>",
       "data": {
-        "x": "onclick=alert(1)"
-      },
-      "error": "ContextError"
-    },
-    {
-      "name": "after attribute name",
-      "template": "<input checked {[ x ]}>",
-      "data": {
-        "x": "t"
-      },
-      "error": "ContextError"
-    },
-    {
-      "name": "after a quoted value",
-      "template": "<a title=\"t\"{[ x ]}>",
-      "data": {
-        "x": "t"
+        "x": "title"
       },
       "error": "ContextError"
     },
@@ -278,33 +110,193 @@
       "name": "tag name",
       "template": "<{[ x ]}>",
       "data": {
-        "x": "script"
+        "x": "b"
       },
       "error": "ContextError"
     },
     {
-      "name": "end tag name",
-      "template": "</{[ x ]}>",
+      "name": "attribute name",
+      "template": "<a {[ x ]}=\"1\">",
       "data": {
-        "x": "p"
+        "x": "id"
       },
       "error": "ContextError"
     },
     {
-      "name": "element name continued",
-      "template": "<h{[ n ]}>",
+      "name": "event handler",
+      "template": "<a onclick=\"{[ x ]}\">",
+      "data": {
+        "x": "f()"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "event handler, upper case",
+      "template": "<a ONCLICK=\"{[ x ]}\">",
+      "data": {
+        "x": "f()"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "event handler, data- prefix",
+      "template": "<a data-onclick=\"{[ x ]}\">",
+      "data": {
+        "x": "f()"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "srcdoc",
+      "template": "<iframe srcdoc=\"{[ x ]}\"></iframe>",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "script element content",
+      "template": "<script>var n = {[ n ]};</script>",
       "data": {
         "n": 1
       },
       "error": "ContextError"
     },
     {
-      "name": "after equals",
-      "template": "<a title= {[ x ]}>",
+      "name": "style element content",
+      "template": "<style>p { color: {[ c ]} }</style>",
+      "data": {
+        "c": "red"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "script content with upper-case tag",
+      "template": "<SCRIPT>{[ x ]}</SCRIPT>",
+      "data": {
+        "x": "1"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "after the script ends",
+      "template": "<script>a<b</script><p>{[ x ]}</p>",
       "data": {
         "x": "t"
       },
+      "expected": "<script>a<b</script><p>t</p>"
+    },
+    {
+      "name": "html comment",
+      "template": "<!-- {[ x ]} -->",
+      "data": {
+        "x": "c"
+      },
       "error": "ContextError"
+    },
+    {
+      "name": "after a comment",
+      "template": "<!-- c --><p>{[ x ]}</p>",
+      "data": {
+        "x": "t"
+      },
+      "expected": "<!-- c --><p>t</p>"
+    },
+    {
+      "name": "script src",
+      "template": "<script src=\"{[ x ]}\"></script>",
+      "data": {
+        "x": "/a.js"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "base href",
+      "template": "<base href=\"{[ x ]}\">",
+      "data": {
+        "x": "/"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "svg animate to",
+      "template": "<svg><animate attributeName=\"href\" to=\"{[ x ]}\"/></svg>",
+      "data": {
+        "x": "a"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "unclosed tag at the end",
+      "template": "<a title=\"{[ x ]}",
+      "data": {
+        "x": "t"
+      },
+      "expected": "<a title=\"t"
+    },
+    {
+      "name": "https url",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "https://example.com/"
+      },
+      "expected": "<a href=\"https://example.com/\">"
+    },
+    {
+      "name": "http url upper case",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "HTTP://example.com/"
+      },
+      "expected": "<a href=\"HTTP://example.com/\">"
+    },
+    {
+      "name": "mailto url",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "mailto:a@example.com"
+      },
+      "expected": "<a href=\"mailto:a@example.com\">"
+    },
+    {
+      "name": "tel url",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "tel:+81-3"
+      },
+      "expected": "<a href=\"tel:+81-3\">"
+    },
+    {
+      "name": "relative url",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "/a/b?c=d"
+      },
+      "expected": "<a href=\"/a/b?c=d\">"
+    },
+    {
+      "name": "relative url with a colon",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "a/b:c"
+      },
+      "expected": "<a href=\"a/b:c\">"
+    },
+    {
+      "name": "query with a colon",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "?a=b:c"
+      },
+      "expected": "<a href=\"?a=b:c\">"
+    },
+    {
+      "name": "fragment with a colon",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "#a:b"
+      },
+      "expected": "<a href=\"#a:b\">"
     },
     {
       "name": "javascript url",
@@ -315,15 +307,23 @@
       "error": "ContextError"
     },
     {
-      "name": "javascript url in upper case with leading space",
+      "name": "javascript url upper case",
       "template": "<a href=\"{[ x ]}\">",
       "data": {
-        "x": " JavaScript:alert(1)"
+        "x": "JavaScript:alert(1)"
       },
       "error": "ContextError"
     },
     {
-      "name": "javascript url with a tab inside",
+      "name": "javascript url with leading space",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": " javascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "javascript url with a tab",
       "template": "<a href=\"{[ x ]}\">",
       "data": {
         "x": "java\tscript:alert(1)"
@@ -331,23 +331,103 @@
       "error": "ContextError"
     },
     {
+      "name": "javascript url with a newline",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "java\nscript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
       "name": "vbscript url",
       "template": "<a href=\"{[ x ]}\">",
       "data": {
-        "x": "vbscript:msgbox(1)"
+        "x": "vbscript:x"
       },
       "error": "ContextError"
     },
     {
       "name": "data url",
-      "template": "<iframe src=\"{[ x ]}\"></iframe>",
+      "template": "<img src=\"{[ x ]}\">",
       "data": {
-        "x": "data:text/html,<script>alert(1)</script>"
+        "x": "data:text/html,x"
       },
       "error": "ContextError"
     },
     {
-      "name": "javascript url split over two interpolations",
+      "name": "unknown scheme",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "foo:bar"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "empty url",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": ""
+      },
+      "expected": "<a href=\"\">"
+    },
+    {
+      "name": "url after a fixed prefix",
+      "template": "<a href=\"/items/{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "expected": "<a href=\"/items/javascript:alert(1)\">"
+    },
+    {
+      "name": "url after a query",
+      "template": "<a href=\"?q={[ x ]}\">",
+      "data": {
+        "x": "a:b"
+      },
+      "expected": "<a href=\"?q=a:b\">"
+    },
+    {
+      "name": "url after a scheme in the template",
+      "template": "<a href=\"https://{[ x ]}\">",
+      "data": {
+        "x": "javascript:x"
+      },
+      "expected": "<a href=\"https://javascript:x\">"
+    },
+    {
+      "name": "scheme prefix in the template",
+      "template": "<a href=\"ja{[ x ]}\">",
+      "data": {
+        "x": "vascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "scheme prefix in the template, allowed",
+      "template": "<a href=\"ht{[ x ]}\">",
+      "data": {
+        "x": "tps://example.com/"
+      },
+      "expected": "<a href=\"https://example.com/\">"
+    },
+    {
+      "name": "scheme after the data",
+      "template": "<a href=\"{[ x ]}script:alert(1)\">",
+      "data": {
+        "x": "java"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "slash after the data",
+      "template": "<a href=\"{[ x ]}/a:b\">",
+      "data": {
+        "x": "c"
+      },
+      "expected": "<a href=\"c/a:b\">"
+    },
+    {
+      "name": "second interpolation after the data",
       "template": "<a href=\"{[ a ]}{[ b ]}\">",
       "data": {
         "a": "java",
@@ -356,18 +436,43 @@
       "error": "ContextError"
     },
     {
-      "name": "javascript url completed by data",
-      "template": "<a href=\"java{[ b ]}\">",
+      "name": "second interpolation after a slash",
+      "template": "<a href=\"{[ a ]}/{[ b ]}\">",
       "data": {
-        "b": "script:alert(1)"
+        "a": "x",
+        "b": "y:z"
+      },
+      "expected": "<a href=\"x/y:z\">"
+    },
+    {
+      "name": "character reference before the data",
+      "template": "<a href=\"&#x6A;ava{[ x ]}\">",
+      "data": {
+        "x": "script:alert(1)"
       },
       "error": "ContextError"
     },
     {
-      "name": "form action",
-      "template": "<form action=\"{[ x ]}\">",
+      "name": "character reference after a slash",
+      "template": "<a href=\"/a&amp;{[ x ]}\">",
       "data": {
-        "x": "javascript:alert(1)"
+        "x": "b"
+      },
+      "expected": "<a href=\"/a&amp;b\">"
+    },
+    {
+      "name": "character reference after the data",
+      "template": "<a href=\"{[ x ]}&amp;b\">",
+      "data": {
+        "x": "a"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "leading space in the template",
+      "template": "<a href=\" {[ x ]}\">",
+      "data": {
+        "x": "javascript:x"
       },
       "error": "ContextError"
     },
@@ -375,7 +480,23 @@
       "name": "formaction",
       "template": "<button formaction=\"{[ x ]}\">",
       "data": {
-        "x": "javascript:alert(1)"
+        "x": "javascript:x"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "data attribute as url",
+      "template": "<a data-href=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:x"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "custom url attribute",
+      "template": "<img data-image-url=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:x"
       },
       "error": "ContextError"
     },
@@ -383,103 +504,516 @@
       "name": "xlink href",
       "template": "<svg><a xlink:href=\"{[ x ]}\"></a></svg>",
       "data": {
-        "x": "javascript:alert(1)"
+        "x": "javascript:x"
       },
       "error": "ContextError"
     },
     {
-      "name": "context error inside a partial",
-      "template": "<a onclick=\"{[!include /h ]}\">",
+      "name": "xmlns attribute",
+      "template": "<svg xmlns:x=\"{[ x ]}\"></svg>",
       "data": {
-        "x": "f()"
-      },
-      "error": "ContextError",
-      "partials": {
-        "/h": "{[ x ]}"
-      }
-    },
-    {
-      "name": "context error inside an each body",
-      "template": "<a {[#each xs as x]}{[ x ]}{[/each]}>",
-      "data": {
-        "xs": [
-          "t"
-        ]
+        "x": "javascript:x"
       },
       "error": "ContextError"
     },
     {
-      "name": "integer in an event handler",
-      "template": "<a onclick=\"{[ n ]}\">",
+      "name": "url in a plain attribute",
+      "template": "<a title=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:x"
+      },
+      "expected": "<a title=\"javascript:x\">"
+    },
+    {
+      "name": "integer url",
+      "template": "<a href=\"{[ n ]}\">",
       "data": {
         "n": 1
       },
+      "expected": "<a href=\"1\">"
+    },
+    {
+      "name": "css value",
+      "template": "<p style=\"width: {[ w ]}%\">",
+      "data": {
+        "w": "50"
+      },
+      "expected": "<p style=\"width: 50%\">"
+    },
+    {
+      "name": "css color",
+      "template": "<p style=\"color: {[ c ]}\">",
+      "data": {
+        "c": "#ff0000"
+      },
+      "expected": "<p style=\"color: #ff0000\">"
+    },
+    {
+      "name": "css font list",
+      "template": "<p style=\"font-family: {[ f ]}\">",
+      "data": {
+        "f": "Helvetica, sans-serif"
+      },
+      "expected": "<p style=\"font-family: Helvetica, sans-serif\">"
+    },
+    {
+      "name": "css declaration",
+      "template": "<p style=\"color: {[ c ]}\">",
+      "data": {
+        "c": "red; position: fixed"
+      },
       "error": "ContextError"
     },
     {
-      "name": "each iteration continues the context of the one before",
-      "template": "{[#each xs as x]}{[ x ]}<a {[/each]}",
+      "name": "css function",
+      "template": "<p style=\"background: {[ c ]}\">",
+      "data": {
+        "c": "url(https://example.com/)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "css comment",
+      "template": "<p style=\"color: {[ c ]}\">",
+      "data": {
+        "c": "red /* x */"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "css double dash",
+      "template": "<p style=\"color: {[ c ]}\">",
+      "data": {
+        "c": "a--b"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "css expression",
+      "template": "<p style=\"width: {[ c ]}\">",
+      "data": {
+        "c": "expression x"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "css escape",
+      "template": "<p style=\"color: {[ c ]}\">",
+      "data": {
+        "c": "\\72 ed"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "css quote",
+      "template": "<p style=\"font-family: {[ c ]}\">",
+      "data": {
+        "c": "'a'"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "optional attribute",
+      "template": "<a {[#if c]}class=\"c\"{[/if]} title=\"{[ t ]}\">",
+      "data": {
+        "c": true,
+        "t": "x"
+      },
+      "expected": "<a class=\"c\" title=\"x\">"
+    },
+    {
+      "name": "branches in different places",
+      "template": "<a {[#if c]}title=\"{[/if]}x\">",
+      "data": {
+        "c": true
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "branch inside a url",
+      "template": "<a href=\"{[#if c]}/a/{[#else]}/b{[/if]}{[ x ]}\">",
+      "data": {
+        "c": false,
+        "x": "y:z"
+      },
+      "expected": "<a href=\"/by:z\">"
+    },
+    {
+      "name": "branch inside a url, both at the head",
+      "template": "<a href=\"{[#if c]}{[#else]}{[/if]}{[ x ]}\">",
+      "data": {
+        "c": true,
+        "x": "javascript:x"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "unless body opens a tag",
+      "template": "{[#unless c]}<a {[/unless]}x",
+      "data": {
+        "c": true
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "error in a branch not taken",
+      "template": "{[#if c]}<a onclick=\"{[ x ]}\">{[/if]}",
+      "data": {
+        "c": false,
+        "x": "f"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "each body in text",
+      "template": "<ul>{[#each xs as x]}<li>{[ x ]}</li>{[/each]}</ul>",
       "data": {
         "xs": [
-          "1",
-          "2"
+          "a",
+          "b"
+        ]
+      },
+      "expected": "<ul><li>a</li><li>b</li></ul>"
+    },
+    {
+      "name": "each body not run",
+      "template": "{[#each xs as x]}<a title=\"{[/each]}",
+      "data": {
+        "xs": []
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "each in a url",
+      "template": "<a href=\"{[#each xs as x]}{[ x ]}{[/each]}\">",
+      "data": {
+        "xs": [
+          "a",
+          "b:c"
         ]
       },
       "error": "ContextError"
     },
     {
-      "name": "a tag after a doctype",
-      "template": "<!DOCTYPE html><a {[ x ]}>",
+      "name": "each in a url, first item",
+      "template": "<a href=\"{[#each xs as x]}{[ x ]}{[/each]}\">",
       "data": {
-        "x": "t"
+        "xs": [
+          "javascript:x"
+        ]
       },
       "error": "ContextError"
     },
     {
-      "name": "a tag after a comment",
-      "template": "<!-- c --><a {[ x ]}>",
+      "name": "each in a class",
+      "template": "<a class=\"{[#each xs as x]}{[ x ]} {[/each]}\">",
       "data": {
-        "x": "t"
+        "xs": [
+          "a",
+          "b"
+        ]
+      },
+      "expected": "<a class=\"a b \">"
+    },
+    {
+      "name": "unsecure in text",
+      "template": "<p>{[!unsecure h ]}</p>",
+      "data": {
+        "h": "<b>"
+      },
+      "expected": "<p><b></p>"
+    },
+    {
+      "name": "unsecure in an attribute",
+      "template": "<a title=\"{[!unsecure h ]}\">",
+      "data": {
+        "h": "x"
       },
       "error": "ContextError"
     },
     {
-      "name": "less-than inside script before an interpolation",
-      "template": "<script>if (a<b) {[ x ]}</script>",
+      "name": "unsecure in a tag",
+      "template": "<a {[!unsecure h ]}>",
       "data": {
-        "x": "1"
-      },
-      "expected": "<script>if (a<b) 1</script>"
-    },
-    {
-      "name": "raw text ends at an end tag in upper case",
-      "template": "<SCRIPT></Script><a {[ x ]}>",
-      "data": {
-        "x": "t"
+        "h": "x"
       },
       "error": "ContextError"
     },
     {
-      "name": "undefined variable is reported before the context",
-      "template": "<a onclick=\"{[ x ]}\">",
+      "name": "include in text",
+      "template": "<p>{[!include /p x=y ]}</p>",
+      "partials": {
+        "/p": "<b>{[ x ]}</b>"
+      },
+      "data": {
+        "y": "Y"
+      },
+      "expected": "<p><b>Y</b></p>"
+    },
+    {
+      "name": "include in an attribute",
+      "template": "<a title=\"{[!include /p ]}\">",
+      "partials": {
+        "/p": "x"
+      },
       "data": {},
-      "error": "UndefinedVariable"
+      "error": "ContextError"
     },
     {
-      "name": "type error is reported before the context",
-      "template": "<a onclick=\"{[ x ]}\">",
-      "data": {
-        "x": true
+      "name": "partial that ends in a tag",
+      "template": "{[!include /p ]}x",
+      "partials": {
+        "/p": "<a "
       },
-      "error": "TypeError"
+      "data": {},
+      "error": "ContextError"
     },
     {
-      "name": "first context error stops the render",
-      "template": "<a onclick=\"{[ x ]}\">{[ y ]}",
+      "name": "partial with an error not taken",
+      "template": "{[#if c]}{[!include /p ]}{[/if]}",
+      "partials": {
+        "/p": "<a "
+      },
+      "data": {
+        "c": false
+      },
+      "expected": ""
+    },
+    {
+      "name": "partial with an event handler",
+      "template": "{[!include /p ]}",
+      "partials": {
+        "/p": "<a onclick=\"{[ x ]}\">"
+      },
       "data": {
         "x": "f"
       },
       "error": "ContextError"
+    },
+    {
+      "name": "context before data",
+      "template": "<a onclick=\"{[ x ]}\">",
+      "data": 1,
+      "error": "ContextError"
+    },
+    {
+      "name": "policy: style removed from css",
+      "template": "<p style=\"{[ c ]}\">",
+      "data": {
+        "c": "color: red; x: url(a)"
+      },
+      "policy": {
+        "css_attrs": {
+          "remove": [
+            "style"
+          ]
+        }
+      },
+      "expected": "<p style=\"color: red; x: url(a)\">"
+    },
+    {
+      "name": "policy: style forbidden",
+      "template": "<p style=\"color: {[ c ]}\">",
+      "data": {
+        "c": "red"
+      },
+      "policy": {
+        "forbidden_attrs": {
+          "add": [
+            "style"
+          ]
+        }
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "policy: framework prefix",
+      "template": "<a x-on:click=\"{[ x ]}\">",
+      "data": {
+        "x": "f"
+      },
+      "policy": {
+        "forbidden_prefixes": {
+          "add": [
+            "x-on:"
+          ]
+        }
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "policy: framework prefix, default",
+      "template": "<a x-on:click=\"{[ x ]}\">",
+      "data": {
+        "x": "f"
+      },
+      "expected": "<a x-on:click=\"f\">"
+    },
+    {
+      "name": "policy: srcdoc allowed",
+      "template": "<iframe srcdoc=\"{[ x ]}\"></iframe>",
+      "data": {
+        "x": "t"
+      },
+      "policy": {
+        "forbidden_attrs": {
+          "remove": [
+            "srcdoc"
+          ]
+        }
+      },
+      "expected": "<iframe srcdoc=\"t\"></iframe>"
+    },
+    {
+      "name": "policy: data scheme",
+      "template": "<img src=\"{[ x ]}\">",
+      "data": {
+        "x": "data:image/png,x"
+      },
+      "policy": {
+        "schemes": {
+          "add": [
+            "data"
+          ]
+        }
+      },
+      "expected": "<img src=\"data:image/png,x\">"
+    },
+    {
+      "name": "policy: https only",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "http://example.com/"
+      },
+      "policy": {
+        "schemes": {
+          "remove": [
+            "http"
+          ]
+        }
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "policy: javascript scheme is never allowed",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:x"
+      },
+      "policy": {
+        "schemes": {
+          "add": [
+            "javascript"
+          ]
+        }
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "policy: custom url attribute",
+      "template": "<a data-link=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:x"
+      },
+      "policy": {
+        "url_attrs": {
+          "add": [
+            "data-link"
+          ]
+        }
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "policy: script src allowed",
+      "template": "<script src=\"{[ x ]}\"></script>",
+      "data": {
+        "x": "/a.js"
+      },
+      "policy": {
+        "forbidden_element_attrs": {
+          "remove": [
+            [
+              "script",
+              "src"
+            ]
+          ]
+        }
+      },
+      "expected": "<script src=\"/a.js\"></script>"
+    },
+    {
+      "name": "policy: names are case-insensitive",
+      "template": "<a hx-on=\"{[ x ]}\">",
+      "data": {
+        "x": "f"
+      },
+      "policy": {
+        "forbidden_attrs": {
+          "add": [
+            "HX-ON"
+          ]
+        }
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "policy: script content stays forbidden",
+      "template": "<script>{[ x ]}</script>",
+      "data": {
+        "x": "1"
+      },
+      "policy": {
+        "forbidden_attrs": {
+          "remove": [
+            "srcdoc"
+          ]
+        }
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "doctype then url",
+      "template": "<!DOCTYPE html><a href=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:x"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "raw text ends with an upper-case end tag",
+      "template": "<textarea></TEXTAREA><a href=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:x"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "branch inside a url, after a slash or at the head",
+      "template": "<a href=\"{[#if c]}/{[/if]}{[ x ]}\">",
+      "data": {
+        "c": false,
+        "x": "http://x"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "each in a url, scheme in the first item",
+      "template": "<a href=\"{[#each xs as x]}{[ x ]}{[/each]}\">",
+      "data": {
+        "xs": [
+          "http://x"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "https url with a tab",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "ht\ttp://x"
+      },
+      "expected": "<a href=\"ht\ttp://x\">"
     }
   ]
 }

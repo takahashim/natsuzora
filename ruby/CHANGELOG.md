@@ -3,11 +3,17 @@
 ## 0.7.0
 
 ### Added
-- **Breaking.** `Natsuzora::ContextError` (a `RenderError`): an interpolation
-  where the output, read as HTML, does not allow one (spec 4.7): inside a tag
-  but not in a quoted attribute value, in an event handler attribute (`on...`),
-  `srcdoc` or an SVG animation value, or one that makes a URL attribute's
-  value start with `javascript:`, `vbscript:` or `data:`.
+- **Breaking.** `Natsuzora::ContextError`: the place of each interpolation
+  is decided from the template text before evaluation (spec 4.7). Inside a
+  tag but not in a quoted attribute value, in `on...` attributes, `srcdoc`,
+  `script src`, `base href`, `script` and `style` contents and HTML comments,
+  and `unsecure` or `include` outside text, it is an error whatever the data.
+  A value at the head of a URL attribute must be relative or use `http`,
+  `https`, `mailto` or `tel`; a value in `style` is checked as a CSS value.
+- `Natsuzora::Policy` and the `policy:` keyword of `Natsuzora.render` and
+  `Natsuzora.parse` (spec 4.7.7): tighten or loosen the default lists of
+  attributes and schemes. `javascript`, `vbscript`, and `script` and `style`
+  contents stay forbidden.
 
 ### Fixed
 - The parser no longer uses the Ruby stack for nested blocks: a template nested

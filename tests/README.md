@@ -63,6 +63,31 @@ JSON の文字列は、無効な UTF-8 を持てないので、バイト列を16
 }
 ```
 
+### 方針を指定するケース
+
+`policy` があれば、既定の方針（spec.md 4.7.7）を変えて描画する。キーは方針の項目、値は、既定の項目から除く名前
+（`remove`）と、足す名前（`add`）。除いてから足す。名前は小文字にして比べる。`policy` がなければ、既定の方針。
+
+| キー | 方針の項目 |
+|------|-----------|
+| `forbidden_attrs` | 禁止する属性 |
+| `forbidden_prefixes` | 禁止する属性の接頭辞 |
+| `forbidden_element_attrs` | 禁止する要素の属性（`["script", "src"]` のような、要素名と属性名の組） |
+| `css_attrs` | CSS の値の属性 |
+| `url_attrs` | URL の属性 |
+| `url_parts` | URL と推測する、属性名の一部 |
+| `schemes` | 許すスキーム |
+
+```json
+{
+  "name": "テスト名",
+  "template": "<p style=\"{[ c ]}\">",
+  "data": { "c": "color: red" },
+  "policy": { "css_attrs": { "remove": ["style"] } },
+  "expected": "<p style=\"color: red\">"
+}
+```
+
 ## テストファイル
 
 | ファイル | 内容 |
@@ -75,6 +100,7 @@ JSON の文字列は、無効な UTF-8 を持てないので、バイト列を16
 | `stringify.json` | 文字列化 |
 | `errors.json` | エラーケース |
 | `include.json` | インクルード |
+| `context.json` | 出力の文脈（spec.md 4.7）と方針 |
 
 ## 実装での使用例
 

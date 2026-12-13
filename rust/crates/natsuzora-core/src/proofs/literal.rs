@@ -155,7 +155,7 @@ pub proof fn literal_eval(env: Env, st: SHtml, s: Seq<char>)
 {
     reveal_with_fuel(eval_nodes, 3);
     reveal_with_fuel(eval_node, 2);
-    assert(eval_nodes(env, html_feed(st, s), SNodes::Nil) == Ok::<Seq<char>, Error>(Seq::<char>::empty()));
+    
     if s.len() > 0 {
         assert(eval_node(env, st, SNode::Text(s)) == Ok::<Seq<char>, Error>(s));
         assert(s + Seq::<char>::empty() =~= s);
@@ -166,13 +166,14 @@ pub proof fn literal_eval(env: Env, st: SHtml, s: Seq<char>)
 
 /// `literal_output`: any text can be output as a literal: the template that
 /// is the text, `{[` written as `{[{]}`, renders to exactly the text, whatever
-/// the data (if it is fit) and the partials are.
-pub proof fn literal_output(s: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<char>)>)
-    requires root_ok(data),
-    ensures render_spec(literal_source(s), data, ps) == Ok::<Seq<char>, Error>(s),
+/// the data (if it is fit) and the partials are, where the analysis accepts
+/// it.
+pub proof fn literal_output(s: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<char>)>, p: SPolicy)
+    requires root_ok(data), analyze_nodes(p, SHtml::Data, literal_nodes(s)) is Some,
+    ensures render_spec(literal_source(s), data, ps, p) == Ok::<Seq<char>, Error>(s),
 {
     literal_loads(s);
-    literal_eval(start_env(root_of(data), pparse_seq(ps)), SHtml::Data, s);
+    literal_eval(start_env(root_of(data), pparse_seq(ps), p), SHtml::Data, s);
 }
 
 } // verus!

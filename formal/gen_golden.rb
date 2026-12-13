@@ -117,6 +117,31 @@ def front_run(sources, err: false)
   out.lines.map(&:chomp)
 end
 
+POLICY_FIELDS = {
+  'forbidden_attrs' => 'forbiddenAttrs', 'forbidden_prefixes' => 'forbiddenPrefixes',
+  'forbidden_element_attrs' => 'forbiddenElemAttrs', 'css_attrs' => 'cssAttrs', 'url_attrs' => 'urlAttrs',
+  'url_parts' => 'urlParts', 'schemes' => 'schemes'
+}.freeze
+
+# 事例の `policy`（tests/README.md）を、Lean の方針の式にする。なければ空（既定の方針）。
+def lean_policy(testcase)
+  policy = testcase['policy']
+  return '' if policy.nil?
+
+  fields = policy.map do |key, edit|
+    field = POLICY_FIELDS.fetch(key) { raise "unknown policy item: #{key}" }
+    list = lambda do |k|
+      items = (edit[k] || []).map do |v|
+        v.is_a?(Array) ? "(#{lean_string(v[0])}, #{lean_string(v[1])})" : lean_string(v)
+      end
+      "[#{items.join(', ')}]"
+    end
+    fn = key == 'forbidden_element_attrs' ? 'editPairs' : 'editNames'
+    "#{field} := #{fn} #{list.call('add')} #{list.call('remove')} defaultPolicy.#{field}"
+  end
+  " { defaultPolicy with #{fields.join(', ')} }"
+end
+
 def example_text(testcase, nodes, parsed_partials)
   data = lean_value(testcase['data'] || {})
   partials = effective_partials(testcase)
@@ -127,7 +152,7 @@ def example_text(testcase, nodes, parsed_partials)
     else "render_stageP #{list} [#{parsed_partials.join(', ')}]"
     end
   return "/-- #{testcase['name']} -/\nexample : render #{lean_string(testcase['template'])} (#{data}) " \
-         "#{lean_partials(partials)} = #{lean_outcome(testcase)} := by\n  #{tactic}\n" unless hex_case?(testcase)
+         "#{lean_partials(partials)}#{lean_policy(testcase)} = #{lean_outcome(testcase)} := by\n  #{tactic}\n" unless hex_case?(testcase)
 
   # バイト列の入力：`renderBytes` の例。無効なテンプレートは、検査だけで構文エラー。有効なら、復号した
   # 文字列の `render` に直して、同じ 3 段で示す

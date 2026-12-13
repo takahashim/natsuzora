@@ -5,14 +5,14 @@ module Natsuzora
     MAX_RENDER_DEPTH = 1024
     MAX_OUTPUT_BYTES = 50 * 1024 * 1024 # 50 MB
 
-    def initialize(ast, template_loader: nil)
+    def initialize(ast, template_loader: nil, policy: Policy.default)
       @ast = ast
       @template_loader = template_loader
+      @policy = policy
     end
 
     def render(data)
       @context = Context.new(data)
-      @html = HtmlContext.new
       @depth = 0
       output = render_nodes(@ast.nodes)
       raise RenderError, "output exceeded #{MAX_OUTPUT_BYTES} bytes" if output.bytesize > MAX_OUTPUT_BYTES
@@ -55,18 +55,17 @@ module Natsuzora
     end
 
     def render_text(node)
-      @html.feed(node.content)
       node.content
     end
 
     def render_variable(node)
       value = @context.resolve(node)
       str = stringify_with_modifier(value, node.modifier)
-      escaped = HtmlEscape.escape(str)
-      raise ContextError.new('Interpolation is not allowed in this output context', line: node.line, column: node.column) unless @html.var_ok?(escaped)
+      unless OutputContext.value_ok?(@policy, node.check, str)
+        raise ContextError.new('The value is not allowed in this output context', line: node.line, column: node.column)
+      end
 
-      @html.feed(escaped)
-      escaped
+      HtmlEscape.escape(str)
     end
 
     def stringify_with_modifier(value, modifier)
@@ -115,9 +114,7 @@ module Natsuzora
 
     def render_unsecure_output(node)
       value = @context.resolve(node.path)
-      str = Value.stringify(value) # No escaping
-      @html.feed(str)
-      str
+      Value.stringify(value) # No escaping
     end
 
     def render_include(node)

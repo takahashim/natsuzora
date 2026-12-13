@@ -65,9 +65,10 @@ module Natsuzora
       end
     end
 
-    def initialize(include_root)
+    def initialize(include_root, policy: Policy.default)
       raise ArgumentError, 'include_root is required' if include_root.nil?
 
+      @policy = policy
       @path_resolver = IncludePathResolver.new(include_root)
       @cache = {}
       @include_stack = []
@@ -104,7 +105,9 @@ module Natsuzora
 
       source = File.read(path, encoding: 'UTF-8')
       tokens = Lexer.new(source).tokenize
-      Parser.new(tokens).parse
+      ast = Parser.new(tokens).parse
+      OutputContext.analyze!(ast.nodes, @policy, partial: true)
+      ast
     end
 
     def include_stack_trace

@@ -1,0 +1,445 @@
+# frozen_string_literal: true
+
+module Natsuzora
+  # Output contexts (spec.md 4.7). Before evaluation, the template text is
+  # read as HTML (a simplified tokenizer) to decide the context of each
+  # interpolation. Interpolations cannot change the context, so the context
+  # depends on the template text only. Each Variable node is annotated with
+  # the check its value needs at render time (a URL at the head of a value,
+  # or a CSS value), so rendering needs no state machine.
+  #
+  # The states and transitions follow formal/Natsuzora/Spec/Html.lean.
+  # A state is a frozen Array:
+  #   [:data] [:tag_open] [:end_tag_open] [:markup, dash] [:bogus]
+  #   [:comment, k] [:raw, name, k] [:plaintext] [:tag, name, is_end, pos]
+  # and pos is one of
+  #   [:name] [:between] [:attr_name, n] [:after_attr_name, n]
+  #   [:before_value, n] [:quoted, n, quote, kind, url_pos] [:unquoted]
+  # with url_pos one of [:head, prefix] [:after_data] [:done].
+  module OutputContext
+    DATA = [:data].freeze
+    BETWEEN = [:between].freeze
+    NAME = [:name].freeze
+    UNQUOTED = [:unquoted].freeze
+    AFTER_DATA = [:after_data].freeze
+    DONE = [:done].freeze
+    HEAD = [:head, ''].freeze
+    RAW_TAGS = %w[script style textarea title xmp iframe noembed noframes noscript].freeze
+    HTML_WS = "\t\n\f\r "
+    URL_TERMS = '/\\?#'
+    CSS_BAD = %r{[\0"'()/;@\[\\\]`{}<>]}
+    NEVER_SCHEMES = %w[javascript vbscript].freeze
+
+    module_function
+
+    def lower(str)
+      str.tr('A-Z', 'a-z')
+    end
+
+    # Checks a template (or a partial, which must also end in text) and
+    # annotates its Variable nodes. Raises ContextError.
+    def analyze!(nodes, policy, partial: false)
+      final = Analyzer.new(policy).nodes(DATA, nodes)
+      return unless partial && final != DATA
+
+      raise ContextError, 'A partial must start and end in text (spec.md 4.7.6)'
+    end
+
+    # The render-time check of an interpolated value (spec.md 4.7.4, 4.7.5),
+    # on the stringified value before escaping. +check+ is the annotation.
+    def value_ok?(policy, check, str)
+      return true if check.nil?
+      return css_ok?(str) if check == :css
+
+      url_ok?(policy, check[1], str)
+    end
+
+    def url_ok?(policy, prefix, str)
+      v = lower(str.delete("\t\n\r"))
+      t = if prefix.nil? then v
+          elsif prefix.empty? then v.sub(/\A[\x00-\x20]+/, '')
+          else prefix + v
+          end
+      i = t.index(%r{[:/\\?#]})
+      return true if i.nil? || t[i] != ':'
+      return false if prefix.nil?
+
+      scheme = t[0, i]
+      !NEVER_SCHEMES.include?(scheme) && policy.schemes.include?(scheme)
+    end
+
+    def css_ok?(str)
+      return false if str.match?(CSS_BAD) || str.include?('--')
+
+      id = lower(str.delete('^A-Za-z0-9_\-'))
+      !id.include?('expression') && !id.include?('mozbinding')
+    end
+
+    COMMENT = Array.new(6) { |stage| [:comment, stage].freeze }.freeze
+
+    # The static analysis (spec.md 4.7.1 - 4.7.3, 4.7.6).
+    class Analyzer
+      def initialize(policy)
+        @policy = policy
+      end
+
+      # Reads a list of nodes from +state+ and returns the state after it.
+      # Blocks are kept on an explicit stack (frames), not on the Ruby stack,
+      # so the depth of a template is not limited by the Ruby stack. A frame
+      # is [:list, nodes, index] or a block frame below the list of its body:
+      # [:if, node, start, then_end], [:unless, node, start],
+      # [:each, node, start, s1] (s1 is nil in the first pass).
+      def nodes(state, list)
+        stack = [[:list, list, 0]]
+        until stack.empty?
+          frame = stack.last
+          if frame[0] == :list
+            if frame[2] < frame[1].size
+              node = frame[1][frame[2]]
+              frame[2] += 1
+              state = enter(state, node, stack)
+            else
+              stack.pop
+              state = leave(state, stack) unless stack.empty?
+            end
+          end
+        end
+        state
+      end
+
+      private
+
+      # Starts a node. A block pushes its frame and the list of its first body.
+      def enter(state, node, stack)
+        case node
+        when AST::Text then feed(state, node.content, node)
+        when AST::Variable then variable(state, node)
+        when AST::UnsecureOutput, AST::Include then text_only(state, node)
+        when AST::IfBlock then push(stack, [:if, node, state, nil], node.then_nodes, state)
+        when AST::UnlessBlock then push(stack, [:unless, node, state], node.body_nodes, state)
+        when AST::EachBlock then push(stack, [:each, node, state, nil], node.body_nodes, state)
+        else raise RenderError, "Unknown node type: #{node.class}"
+        end
+      end
+
+      def push(stack, frame, body, state)
+        stack.push(frame, [:list, body, 0])
+        state
+      end
+
+      # A body ended in +state+: continues or finishes the block below it
+      # (spec.md 4.7.1, 4.7.3).
+      def leave(state, stack)
+        frame = stack.last
+        node = frame[1]
+        case frame[0]
+        when :if
+          if frame[3].nil? && node.else_nodes
+            frame[3] = state
+            stack.push([:list, node.else_nodes, 0])
+            return frame[2]
+          end
+          stack.pop
+          frame[3].nil? ? join(state, frame[2], node) : join(frame[3], state, node)
+        when :unless
+          stack.pop
+          join(state, frame[2], node)
+        when :each then leave_each(state, stack, frame, node)
+        end
+      end
+
+      # The body is read from the start state, and again from S1 (the join
+      # of the two), which must not change. When S1 is the start state, the
+      # second reading is the same as the first and is skipped.
+      def leave_each(state, stack, frame, node)
+        if frame[3].nil?
+          s1 = join(frame[2], state, node)
+          unless s1 == frame[2]
+            frame[3] = s1
+            stack.push([:list, node.body_nodes, 0])
+            return s1
+          end
+          stack.pop
+          return s1
+        end
+        stack.pop
+        s1 = frame[3]
+        fail_at(node, 'The each body must end where it starts') unless join(s1, state, node) == s1
+        s1
+      end
+
+      def variable(state, node)
+        fail_at(node, 'Interpolation is not allowed in this output context') unless var_pos?(state)
+        node.check = check_of(state)
+        url_value?(state) && state[3][4][0] == :head ? url_after_data(state) : state
+      end
+
+      def text_only(state, node)
+        fail_at(node, 'This tag is only allowed in text') unless state == DATA
+        DATA
+      end
+
+      def var_pos?(state)
+        case state[0]
+        when :data, :bogus, :plaintext then true
+        when :raw then !%w[script style].include?(state[1])
+        when :tag then state[3][0] == :quoted && state[3][3] != :forbidden
+        else false
+        end
+      end
+
+      def check_of(state)
+        return nil unless state[0] == :tag && state[3][0] == :quoted
+
+        case state[3][3]
+        when :css then :css
+        when :url
+          u = state[3][4]
+          case u[0]
+          when :head then [:url, u[1]].freeze
+          when :after_data then [:url, nil].freeze
+          end
+        end
+      end
+
+      # Two states join if they are equal, or are in the same URL value at
+      # different places (then the join is after data, spec.md 4.7.3).
+      def join(left, right, node)
+        return left if left == right
+        return url_after_data(left) if same_url_value?(left, right)
+
+        fail_at(node, 'The branches end in different output contexts')
+      end
+
+      def url_value?(state)
+        state[0] == :tag && state[3][0] == :quoted && state[3][3] == :url
+      end
+
+      def same_url_value?(left, right)
+        url_value?(left) && url_value?(right) && left[1..2] == right[1..2] && left[3][1..2] == right[3][1..2]
+      end
+
+      def url_after_data(state)
+        pos = state[3]
+        [:tag, state[1], state[2], [:quoted, pos[1], pos[2], :url, AFTER_DATA].freeze].freeze
+      end
+
+      def fail_at(node, message)
+        raise ContextError.new(message, line: node.line, column: node.column)
+      end
+
+      # Reads text. Skips runs of characters that cannot change the state.
+      def feed(state, str, node)
+        i = 0
+        len = str.length
+        while i < len
+          return state if state[0] == :plaintext
+
+          stop = stop_char(state)
+          if stop
+            i = str.index(stop, i)
+            return state unless i
+          end
+          state = step(state, str[i]) or fail_at(node, 'The text is not allowed in this output context')
+          i += 1
+        end
+        state
+      end
+
+      # The only character that can change the state, when there is one.
+      def stop_char(state)
+        case state[0]
+        when :data then '<'
+        when :bogus then '>'
+        when :raw then state[2].zero? ? '<' : nil
+        when :comment then state[1] == 2 ? '-' : nil
+        when :tag then state[3][0] == :quoted && state[3][3] != :url ? state[3][2] : nil
+        end
+      end
+
+      def step(state, char)
+        case state[0]
+        when :data then char == '<' ? [:tag_open].freeze : DATA
+        when :tag_open then tag_open(char)
+        when :end_tag_open then end_tag_open(char)
+        when :markup then markup(state[1], char)
+        when :bogus then char == '>' ? DATA : state
+        when :comment then comment(state[1], char)
+        when :raw then raw(state[1], state[2], char)
+        when :plaintext then state
+        when :tag then tag_step(state[1], state[2], state[3], char)
+        end
+      end
+
+      def tag_open(char)
+        if alpha?(char) then tag(OutputContext.lower(char), false, NAME)
+        elsif char == '/' then [:end_tag_open].freeze
+        elsif char == '!' then [:markup, false].freeze
+        elsif char == '?' then [:bogus].freeze
+        elsif char == '<' then [:tag_open].freeze
+        else DATA
+        end
+      end
+
+      def end_tag_open(char)
+        if alpha?(char) then tag(OutputContext.lower(char), true, NAME)
+        elsif char == '>' then DATA
+        else [:bogus].freeze
+        end
+      end
+
+      def markup(dash, char)
+        if char == '-' then dash ? COMMENT[0] : [:markup, true].freeze
+        elsif char == '>' then DATA
+        else [:bogus].freeze
+        end
+      end
+
+      # stage: 0 just after `<!--`, 1 after `<!---`, 2 body, 3 after `-` in
+      # the body, 4 after `--`, 5 after `--!`.
+      def comment(stage, char)
+        return DATA if char == '>' && [0, 1, 4, 5].include?(stage)
+
+        next_stage =
+          case stage
+          when 0 then char == '-' ? 1 : 2
+          when 1, 3 then char == '-' ? 4 : 2
+          when 4 then { '!' => 5, '-' => 4 }.fetch(char, 2)
+          else char == '-' ? 3 : 2
+          end
+        COMMENT[next_stage]
+      end
+
+      # +matched+ is how much of the end tag `</name` has been read.
+      def raw(name, matched, char)
+        pat = "</#{name}"
+        restart = [:raw, name, char == '<' ? 1 : 0].freeze
+        if matched < pat.length
+          OutputContext.lower(char) == pat[matched] ? [:raw, name, matched + 1].freeze : restart
+        elsif ws?(char) || char == '/' then tag(name, true, BETWEEN)
+        elsif char == '>' then DATA
+        else restart
+        end
+      end
+
+      def tag(name, is_end, pos)
+        [:tag, name, is_end, pos].freeze
+      end
+
+      def close_tag(name, is_end)
+        return DATA if is_end
+        return [:plaintext].freeze if name == 'plaintext'
+
+        RAW_TAGS.include?(name) ? [:raw, name, 0].freeze : DATA
+      end
+
+      def tag_step(name, is_end, pos, char)
+        case pos[0]
+        when :name, :between then name_or_between(name, is_end, pos, char)
+        when :attr_name, :after_attr_name then attr_name_step(name, is_end, pos, char)
+        when :before_value then before_value(name, is_end, pos[1], char)
+        when :quoted then quoted(name, is_end, pos, char)
+        when :unquoted
+          if ws?(char) then tag(name, is_end, BETWEEN)
+          elsif char == '>' then close_tag(name, is_end)
+          else tag(name, is_end, UNQUOTED)
+          end
+        end
+      end
+
+      def name_or_between(name, is_end, pos, char)
+        if ws?(char) || char == '/' then tag(name, is_end, BETWEEN)
+        elsif char == '>' then close_tag(name, is_end)
+        elsif pos[0] == :name then tag(name + OutputContext.lower(char), is_end, NAME)
+        else tag(name, is_end, [:attr_name, OutputContext.lower(char)].freeze)
+        end
+      end
+
+      def attr_name_step(name, is_end, pos, char)
+        n = pos[1]
+        if ws?(char) then tag(name, is_end, [:after_attr_name, n].freeze)
+        elsif char == '/' then tag(name, is_end, BETWEEN)
+        elsif char == '>' then close_tag(name, is_end)
+        elsif char == '=' then tag(name, is_end, [:before_value, n].freeze)
+        elsif pos[0] == :attr_name then tag(name, is_end, [:attr_name, n + OutputContext.lower(char)].freeze)
+        else tag(name, is_end, [:attr_name, OutputContext.lower(char)].freeze)
+        end
+      end
+
+      def before_value(name, is_end, attr, char)
+        if ws?(char) then tag(name, is_end, [:before_value, attr].freeze)
+        elsif ['"', "'"].include?(char)
+          tag(name, is_end, [:quoted, attr, char, attr_kind(name, attr), HEAD].freeze)
+        elsif char == '>' then close_tag(name, is_end)
+        else tag(name, is_end, UNQUOTED)
+        end
+      end
+
+      def quoted(name, is_end, pos, char)
+        return tag(name, is_end, BETWEEN) if char == pos[2]
+        return tag(name, is_end, pos) unless pos[3] == :url
+
+        u = url_step(pos[4], char) or return nil
+        tag(name, is_end, [:quoted, pos[1], pos[2], :url, u].freeze)
+      end
+
+      # The place in a URL value after a character of the template (spec.md
+      # 4.7.4), or +nil+ for a context error.
+      def url_step(url_pos, char)
+        return url_pos if "\t\n\r".include?(char)
+
+        case url_pos[0]
+        when :head then url_head_step(url_pos[1], char)
+        when :after_data
+          if URL_TERMS.include?(char) then DONE
+          elsif char != ':' && char != '&' then url_pos
+          end
+        else url_pos
+        end
+      end
+
+      def url_head_step(prefix, char)
+        if prefix.empty? && char.ord <= 0x20 then HEAD
+        elsif URL_TERMS.include?(char) || char == ':' then DONE
+        elsif char != '&' then [:head, prefix + OutputContext.lower(char)].freeze
+        end
+      end
+
+      # The kind of an attribute (spec.md 4.7.7): :forbidden, :css, :url or :plain.
+      def attr_kind(element, name)
+        names = [name, compare_name(name)]
+        return :forbidden if forbidden?(element, names)
+        return :css if names.any? { |n| @policy.css_attrs.include?(n) }
+        return :url if url?(names)
+
+        :plain
+      end
+
+      def forbidden?(element, names)
+        @policy.forbidden_element_attrs.any? { |e, a| e == element && names.include?(a) } ||
+          names.any? { |n| @policy.forbidden_attrs.include?(n) || @policy.forbidden_prefixes.any? { |a| n.start_with?(a) } }
+      end
+
+      def url?(names)
+        name, compared = names
+        names.any? { |n| @policy.url_attrs.include?(n) } || @policy.url_parts.any? { |a| compared.include?(a) } ||
+          name.start_with?('xmlns:')
+      end
+
+      def compare_name(name)
+        if name.start_with?('data-') then name[5..]
+        elsif name.include?(':') then name[(name.index(':') + 1)..]
+        else name
+        end
+      end
+
+      def alpha?(char)
+        char.match?(/\A[A-Za-z]\z/)
+      end
+
+      def ws?(char)
+        HTML_WS.include?(char)
+      end
+    end
+  end
+end

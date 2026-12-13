@@ -12,6 +12,8 @@ Lean の `String` は、有効な UTF-8 の文字列（Unicode のスカラー�
 
 namespace Natsuzora
 
+variable {P : Policy}
+
 /-- 文字列を、リテラルとして出力するテンプレートに直す：`{[` を `{[{]}` にする。 -/
 def literalSource (s : String) : String := String.ofList (encText s.toList)
 
@@ -31,21 +33,23 @@ theorem literal_loads (s : String) :
     · simpa [h] using Derives.text s [] [] Derives.nil
 
 theorem literal_eval (ps : List (String × String)) (kvs : List (String × Value)) (s : String) :
-    Eval ps [] { root := kvs } .data (.nodes (if s = "" then [] else [Node.text s])) (.ok s) := by
+    Eval P ps [] { root := kvs } .data (.nodes (if s = "" then [] else [Node.text s])) (.ok s) := by
   by_cases h : s = ""
   · subst h; simp; exact Eval.nodes_nil _ _ _
   · simp only [h, ite_false]
-    have := Eval.nodes_cons_ok (ps := ps) [] { root := kvs } .data (Node.text s) [] s ""
+    have := Eval.nodes_cons_ok (P := P) (ps := ps) [] { root := kvs } .data (Node.text s) [] s ""
       (Eval.text _ _ _ s) (Eval.nodes_nil _ _ _)
     simpa using this
 
 /-- 任意の文字列は、リテラルとして出力できる：`literalSource s` を描画すると、`s` が、そのまま出力される。
-入力データは、規則に合うルート（連想配列）なら、何でもよい。 -/
-theorem literal_render (s : String) (kvs : List (String × Value))
-    (hd : RootOk (.obj kvs)) (ps : List (String × String)) :
-    render (literalSource s) (.obj kvs) ps = .ok s := by
-  have := (render_iff_I (literalSource s) (.obj kvs) ps (.ok s)).mpr
-    (RenderSpec.run _ kvs (.ok s) (literal_loads s) rfl hd (literal_eval ps kvs s))
+入力データは、規則に合うルート（連想配列）なら、何でもよい。ただし、文字列は、出力の文脈の解析（§4.7）に
+通るものに限る（たとえば、URL の属性の値の先頭の `&` は、変数展開がなくても文脈エラーになる）。 -/
+theorem literal_render (P : Policy) (s : String) (kvs : List (String × Value))
+    (hd : RootOk (.obj kvs)) (ps : List (String × String))
+    (hk : (analyzeNodes P .data (if s = "" then [] else [Node.text s])).isSome) :
+    render (literalSource s) (.obj kvs) ps P = .ok s := by
+  have := (render_iff_I (literalSource s) (.obj kvs) ps P (.ok s)).mpr
+    (RenderSpec.run _ kvs (.ok s) (literal_loads s) hk rfl hd (literal_eval ps kvs s))
   exact this
 
 /-- 例：`{[` を含む文字列は、`{[{]}` になる。 -/

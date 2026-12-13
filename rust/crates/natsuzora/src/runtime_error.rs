@@ -72,7 +72,7 @@ impl Template {
             },
             locals: &at.scopes,
         };
-        let error = self.describe_node(&node, kind, &seen, &at.stack)?;
+        let error = self.describe_node(&node, kind, &seen, &at.stack, held)?;
         Some(match (&error, &self.partials) {
             (NatsuzoraError::WithIncludeTrace { .. }, _) | (_, None) => error,
             (_, Some(_)) if at.stack.is_empty() => error,
@@ -89,6 +89,7 @@ impl Template {
         kind: Error,
         seen: &Seen<'_, '_>,
         stack: &[&str],
+        held: &[Reached],
     ) -> Option<NatsuzoraError> {
         match node {
             AstNode::Variable(n) => {
@@ -147,11 +148,45 @@ impl Template {
                         other => other,
                     });
                 }
+                if kind == Error::Context {
+                    return self.partial_context_error(&n.name, held);
+                }
                 // Arguments are evaluated in the caller's scope (spec 4.6).
                 n.args.iter().find_map(|arg| seen.resolve(&arg.value, arg.location).err())
             }
             AstNode::Text(_) => None,
         }
+    }
+
+    /// The context error of the template (spec 4.7), at the node the
+    /// analysis fails at.
+    pub(crate) fn context_error(&self) -> NatsuzoraError {
+        let location = crate::core_tree::first_context_failure(&self.core_policy, &self.nodes)
+            .and_then(|node| locate(&self.nodes, self.ast_nodes().ok()?, node))
+            .map(|n| n.location())
+            .unwrap_or(Location::new(1, 1, 0));
+        NatsuzoraError::ContextError {
+            message: crate::error::CONTEXT_MESSAGE.to_string(),
+            location,
+        }
+    }
+
+    /// The context error of the partial `name` (spec 4.7.6), in its own text.
+    fn partial_context_error(&self, name: &str, held: &[Reached]) -> Option<NatsuzoraError> {
+        let partials = self.partials.as_ref()?;
+        let (_, loaded) = held.iter().find(|(n, _)| n == name)?;
+        let loaded = loaded.as_ref()?;
+        let location = crate::core_tree::first_context_failure(&self.core_policy, &loaded.tree)
+            .and_then(|node| locate(&loaded.tree, loaded.ast()?.nodes(), node))
+            .map(|n| n.location())
+            .unwrap_or(Location::new(1, 1, 0));
+        Some(NatsuzoraError::WithIncludeTrace {
+            trace: partials.describe(name),
+            source: Box::new(NatsuzoraError::ContextError {
+                message: crate::error::PARTIAL_CONTEXT_MESSAGE.to_string(),
+                location,
+            }),
+        })
     }
 
     /// The nodes of the template with locations.

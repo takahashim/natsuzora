@@ -5,7 +5,8 @@ require_relative 'natsuzora/errors'
 require_relative 'natsuzora/token'
 require_relative 'natsuzora/validator'
 require_relative 'natsuzora/html_escape'
-require_relative 'natsuzora/html_context'
+require_relative 'natsuzora/output_context'
+require_relative 'natsuzora/policy'
 require_relative 'natsuzora/value'
 require_relative 'natsuzora/data_normalizable'
 require_relative 'natsuzora/ast'
@@ -20,12 +21,13 @@ require_relative 'natsuzora/contract'
 
 module Natsuzora
   class << self
-    def render(source, data, include_root: nil)
-      Template.new(source, include_root: include_root).render(Payload.new(data))
+    # +policy+ is the policy of output contexts (spec.md 4.7.7); see {Policy}.
+    def render(source, data, include_root: nil, policy: Policy.default)
+      Template.new(source, include_root: include_root, policy: policy).render(Payload.new(data))
     end
 
-    def parse(source, include_root: nil)
-      Template.new(source, include_root: include_root)
+    def parse(source, include_root: nil, policy: Policy.default)
+      Template.new(source, include_root: include_root, policy: policy)
     end
   end
 end

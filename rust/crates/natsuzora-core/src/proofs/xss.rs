@@ -179,14 +179,15 @@ pub proof fn xss_node(env: Env, st: SHtml, n: SNode, c: char)
         SNode::Each(p, name, b) => {
             if let Ok(v) = resolve(env, p) {
                 if let Value::Arr(xs) = v {
-                    xss_each(env, st, name, *b, xs@, 0, Seq::empty(), c);
+                    xss_each(env, each_entry(env.policy, st, *b), name, *b, xs@, 0, Seq::empty(), c);
                 }
             }
         }
         SNode::Include(name, args) => {
             if keys_distinct(args) && !env.stack.contains(name) {
                 if let Some(Some(body)) = find_partial(env.partials, name) {
-                    if let Ok(bound) = eval_args(env, args, 0) {
+                    if partial_ok(env.policy, body) && eval_args(env, args, 0) is Ok {
+                        let bound = eval_args(env, args, 0)->Ok_0;
                         let inner = Env {
                             scopes: env.scopes + bound,
                             stack: env.stack.push(name),
@@ -198,7 +199,7 @@ pub proof fn xss_node(env: Env, st: SHtml, n: SNode, c: char)
                         let k = choose|k: int| 0 <= k < env.partials.len()
                             && (#[trigger] env.partials[k]).1 == Some(body);
                         assert(no_unsecure_nodes(body));
-                        xss_nodes(inner, st, body, c);
+                        xss_nodes(inner, SHtml::Data, body, c);
                         if nodes_has_char(body, c) {
                             assert(partials_have_char(env.partials, c));
                         }
@@ -221,12 +222,12 @@ pub proof fn xss_nodes(env: Env, st: SHtml, ns: SNodes, c: char)
 {
     if let SNodes::Cons(h, t) = ns {
         if let Ok(a) = eval_node(env, st, *h) {
-            if let Ok(b) = eval_nodes(env, html_feed(st, a), *t) {
+            if let Ok(b) = eval_nodes(env, after_node(env.policy, st, *h), *t) {
                 lemma_contains_add(a, b, c);
                 if a.contains(c) {
                     xss_node(env, st, *h, c);
                 } else {
-                    xss_nodes(env, html_feed(st, a), *t, c);
+                    xss_nodes(env, after_node(env.policy, st, *h), *t, c);
                 }
             }
         }
@@ -255,11 +256,11 @@ pub proof fn xss_each<'a>(
 {
     if 0 <= i < items.len() && !binds(env, name) {
         let inner = Env { scopes: env.scopes.push((name, items[i])), ..env };
-        if let Ok(a) = eval_nodes(inner, html_feed(st, acc), body) {
+        if let Ok(a) = eval_nodes(inner, st, body) {
             lemma_contains_add(acc, a, c);
             xss_each(env, st, name, body, items, i + 1, acc + a, c);
             if (acc + a).contains(c) && !acc.contains(c) {
-                xss_nodes(inner, html_feed(st, acc), body, c);
+                xss_nodes(inner, st, body, c);
             }
         }
     }

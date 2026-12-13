@@ -5,6 +5,7 @@
 //! difftest harness runs those, through `render_bytes`).
 
 use natsuzora_core::api::render_source;
+use natsuzora_core::html::Policy;
 use natsuzora_core::json::from_serde;
 use natsuzora_core::types::Error;
 use serde_json::Value as Json;
@@ -19,6 +20,53 @@ fn error_of(name: &str) -> Error {
         "ContextError" => Error::Context,
         other => panic!("unknown error type {other}"),
     }
+}
+
+fn lower(s: &str) -> Vec<char> {
+    s.chars().map(|c| c.to_ascii_lowercase()).collect()
+}
+
+/// `editNames`: remove, then add the names that are not there yet.
+fn edit<T: PartialEq + Clone>(list: &mut Vec<T>, add: Vec<T>, remove: Vec<T>) {
+    list.retain(|x| !remove.contains(x));
+    for a in add {
+        if !list.contains(&a) {
+            list.push(a);
+        }
+    }
+}
+
+/// The policy of a case (`tests/README.md`): the default, edited.
+fn policy_of(case: &Json) -> Policy {
+    let mut p = Policy::default();
+    let Some(Json::Object(edits)) = case.get("policy") else {
+        return p;
+    };
+    for (item, e) in edits {
+        let names = |key: &str| -> Vec<&Json> {
+            e.get(key).and_then(|v| v.as_array()).map(|a| a.iter().collect()).unwrap_or_default()
+        };
+        if item == "forbidden_element_attrs" {
+            let pair = |v: &Json| (lower(v[0].as_str().unwrap()), lower(v[1].as_str().unwrap()));
+            let add = names("add").into_iter().map(pair).collect();
+            let remove = names("remove").into_iter().map(pair).collect();
+            edit(&mut p.forbidden_elem_attrs, add, remove);
+            continue;
+        }
+        let add = names("add").into_iter().map(|v| lower(v.as_str().unwrap())).collect();
+        let remove = names("remove").into_iter().map(|v| lower(v.as_str().unwrap())).collect();
+        let list = match item.as_str() {
+            "forbidden_attrs" => &mut p.forbidden_attrs,
+            "forbidden_prefixes" => &mut p.forbidden_prefixes,
+            "css_attrs" => &mut p.css_attrs,
+            "url_attrs" => &mut p.url_attrs,
+            "url_parts" => &mut p.url_parts,
+            "schemes" => &mut p.schemes,
+            other => panic!("unknown policy item {other}"),
+        };
+        edit(list, add, remove);
+    }
+    p
 }
 
 #[test]
@@ -54,7 +102,7 @@ fn shared_cases() {
             };
             let data = from_serde(&case["data"]);
             run += 1;
-            let got = render_source(template, &data, &partials);
+            let got = render_source(template, &data, &partials, &policy_of(case));
             let ok = match (case.get("expected"), case.get("error")) {
                 (Some(e), _) => got.as_deref() == Ok(e.as_str().unwrap()),
                 (None, Some(e)) => got == Err(error_of(e.as_str().unwrap())),

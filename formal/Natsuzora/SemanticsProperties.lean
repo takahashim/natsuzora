@@ -7,33 +7,35 @@ import Natsuzora.TrimSpec
 
 namespace Natsuzora
 
+variable {P : Policy}
+
 /-! ### 決定性と全域性 -/
 
 /-- `render` の参照仕様は決定的である：同じ入力に、結果は 1 つ。 -/
 theorem renderSpec_deterministic {src : String} {data : Value} {ps : List (String × String)}
-    {o1 o2 : Outcome} (h1 : RenderSpecF src data ps o1) (h2 : RenderSpecF src data ps o2) :
+    {o1 o2 : Outcome} (h1 : RenderSpecF P src data ps o1) (h2 : RenderSpecF P src data ps o2) :
     o1 = o2 := by
-  rw [← (render_iff src data ps o1).mpr h1, ← (render_iff src data ps o2).mpr h2]
+  rw [← (render_iff src data ps P o1).mpr h1, ← (render_iff src data ps P o2).mpr h2]
 
 /-- 全域である：どの入力にも、結果がある。 -/
 theorem renderSpec_total (src : String) (data : Value) (ps : List (String × String)) :
-    ∃ o, RenderSpecF src data ps o :=
-  ⟨render src data ps, (render_iff src data ps _).mp rfl⟩
+    ∃ o, RenderSpecF P src data ps o :=
+  ⟨render src data ps P, (render_iff src data ps P _).mp rfl⟩
 
 /-- 節点の列の評価は、決定的である（燃料が足りる範囲で、実装の関数と一致するため）。 -/
 theorem evalNodes_deterministic {ps : List (String × String)} {stack : List String} {env : Env} {st : Html}
-    {nodes : List Node} {r1 r2 : Except Error String} (h1 : EvalNodesF ps stack env st nodes r1)
-    (h2 : EvalNodesF ps stack env st nodes r2) : r1 = r2 := by
+    {nodes : List Node} {r1 r2 : Except Error String} (h1 : EvalNodesF P ps stack env st nodes r1)
+    (h2 : EvalNodesF P ps stack env st nodes r2) : r1 = r2 := by
   have hf : remaining ps stack < remaining ps stack + 1 := Nat.lt_succ_self _
-  rw [← (renderLevel_iff_eval ps _ stack env st nodes r1 hf).mpr h1,
-    ← (renderLevel_iff_eval ps _ stack env st nodes r2 hf).mpr h2]
+  rw [← (renderLevel_iff_eval P ps _ stack env st nodes r1 hf).mpr h1,
+    ← (renderLevel_iff_eval P ps _ stack env st nodes r2 hf).mpr h2]
 
 /-! ### 評価の順序（§6） -/
 
 /-- 先頭の節点がエラーになれば、残りの節点が何であっても、そのエラーが結果になる。 -/
 theorem eval_first_error {ps : List (String × String)} {stack : List String} {env : Env} {st : Html}
     {n : Node} {ns : List Node} {e : Error} {r : Except Error String}
-    (h : EvalNodeF ps stack env st n (.error e)) (hr : EvalNodesF ps stack env st (n :: ns) r) :
+    (h : EvalNodeF P ps stack env st n (.error e)) (hr : EvalNodesF P ps stack env st (n :: ns) r) :
     r = .error e :=
   evalNodes_deterministic hr (EvalF.nodes_cons_head_error _ _ _ _ _ _ h)
 
@@ -124,7 +126,7 @@ theorem lookup_mem_pair (ps : List (String × String)) (k v : String) (h : ps.lo
 テンプレートかパーシャルのテキストに書かれたものである。データの値からは、入らない。 -/
 theorem xss_safe (ps : List (String × String)) (hps : PartialsSafe ps)
     {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
-    (h : EvalF ps stack env st j r) :
+    (h : EvalF P ps stack env st j r) :
     JSafe j → ∀ out, r = .ok out → ∀ c ∈ out.toList, isSpecial c = true →
       c ∈ JChars j ∨ PartialChars ps c := by
   induction h with
@@ -190,7 +192,8 @@ theorem xss_safe (ps : List (String × String)) (hps : PartialsSafe ps)
   | include_missing => intro _ out hr; cases hr
   | include_syntax => intro _ out hr; cases hr
   | include_args_error => intro _ out hr; cases hr
-  | include_ok stack env _ name args src body bound r hc hl hb ha hr' ih =>
+  | include_context => intro _ out hr; cases hr
+  | include_ok stack env _ name args src body bound r hc hl hb hk ha hr' ih =>
     intro _ out hr c hc' hsp
     have hsafe := hps name src body (lookup_mem_pair ps name src hl) hb
     rcases ih hsafe out hr c hc' hsp with h | h
@@ -238,16 +241,16 @@ theorem xss_safe (ps : List (String × String)) (hps : PartialsSafe ps)
 後半は、前半の出力を読んだあとの文脈（§4.7）で評価する。 -/
 theorem evalNodes_append {ps : List (String × String)} {stack : List String} {env : Env} {st : Html}
     {a b : List Node} {x : String} {rb : Except Error String}
-    (h1 : EvalNodesF ps stack env st a (.ok x)) (h2 : EvalNodesF ps stack env (htmlFeed st x) b rb) :
-    EvalNodesF ps stack env st (a ++ b) (rb.map (x ++ ·)) := by
+    (h1 : EvalNodesF P ps stack env st a (.ok x)) (h2 : EvalNodesF P ps stack env (afterNodes P st a) b rb) :
+    EvalNodesF P ps stack env st (a ++ b) (rb.map (x ++ ·)) := by
   have hf : remaining ps stack < remaining ps stack + 1 := Nat.lt_succ_self _
-  rw [← renderLevel_iff_eval ps _ stack env st (a ++ b) _ hf]
-  have e1 := (renderLevel_iff_eval ps _ stack env st a _ hf).mpr h1
-  have e2 := (renderLevel_iff_eval ps _ stack env (htmlFeed st x) b rb hf).mpr h2
-  show renderNodes _ env st (a ++ b) = _
+  rw [← renderLevel_iff_eval P ps _ stack env st (a ++ b) _ hf]
+  have e1 := (renderLevel_iff_eval P ps _ stack env st a _ hf).mpr h1
+  have e2 := (renderLevel_iff_eval P ps _ stack env (afterNodes P st a) b rb hf).mpr h2
+  show renderNodes P _ env st (a ++ b) = _
   rw [renderNodes_append]
-  have e1' : renderNodes _ env st a = .ok x := e1
-  have e2' : renderNodes _ env (htmlFeed st x) b = rb := e2
+  have e1' : renderNodes P _ env st a = .ok x := e1
+  have e2' : renderNodes P _ env (afterNodes P st a) b = rb := e2
   rw [e1']
   simp only [bind, Except.bind]
   rw [e2']
@@ -256,20 +259,20 @@ theorem evalNodes_append {ps : List (String × String)} {stack : List String} {e
 /-- 前半がエラーなら、後半は評価されず、そのエラーが全体の結果になる。 -/
 theorem evalNodes_append_error {ps : List (String × String)} {stack : List String} {env : Env}
     {st : Html} {a b : List Node} {e : Error}
-    (h1 : EvalNodesF ps stack env st a (.error e)) :
-    EvalNodesF ps stack env st (a ++ b) (.error e) := by
+    (h1 : EvalNodesF P ps stack env st a (.error e)) :
+    EvalNodesF P ps stack env st (a ++ b) (.error e) := by
   have hf : remaining ps stack < remaining ps stack + 1 := Nat.lt_succ_self _
-  rw [← renderLevel_iff_eval ps _ stack env st (a ++ b) _ hf]
-  have e1 := (renderLevel_iff_eval ps _ stack env st a _ hf).mpr h1
-  show renderNodes _ env st (a ++ b) = _
+  rw [← renderLevel_iff_eval P ps _ stack env st (a ++ b) _ hf]
+  have e1 := (renderLevel_iff_eval P ps _ stack env st a _ hf).mpr h1
+  show renderNodes P _ env st (a ++ b) = _
   rw [renderNodes_append]
-  have e1' : renderNodes _ env st a = .error e := e1
+  have e1' : renderNodes P _ env st a = .error e := e1
   rw [e1']
   rfl
 
 /-- テキストだけの列は、そのテキストの連結になる。 -/
 theorem evalNodes_texts (ps : List (String × String)) (stack : List String) (env : Env) (st : Html)
-    (ss : List String) : EvalNodesF ps stack env st (ss.map Node.text) (.ok (String.join ss)) := by
+    (ss : List String) : EvalNodesF P ps stack env st (ss.map Node.text) (.ok (String.join ss)) := by
   induction ss generalizing st with
   | nil => exact EvalF.nodes_nil _ _ _
   | cons s ss ih =>
@@ -282,16 +285,17 @@ theorem evalNodes_texts (ps : List (String × String)) (stack : List String) (en
 /-- 構文エラーは、字句規則と文法に合わない入力か、評価の途中で読み込んだパーシャルの構文エラーである。
 どちらでもなければ、構文エラーにならない。 -/
 theorem render_parse_error_cases {src : String} {data : Value} {ps : List (String × String)}
-    (h : render src data ps = .error .parse) :
+    (h : render src data ps P = .error .parse) :
     (¬ ∃ nodes, LoadsF src nodes) ∨
       ∃ nodes kvs, LoadsF src nodes ∧ data = .obj kvs ∧ data.validRoot = true ∧
-        EvalNodesF ps [] { root := kvs } .data nodes (.error .parse) := by
-  have hs := (render_iff src data ps _).mp h
+        EvalNodesF P ps [] { root := kvs } .data nodes (.error .parse) := by
+  have hs := (render_iff src data ps P _).mp h
   generalize ho : (Outcome.error Error.parse) = o at hs
   cases hs with
   | reject hn => exact Or.inl hn
-  | bad_data nodes hl hd => cases ho
-  | run nodes kvs r hl hd hv he =>
+  | context => cases ho
+  | bad_data nodes hl hk hd => cases ho
+  | run nodes kvs r hl hk hd hv he =>
     right
     refine ⟨nodes, kvs, hl, hd, hv, ?_⟩
     cases r with
@@ -304,20 +308,21 @@ theorem render_parse_error_cases {src : String} {data : Value} {ps : List (Strin
 /-- 入力データの不正（連想配列でない、禁じられた値を含む）による型エラーは、構文が正しければ必ず起き、
 評価には進まない。 -/
 theorem render_data_error {src : String} {data : Value} {ps : List (String × String)}
-    {nodes : List Node} (hl : LoadsF src nodes) (hd : data.validRoot = false) :
-    render src data ps = .error .type :=
-  (render_iff src data ps _).mpr (RenderSpecF.bad_data nodes hl hd)
+    {nodes : List Node} (hl : LoadsF src nodes) (hk : (analyzeNodes P .data nodes).isSome)
+    (hd : data.validRoot = false) :
+    render src data ps P = .error .type :=
+  (render_iff src data ps P _).mpr (RenderSpecF.bad_data nodes hl hk hd)
 
 /-! ### `if` と `unless` の双対（§4.5.1） -/
 
 /-- 同じ値に対して、`if`（`else` なし）と `unless` は、本体の評価と空の出力を、入れ替えた形になる。 -/
 theorem if_unless_dual {ps : List (String × String)} {stack : List String} {env : Env} {st : Html}
     {p : Path} {v : Value} {body : List Node} {r : Except Error String}
-    (hv : env.resolve p = .ok v) (hb : EvalNodesF ps stack env st body r) :
-    (v.truthy = true → EvalNodeF ps stack env st (.ifN p body none) r ∧
-        EvalNodeF ps stack env st (.unlessN p body) (.ok "")) ∧
-    (v.truthy = false → EvalNodeF ps stack env st (.ifN p body none) (.ok "") ∧
-        EvalNodeF ps stack env st (.unlessN p body) r) :=
+    (hv : env.resolve p = .ok v) (hb : EvalNodesF P ps stack env st body r) :
+    (v.truthy = true → EvalNodeF P ps stack env st (.ifN p body none) r ∧
+        EvalNodeF P ps stack env st (.unlessN p body) (.ok "")) ∧
+    (v.truthy = false → EvalNodeF P ps stack env st (.ifN p body none) (.ok "") ∧
+        EvalNodeF P ps stack env st (.unlessN p body) r) :=
   ⟨fun ht => ⟨EvalF.if_then _ _ _ _ _ _ _ _ hv ht hb, EvalF.unless_skip _ _ _ _ _ _ hv ht⟩,
     fun ht => ⟨EvalF.if_empty _ _ _ _ _ _ hv ht, EvalF.unless_body _ _ _ _ _ _ _ hv ht hb⟩⟩
 
@@ -327,12 +332,12 @@ theorem if_unless_dual {ps : List (String × String)} {stack : List String} {env
 theorem each_first_error {ps : List (String × String)} {stack : List String} {env : Env} {st : Html}
     {name : String} {body : List Node} {it : Value} {its : List Value} {e : Error}
     {r : Except Error String} (hb : env.binds name = false)
-    (h1 : EvalNodesF ps stack { env with scopes := [(name, it)] :: env.scopes } st body (.error e))
-    (hr : EvalF ps stack env st (.each name body (it :: its)) r) : r = .error e := by
+    (h1 : EvalNodesF P ps stack { env with scopes := [(name, it)] :: env.scopes } st body (.error e))
+    (hr : EvalF P ps stack env st (.each name body (it :: its)) r) : r = .error e := by
   have hf : remaining ps stack < remaining ps stack + 1 := Nat.lt_succ_self _
   have := EvalF.each_cons_head_error stack env st name body it its e hb h1
-  have i1 := eval_impl ps this (remaining ps stack) hf
-  have i2 := eval_impl ps hr (remaining ps stack) hf
+  have i1 := eval_impl P ps this (remaining ps stack) hf
+  have i2 := eval_impl P ps hr (remaining ps stack) hf
   simp only [Impl] at i1 i2
   rw [← i1, ← i2]
 
@@ -344,10 +349,10 @@ theorem each_first_error {ps : List (String × String)} {stack : List String} {e
 先頭の節点が導入する束縛（`each` の反復変数、`include` の引数）は、残りの節点からは見えない。 -/
 theorem evalNodes_cons_inv {ps : List (String × String)} {stack : List String} {env : Env} {st : Html}
     {n : Node} {ns : List Node} {r : Except Error String}
-    (h : EvalNodesF ps stack env st (n :: ns) r) :
-    (∃ e, EvalNodeF ps stack env st n (.error e) ∧ r = .error e) ∨
-    (∃ a, EvalNodeF ps stack env st n (.ok a) ∧
-      ∃ rt, EvalNodesF ps stack env (htmlFeed st a) ns rt ∧ r = (rt.map (a ++ ·))) := by
+    (h : EvalNodesF P ps stack env st (n :: ns) r) :
+    (∃ e, EvalNodeF P ps stack env st n (.error e) ∧ r = .error e) ∨
+    (∃ a, EvalNodeF P ps stack env st n (.ok a) ∧
+      ∃ rt, EvalNodesF P ps stack env (afterNode P st n) ns rt ∧ r = (rt.map (a ++ ·))) := by
   generalize hj : Judge.nodes (n :: ns) = j at h
   cases h with
   | nodes_cons_ok _ _ _ n' ns' a b h1 h2 =>
@@ -379,19 +384,22 @@ theorem include_caller_visible (env : Env) (bound : List (String × Value)) (k :
 /-- 未定義参照、シャドーイング違反、Include エラーは、構文と入力データの検査を通ったあとの、評価でしか起きない。 -/
 theorem render_eval_error {src : String} {data : Value} {ps : List (String × String)}
     {e : Error} (he : e = .undefinedVariable ∨ e = .shadowing ∨ e = .include)
-    (h : render src data ps = .error e) :
+    (h : render src data ps P = .error e) :
     ∃ nodes kvs, LoadsF src nodes ∧ data = .obj kvs ∧ data.validRoot = true ∧
-      EvalNodesF ps [] { root := kvs } .data nodes (.error e) := by
-  have hs := (render_iff src data ps _).mp h
+      EvalNodesF P ps [] { root := kvs } .data nodes (.error e) := by
+  have hs := (render_iff src data ps P _).mp h
   generalize ho : (Outcome.error e) = o at hs
   cases hs with
   | reject hn =>
     cases ho
     rcases he with h | h | h <;> cases h
-  | bad_data nodes hl hd =>
+  | context =>
     cases ho
     rcases he with h | h | h <;> cases h
-  | run nodes kvs r hl hd hv hev =>
+  | bad_data nodes hl hk hd =>
+    cases ho
+    rcases he with h | h | h <;> cases h
+  | run nodes kvs r hl hk hd hv hev =>
     refine ⟨nodes, kvs, hl, hd, hv, ?_⟩
     cases r with
     | ok out => simp [toOutcome] at ho
@@ -473,7 +481,7 @@ theorem join_segs_append (a b : List Seg) :
 /-- 出力の出自：出力は、許された部品の連結である。 -/
 theorem output_provenance (ps : List (String × String))
     {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
-    (h : EvalF ps stack env st j r) :
+    (h : EvalF P ps stack env st j r) :
     ∀ out, r = .ok out → ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, SegOk ps j seg := by
   induction h with
@@ -526,7 +534,8 @@ theorem output_provenance (ps : List (String × String))
   | include_missing => intro out hr; cases hr
   | include_syntax => intro out hr; cases hr
   | include_args_error => intro out hr; cases hr
-  | include_ok stack env _ name args src body bound r hc hl hb ha hr' ih =>
+  | include_context => intro out hr; cases hr
+  | include_ok stack env _ name args src body bound r hc hl hb hk ha hr' ih =>
     intro out hr
     obtain ⟨segs, ho, hs⟩ := ih out hr
     refine ⟨segs, ho, fun seg hseg => ?_⟩
@@ -576,7 +585,7 @@ theorem output_provenance (ps : List (String × String))
 エスケープしない部品（データがそのまま入る部品）は、存在しない。 -/
 theorem output_provenance_safe (ps : List (String × String)) (hps : PartialsSafe ps)
     {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
-    (h : EvalF ps stack env st j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
+    (h : EvalF P ps stack env st j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
     ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, (∃ s, seg = .text s ∧ (s ∈ JTexts j ∨ PartialText ps s)) ∨ ∃ s, seg = .esc s := by
   obtain ⟨segs, ho, hs⟩ := output_provenance ps h out hr

@@ -46,8 +46,8 @@ theorem accepts_iff (src : String) :
     exact ⟨toks, nodes, hw, hu, derives_of_parse hp⟩
 
 /-- 字句規則か文法に合わない入力は、データの検査より先に、構文エラーになる。 -/
-theorem render_rejects (src : String) (data : Value) (ps : List (String × String))
-    (h : ¬ Accepts src) : render src data ps = .error .parse := by
+theorem render_rejects (src : String) (data : Value) (ps : List (String × String)) (P : Policy)
+    (h : ¬ Accepts src) : render src data ps P = .error .parse := by
   cases ht : tokenize src with
   | error e =>
     have := tokenize_error_parse src e ht
@@ -55,15 +55,17 @@ theorem render_rejects (src : String) (data : Value) (ps : List (String × Strin
     simp [render, ht]
   | ok toks =>
     cases hp : parse (applyTrim toks) with
-    | none => exact render_parse_error_first src data ps toks ht hp
+    | none => exact render_parse_error_first src data ps P toks ht hp
     | some nodes =>
       exact absurd ((accepts_iff src).mpr ⟨toks, nodes, ht, hp⟩) h
 
-/-- 文法に合う入力でも、入力データが連想配列でないか、禁じられた値を含めば、評価の結果によらず型エラーになる。 -/
-theorem render_data_checked (src : String) (data : Value) (ps : List (String × String))
-    (h : Accepts src) (hd : data.validRoot = false) : render src data ps = .error .type := by
-  obtain ⟨toks, nodes, ht, hp⟩ := (accepts_iff src).mp h
-  exact render_data_before_eval src data ps toks nodes ht hp hd
+/-- 文法に合い、出力の文脈の解析に通る入力でも、入力データが連想配列でないか、禁じられた値を含めば、評価の
+結果によらず型エラーになる。 -/
+theorem render_data_checked (src : String) (data : Value) (ps : List (String × String)) (P : Policy)
+    (toks : List Tok) (nodes : List Node) (ht : tokenize src = .ok toks)
+    (hp : parse (applyTrim toks) = some nodes) (hk : (analyzeNodes P .data nodes).isSome)
+    (hd : data.validRoot = false) : render src data ps P = .error .type :=
+  render_data_before_eval src data ps P toks nodes ht hp hk hd
 
 theorem encText_id : ∀ l : List Char, (∀ p q, l ≠ p ++ '{' :: '[' :: q) → encText l = l
   | [], _ => by simp [encText.eq_3]
@@ -79,8 +81,9 @@ theorem encText_id : ∀ l : List Char, (∀ p q, l ≠ p ++ '{' :: '[' :: q) �
 
 /-- タグも `{[` もないテンプレートの出力は、そのテキストそのものである。 -/
 theorem render_plain (s : String) (hne : s ≠ "") (hno : ∀ p q, s.toList ≠ p ++ '{' :: '[' :: q)
-    (data : Value) (ps : List (String × String)) (hv : data.validRoot = true) :
-    render s data ps = .ok s := by
+    (data : Value) (ps : List (String × String)) (P : Policy) (hk : (htmlFeed P .data s).isSome)
+    (hv : data.validRoot = true) :
+    render s data ps P = .ok s := by
   have hwf : WFToksF [Tok.text s] := by
     simp only [WFToksF, TokOkF]
     intro h
@@ -96,11 +99,14 @@ theorem render_plain (s : String) (hne : s ≠ "") (hno : ∀ p q, s.toList ≠ 
     parse_of_derives (Derives.text s [] [] Derives.nil)
   cases data with
   | obj kvs =>
-    simp only [render, ht, htrim, hp]
+    obtain ⟨st, hst⟩ := Option.isSome_iff_exists.mp hk
+    have ha : (analyzeNodes P .data [Node.text s]).isNone = false := by
+      simp [analyzeNodes, analyzeNode, hst, bind, Option.bind]
+    simp only [render, ht, htrim, hp, ha, Bool.false_eq_true, ite_false]
     simp only [Value.validRoot] at hv
     have hv' : (Value.obj kvs).validRoot = true := hv
     simp only [hv', Bool.not_true, ite_false, Bool.false_eq_true]
-    have := renderNodes_texts (includeStep ps (fun sk e h ns => renderLevel ps (ps.length) sk e h ns) [])
+    have := renderNodes_texts P (includeStep P ps (fun sk e ns => renderLevel P ps (ps.length) sk e .data ns) [])
       { root := kvs } .data [s]
     simp only [List.map_cons, List.map_nil] at this
     simp only [renderLevel]

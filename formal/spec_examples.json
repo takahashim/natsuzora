@@ -288,6 +288,14 @@
       "expected": "<a title=\"a&quot;b\">"
     },
     {
+      "name": "§4.7 textarea",
+      "template": "<textarea>{[ x ]}</textarea>",
+      "data": {
+        "x": "</textarea>"
+      },
+      "expected": "<textarea>&lt;/textarea&gt;</textarea>"
+    },
+    {
       "name": "§4.7 event handler",
       "template": "<a onclick=\"{[ x ]}\">",
       "data": {
@@ -304,12 +312,60 @@
       "error": "ContextError"
     },
     {
+      "name": "§4.7 script element",
+      "template": "<script>{[ x ]}</script>",
+      "data": {
+        "x": "1"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 html comment",
+      "template": "<!-- {[ x ]} -->",
+      "data": {
+        "x": "1"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 script src",
+      "template": "<script src=\"{[ x ]}\"></script>",
+      "data": {
+        "x": "/a.js"
+      },
+      "error": "ContextError"
+    },
+    {
       "name": "§4.7 javascript url",
       "template": "<a href=\"{[ x ]}\">",
       "data": {
         "x": " JavaScript:alert(1)"
       },
       "error": "ContextError"
+    },
+    {
+      "name": "§4.7 data url",
+      "template": "<img src=\"{[ x ]}\">",
+      "data": {
+        "x": "data:text/html,x"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 https url",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "https://example.com/"
+      },
+      "expected": "<a href=\"https://example.com/\">"
+    },
+    {
+      "name": "§4.7 relative url with a colon",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "a/b:c"
+      },
+      "expected": "<a href=\"a/b:c\">"
     },
     {
       "name": "§4.7 relative url",
@@ -320,12 +376,121 @@
       "expected": "<a href=\"/u/javascript:alert(1)\">"
     },
     {
-      "name": "§4.7 script element",
-      "template": "<script>{[ x ]}</script><b title=\"{[ x ]}\">",
+      "name": "§4.7 prefix in the template",
+      "template": "<a href=\"ja{[ x ]}\">",
       "data": {
-        "x": "1"
+        "x": "vascript:alert(1)"
       },
-      "expected": "<script>1</script><b title=\"1\">"
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 scheme after the data",
+      "template": "<a href=\"{[ x ]}script:alert(1)\">",
+      "data": {
+        "x": "java"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 character reference before the data",
+      "template": "<a href=\"&#x6A;ava{[ x ]}\">",
+      "data": {
+        "x": "script:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 optional attribute",
+      "template": "<a {[#if a]}class=\"c\"{[/if]} title=\"{[ x ]}\">",
+      "data": {
+        "a": false,
+        "x": "t"
+      },
+      "expected": "<a  title=\"t\">"
+    },
+    {
+      "name": "§4.7 branches in different places",
+      "template": "<a {[#if a]}title=\"{[#else]}href=\"{[/if]}{[ x ]}\">",
+      "data": {
+        "a": true,
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 each body not run",
+      "template": "{[#each xs as x]}{[ x ]}<a {[/each]}",
+      "data": {
+        "xs": []
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 each in a url",
+      "template": "<a href=\"{[#each xs as x]}{[ x ]}{[/each]}\">",
+      "data": {
+        "xs": [
+          "a",
+          "b:c"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 css value",
+      "template": "<div style=\"width: {[ x ]}%\">",
+      "data": {
+        "x": "50"
+      },
+      "expected": "<div style=\"width: 50%\">"
+    },
+    {
+      "name": "§4.7 css declaration",
+      "template": "<div style=\"color: {[ x ]}\">",
+      "data": {
+        "x": "red; position: fixed"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 css function",
+      "template": "<div style=\"background: {[ x ]}\">",
+      "data": {
+        "x": "url(https://example.com/)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 data attribute as url",
+      "template": "<a data-href=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 custom url attribute",
+      "template": "<a data-image-url=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 xlink href",
+      "template": "<svg><a xlink:href=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 unsecure in an attribute",
+      "template": "<a title=\"{[!unsecure x ]}\">",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
     }
   ]
 }

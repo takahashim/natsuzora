@@ -46,6 +46,8 @@ pub(crate) struct CoreLoaded {
     /// The AST with locations, of that same text, built when an error in
     /// the partial is explained.
     ast: OnceLock<Option<Template>>,
+    /// Its analysis (spec 4.7.6) under each policy it was included with.
+    analyses: std::sync::Mutex<Vec<(crate::Policy, Arc<Option<crate::core_tree::CoreAnns>>)>>,
 }
 
 impl CoreLoaded {
@@ -56,6 +58,22 @@ impl CoreLoaded {
         self.ast
             .get_or_init(|| crate::ast::parse(&self.source).ok())
             .as_ref()
+    }
+
+    /// Its analysis under `policy` (`partialOk`): the annotations, or `None`
+    /// if it is not a partial in context. Kept per policy.
+    pub(crate) fn analysis(
+        &self,
+        policy: &crate::Policy,
+        core_policy: &crate::CorePolicy,
+    ) -> Arc<Option<crate::core_tree::CoreAnns>> {
+        let mut kept = self.analyses.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, found)) = kept.iter().find(|(p, _)| p == policy) {
+            return Arc::clone(found);
+        }
+        let found = Arc::new(crate::core_tree::analyze_partial(core_policy, &self.tree));
+        kept.push((policy.clone(), Arc::clone(&found)));
+        found
     }
 }
 
@@ -146,6 +164,7 @@ impl Partials {
             tree,
             source: text,
             ast: OnceLock::new(),
+            analyses: std::sync::Mutex::new(Vec::new()),
         });
         CoreEntry::Loaded(self.inner.core.keep(name, loaded))
     }

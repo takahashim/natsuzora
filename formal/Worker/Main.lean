@@ -39,10 +39,39 @@ def fromHex (s : String) : Option (List Nat) :=
     | _ => none
   go s.toList
 
+def jsonNames (j : Json) (k : String) : List String := match j.getObjValD k with
+  | .arr a => a.toList.filterMap fun v => v.getStr?.toOption
+  | _ => []
+
+def jsonPairs (j : Json) (k : String) : List (String × String) := match j.getObjValD k with
+  | .arr a => a.toList.filterMap fun v => match v with
+    | .arr #[.str e, .str n] => some (e, n)
+    | _ => none
+  | _ => []
+
+def editNamesJ (j : Json) (xs : List (List Char)) : List (List Char) :=
+  editNames (jsonNames j "add") (jsonNames j "remove") xs
+
+def editPairsJ (j : Json) (xs : List (List Char × List Char)) : List (List Char × List Char) :=
+  editPairs (jsonPairs j "add") (jsonPairs j "remove") xs
+
+/-- 要求の `policy`（`tests/README.md`）から、方針を作る。なければ既定の方針。 -/
+def decodePolicy (j : Json) : Policy :=
+  let d := defaultPolicy
+  let item (k : String) := j.getObjValD k
+  { forbiddenAttrs := editNamesJ (item "forbidden_attrs") d.forbiddenAttrs
+    forbiddenPrefixes := editNamesJ (item "forbidden_prefixes") d.forbiddenPrefixes
+    forbiddenElemAttrs := editPairsJ (item "forbidden_element_attrs") d.forbiddenElemAttrs
+    cssAttrs := editNamesJ (item "css_attrs") d.cssAttrs
+    urlAttrs := editNamesJ (item "url_attrs") d.urlAttrs
+    urlParts := editNamesJ (item "url_parts") d.urlParts
+    schemes := editNamesJ (item "schemes") d.schemes }
+
 def handle (line : String) : IO Json := do
   let req ← IO.ofExcept (Json.parse line)
   let id := req.getObjValD "id"
   let data := decode (req.getObjValD "data")
+  let P := decodePolicy (req.getObjValD "policy")
   let strs (name : String) : List (String × String) := match req.getObjValD name with
     | .obj kvs => kvs.toList.filterMap fun (k, v) => (v.getStr?.toOption.map fun s => (k, s))
     | _ => []
@@ -50,7 +79,7 @@ def handle (line : String) : IO Json := do
   let hexPartials := strs "partials_hex"
   if hexTemplate.isNone && hexPartials.isEmpty then
     let template ← IO.ofExcept (req.getObjValAs? String "template")
-    return respond id (render template data (strs "partials"))
+    return respond id (render template data (strs "partials") P)
   -- バイト列の入力（`spec/spec.md` 2.0）：テンプレートとパーシャルを、バイト列にそろえる
   let template ← IO.ofExcept (req.getObjValAs? String "template")
   let tbytes ← match hexTemplate with
@@ -64,7 +93,7 @@ def handle (line : String) : IO Json := do
     match fromHex h with
     | some bs => pbs := (k, bs) :: pbs.filter (·.1 != k)
     | none => throw (IO.userError "invalid partials_hex")
-  return respond id (renderBytes tbytes data pbs)
+  return respond id (renderBytes tbytes data pbs P)
 
 partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
   let line ← stdin.getLine

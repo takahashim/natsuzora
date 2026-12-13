@@ -4,15 +4,65 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use natsuzora::{NatsuzoraError, ParseErrorKind, Partials, Template};
+use natsuzora::{NatsuzoraError, ParseErrorKind, Partials, Policy, PolicyItem, Template};
 
 use crate::case::{Outcome, TestCase};
+
+fn edit_names(edit: &serde_json::Value, key: &str) -> Vec<serde_json::Value> {
+    edit.get(key).and_then(|v| v.as_array()).cloned().unwrap_or_default()
+}
+
+fn edit_strs(edit: &serde_json::Value, key: &str) -> Vec<String> {
+    edit_names(edit, key).iter().map(|v| v.as_str().expect("policy name").to_string()).collect()
+}
+
+fn policy_item(name: &str) -> PolicyItem {
+    match name {
+        "forbidden_attrs" => PolicyItem::ForbiddenAttrs,
+        "forbidden_prefixes" => PolicyItem::ForbiddenPrefixes,
+        "css_attrs" => PolicyItem::CssAttrs,
+        "url_attrs" => PolicyItem::UrlAttrs,
+        "url_parts" => PolicyItem::UrlParts,
+        "schemes" => PolicyItem::Schemes,
+        other => panic!("unknown policy item {other}"),
+    }
+}
+
+/// The policy of a case (`tests/README.md`): the default, with each item's
+/// names removed, then added.
+pub fn rust_policy(edits: Option<&serde_json::Value>) -> Policy {
+    let mut p = Policy::default();
+    let Some(serde_json::Value::Object(edits)) = edits else { return p };
+    for (item, edit) in edits {
+        if item == "forbidden_element_attrs" {
+            for v in edit_names(edit, "remove") {
+                p = p.allow_element_attr(v[0].as_str().unwrap(), v[1].as_str().unwrap());
+            }
+            for v in edit_names(edit, "add") {
+                p = p.forbid_element_attr(v[0].as_str().unwrap(), v[1].as_str().unwrap());
+            }
+            continue;
+        }
+        let item = policy_item(item);
+        let remove = edit_strs(edit, "remove");
+        let add = edit_strs(edit, "add");
+        p = p.remove(item, &remove.iter().map(String::as_str).collect::<Vec<_>>());
+        p = p.add(item, &add.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+    p
+}
+
+/// The same policy for the core.
+pub fn core_policy(edits: Option<&serde_json::Value>) -> natsuzora_core::html::Policy {
+    rust_policy(edits).to_core()
+}
 
 /// Renders a case with the Rust implementation, normalizing the result.
 pub fn run_rust(case: &TestCase) -> Outcome {
     let template = case.template_bytes();
     let partials = case.partial_bytes();
-    let result = Template::parse_bytes(&template).and_then(|template| {
+    let policy = rust_policy(case.policy.as_ref());
+    let result = Template::parse_bytes_with_policy(&template, &policy).and_then(|template| {
         if partials.is_empty() {
             return template.render(&case.data);
         }
@@ -79,7 +129,8 @@ pub fn run_core(case: &TestCase) -> Outcome {
     use natsuzora_core::types::Error;
 
     let partials: Vec<(String, Vec<u8>)> = case.partial_bytes().into_iter().collect();
-    match render_bytes(&case.template_bytes(), &from_serde(&case.data), &partials) {
+    let policy = core_policy(case.policy.as_ref());
+    match render_bytes(&case.template_bytes(), &from_serde(&case.data), &partials, &policy) {
         Ok(output) => Outcome::Output(output),
         Err(e) => Outcome::Error(
             match e {

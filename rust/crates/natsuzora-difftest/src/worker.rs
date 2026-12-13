@@ -140,6 +140,9 @@ impl ExternalWorker {
         if !case.partials_hex.is_empty() {
             request["partials_hex"] = serde_json::json!(case.partials_hex);
         }
+        if let Some(policy) = &case.policy {
+            request["policy"] = policy.clone();
+        }
         writeln!(self.stdin, "{request}")
             .unwrap_or_else(|e| panic!("failed to write to {label} worker: {e}"));
 

@@ -142,6 +142,8 @@ the core agrees with all three.
   that has no specification in `vstd`, a small function states what it relies
   on and the body is the standard call: today that is `decode_exec`
   (`core::str::from_utf8`, accepting exactly RFC 3629's byte sequences) and
-  `block::string_of_vec` (collecting characters into a `String`). The
+  `block::string_of_vec` (collecting characters into a `String`), and
+  `html::split_before` and `html::split_first` (splitting a `str` at an
+  ASCII byte, or after its first character). The
   decision is that stable standard-library behavior is part of the trusted
   base and is not re-proved.

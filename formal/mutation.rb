@@ -53,6 +53,7 @@ def request(test, id)
   req['template'] = test['template'] || ''
   req['template_hex'] = test['template_hex'] if test['template_hex']
   req['partials_hex'] = test['partials_hex'] if test['partials_hex']
+  req['policy'] = test['policy'] if test['policy']
   req
 end
 

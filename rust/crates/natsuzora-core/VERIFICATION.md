@@ -108,7 +108,9 @@ is a function with one case per rule. Read side by side:
 ## What is trusted
 
 Verus and `vstd`; the standard library where a small function says what it
-relies on (`api::decode_exec`, `block::string_of_vec`); `serde_json` for
+relies on (`api::decode_exec`, `block::string_of_vec`, and
+`html::split_before`, `html::split_first`, which split the template text when
+the output context is analysed); `serde_json` for
 reading data (`json::from_serde`). See `README.md`.
 
 ## Not covered, and what would cover it

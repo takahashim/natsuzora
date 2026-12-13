@@ -152,6 +152,10 @@ example : render "<p>{[ x ]}</p>" (.obj [("x", .str "<b>")]) [] = .ok "<p>&lt;b&
 example : render "<a title=\"{[ x ]}\">" (.obj [("x", .str "a\"b")]) [] = .ok "<a title=\"a&quot;b\">" := by
   render_stage [Natsuzora.Node.text "<a title=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
+/-- §4.7 textarea -/
+example : render "<textarea>{[ x ]}</textarea>" (.obj [("x", .str "</textarea>")]) [] = .ok "<textarea>&lt;/textarea&gt;</textarea>" := by
+  render_stage [Natsuzora.Node.text "<textarea>", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</textarea>"]
+
 /-- §4.7 event handler -/
 example : render "<a onclick=\"{[ x ]}\">" (.obj [("x", .str "f()")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<a onclick=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
@@ -160,16 +164,92 @@ example : render "<a onclick=\"{[ x ]}\">" (.obj [("x", .str "f()")]) [] = .erro
 example : render "<a title={[ x ]}>" (.obj [("x", .str "t")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<a title=", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text ">"]
 
+/-- §4.7 script element -/
+example : render "<script>{[ x ]}</script>" (.obj [("x", .str "1")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<script>", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</script>"]
+
+/-- §4.7 html comment -/
+example : render "<!-- {[ x ]} -->" (.obj [("x", .str "1")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<!-- ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text " -->"]
+
+/-- §4.7 script src -/
+example : render "<script src=\"{[ x ]}\"></script>" (.obj [("x", .str "/a.js")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<script src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></script>"]
+
 /-- §4.7 javascript url -/
 example : render "<a href=\"{[ x ]}\">" (.obj [("x", .str " JavaScript:alert(1)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 data url -/
+example : render "<img src=\"{[ x ]}\">" (.obj [("x", .str "data:text/html,x")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<img src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 https url -/
+example : render "<a href=\"{[ x ]}\">" (.obj [("x", .str "https://example.com/")]) [] = .ok "<a href=\"https://example.com/\">" := by
+  render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 relative url with a colon -/
+example : render "<a href=\"{[ x ]}\">" (.obj [("x", .str "a/b:c")]) [] = .ok "<a href=\"a/b:c\">" := by
   render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- §4.7 relative url -/
 example : render "<a href=\"/u/{[ x ]}\">" (.obj [("x", .str "javascript:alert(1)")]) [] = .ok "<a href=\"/u/javascript:alert(1)\">" := by
   render_stage [Natsuzora.Node.text "<a href=\"/u/", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
-/-- §4.7 script element -/
-example : render "<script>{[ x ]}</script><b title=\"{[ x ]}\">" (.obj [("x", .str "1")]) [] = .ok "<script>1</script><b title=\"1\">" := by
-  render_stage [Natsuzora.Node.text "<script>", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</script><b title=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+/-- §4.7 prefix in the template -/
+example : render "<a href=\"ja{[ x ]}\">" (.obj [("x", .str "vascript:alert(1)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a href=\"ja", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 scheme after the data -/
+example : render "<a href=\"{[ x ]}script:alert(1)\">" (.obj [("x", .str "java")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "script:alert(1)\">"]
+
+/-- §4.7 character reference before the data -/
+example : render "<a href=\"&#x6A;ava{[ x ]}\">" (.obj [("x", .str "script:alert(1)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a href=\"&#x6A;ava", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 optional attribute -/
+example : render "<a {[#if a]}class=\"c\"{[/if]} title=\"{[ x ]}\">" (.obj [("a", .bool false), ("x", .str "t")]) [] = .ok "<a  title=\"t\">" := by
+  render_stage [Natsuzora.Node.text "<a ", Natsuzora.Node.ifN ["a"] [Natsuzora.Node.text "class=\"c\""] none, Natsuzora.Node.text " title=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 branches in different places -/
+example : render "<a {[#if a]}title=\"{[#else]}href=\"{[/if]}{[ x ]}\">" (.obj [("a", .bool true), ("x", .str "t")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a ", Natsuzora.Node.ifN ["a"] [Natsuzora.Node.text "title=\""] (some [Natsuzora.Node.text "href=\""]), Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 each body not run -/
+example : render "{[#each xs as x]}{[ x ]}<a {[/each]}" (.obj [("xs", .arr [])]) [] = .error .context := by
+  render_stage [Natsuzora.Node.eachN ["xs"] "x" [Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "<a "]]
+
+/-- §4.7 each in a url -/
+example : render "<a href=\"{[#each xs as x]}{[ x ]}{[/each]}\">" (.obj [("xs", .arr [.str "a", .str "b:c"])]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.eachN ["xs"] "x" [Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none)], Natsuzora.Node.text "\">"]
+
+/-- §4.7 css value -/
+example : render "<div style=\"width: {[ x ]}%\">" (.obj [("x", .str "50")]) [] = .ok "<div style=\"width: 50%\">" := by
+  render_stage [Natsuzora.Node.text "<div style=\"width: ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "%\">"]
+
+/-- §4.7 css declaration -/
+example : render "<div style=\"color: {[ x ]}\">" (.obj [("x", .str "red; position: fixed")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<div style=\"color: ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 css function -/
+example : render "<div style=\"background: {[ x ]}\">" (.obj [("x", .str "url(https://example.com/)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<div style=\"background: ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 data attribute as url -/
+example : render "<a data-href=\"{[ x ]}\">" (.obj [("x", .str "javascript:alert(1)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 custom url attribute -/
+example : render "<a data-image-url=\"{[ x ]}\">" (.obj [("x", .str "javascript:alert(1)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-image-url=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 xlink href -/
+example : render "<svg><a xlink:href=\"{[ x ]}\">" (.obj [("x", .str "javascript:alert(1)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<svg><a xlink:href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 unsecure in an attribute -/
+example : render "<a title=\"{[!unsecure x ]}\">" (.obj [("x", .str "t")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a title=\"", Natsuzora.Node.unsecure ["x"], Natsuzora.Node.text "\">"]
 
 end Natsuzora

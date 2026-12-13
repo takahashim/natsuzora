@@ -22,6 +22,9 @@ pub struct TestCase {
     /// Partials as bytes (hex). A name here replaces the same name in `partials`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub partials_hex: BTreeMap<String, String>,
+    /// Edits of the default policy (`tests/README.md`), as in the shared tests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<serde_json::Value>,
 }
 
 /// Decodes a hex string (two digits per byte).

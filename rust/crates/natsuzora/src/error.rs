@@ -59,6 +59,9 @@ pub enum NatsuzoraError {
 
 /// The message of a context error.
 pub(crate) const CONTEXT_MESSAGE: &str = "interpolation is not allowed in this output context";
+/// The message of a context error of a partial (spec 4.7.6).
+pub(crate) const PARTIAL_CONTEXT_MESSAGE: &str =
+    "a partial must start and end in text, with every interpolation allowed where it stands";
 
 /// Result type alias for Natsuzora operations
 pub type Result<T> = std::result::Result<T, NatsuzoraError>;

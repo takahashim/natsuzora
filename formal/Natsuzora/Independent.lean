@@ -13,6 +13,8 @@ import Natsuzora.SemanticsProperties
 
 namespace Natsuzora
 
+variable {P : Policy}
+
 theorem tokOkI_iff (t : Tok) : TokOkF t ↔ TokOk t := by
   cases t with
   | text s => rfl
@@ -54,12 +56,12 @@ theorem nloads_b {src : String} (h : ¬ ∃ body, Loads src body) : ¬ ∃ body,
   fun ⟨b, hb⟩ => h ⟨b, (loadsI_iff _ _).mp hb⟩
 
 theorem eval_forward {ps : List (String × String)} {stack : List String} {env : Env} {st : Html} {j : Judge}
-    {r : Except Error String} (h : EvalF ps stack env st j r) : Eval ps stack env st j r := by
+    {r : Except Error String} (h : EvalF P ps stack env st j r) : Eval P ps stack env st j r := by
   induction h with
     | text stack env st s => exact Eval.text stack env st s
     | var_unresolved stack env st p m e h => exact Eval.var_unresolved stack env st p m e (((resolve_iff _ _ _).mp) h)
-    | var_ok stack env st p m v s h hs hc => exact Eval.var_ok stack env st p m v s (((resolve_iff _ _ _).mp) h) (((stringifyWith_iff _ _ _).mp) hs) _ ((escape_iff s _).mp rfl) hc
-    | var_context stack env st p m v s h hs hc => exact Eval.var_context stack env st p m v s (((resolve_iff _ _ _).mp) h) (((stringifyWith_iff _ _ _).mp) hs) _ ((escape_iff s _).mp rfl) hc
+    | var_ok stack env st p m v s h hs hp hc => exact Eval.var_ok stack env st p m v s (((resolve_iff _ _ _).mp) h) (((stringifyWith_iff _ _ _).mp) hs) _ ((escape_iff s _).mp rfl) hp hc
+    | var_context stack env st p m v s h hs hc => exact Eval.var_context stack env st p m v s (((resolve_iff _ _ _).mp) h) (((stringifyWith_iff _ _ _).mp) hs) hc
     | var_stringify_error stack env st p m v e h hs => exact Eval.var_stringify_error stack env st p m v e (((resolve_iff _ _ _).mp) h) (((stringifyWith_iff _ _ _).mp) hs)
     | unsecure_unresolved stack env st p e h => exact Eval.unsecure_unresolved stack env st p e (((resolve_iff _ _ _).mp) h)
     | unsecure_ok stack env st p v s h hs => exact Eval.unsecure_ok stack env st p v s (((resolve_iff _ _ _).mp) h) (((stringify_iff _ _).mp) hs)
@@ -77,8 +79,9 @@ theorem eval_forward {ps : List (String × String)} {stack : List String} {env :
     | include_cycle stack env st name args hc => exact Eval.include_cycle stack env st name args hc
     | include_missing stack env st name args hc hl => exact Eval.include_missing stack env st name args hc (((lookup_iff _ _ _).mp) hl)
     | include_syntax stack env st name args src hc hl hn => exact Eval.include_syntax stack env st name args src hc (((lookup_iff _ _ _).mp) hl) (nloads_f hn)
-    | include_args_error stack env st name args src body e hc hl hb ha => exact Eval.include_args_error stack env st name args src body e hc (((lookup_iff _ _ _).mp) hl) (((loadsI_iff _ _).mp) hb) (((args_iff _ _ _).mp) ha)
-    | include_ok stack env st name args src body bound r hc hl hb ha hr ih_hr => exact Eval.include_ok stack env st name args src body bound r hc (((lookup_iff _ _ _).mp) hl) (((loadsI_iff _ _).mp) hb) (((args_iff _ _ _).mp) ha) ih_hr
+    | include_context stack env st name args src body hc hl hb hk => exact Eval.include_context stack env st name args src body hc (((lookup_iff _ _ _).mp) hl) (((loadsI_iff _ _).mp) hb) hk
+    | include_args_error stack env st name args src body e hc hl hb hk ha => exact Eval.include_args_error stack env st name args src body e hc (((lookup_iff _ _ _).mp) hl) (((loadsI_iff _ _).mp) hb) hk (((args_iff _ _ _).mp) ha)
+    | include_ok stack env st name args src body bound r hc hl hb hk ha hr ih_hr => exact Eval.include_ok stack env st name args src body bound r hc (((lookup_iff _ _ _).mp) hl) (((loadsI_iff _ _).mp) hb) hk (((args_iff _ _ _).mp) ha) ih_hr
     | nodes_nil stack env st => exact Eval.nodes_nil stack env st
     | nodes_cons_ok stack env st n ns a b h1 h2 ih_h1 ih_h2 => exact Eval.nodes_cons_ok stack env st n ns a b ih_h1 ih_h2
     | nodes_cons_head_error stack env st n ns e h ih_h => exact Eval.nodes_cons_head_error stack env st n ns e ih_h
@@ -90,12 +93,12 @@ theorem eval_forward {ps : List (String × String)} {stack : List String} {env :
     | each_cons_tail_error stack env st name body it its a e hb h1 h2 ih_h1 ih_h2 => exact Eval.each_cons_tail_error stack env st name body it its a e (binds_false_f hb) ih_h1 ih_h2
 
 theorem eval_backward {ps : List (String × String)} {stack : List String} {env : Env} {st : Html} {j : Judge}
-    {r : Except Error String} (h : Eval ps stack env st j r) : EvalF ps stack env st j r := by
+    {r : Except Error String} (h : Eval P ps stack env st j r) : EvalF P ps stack env st j r := by
   induction h with
     | text stack env st s => exact EvalF.text stack env st s
     | var_unresolved stack env st p m e h => exact EvalF.var_unresolved stack env st p m e (((resolve_iff _ _ _).mpr) h)
-    | var_ok stack env st p m v s h hs t he hc => (have := (escape_iff s t).mpr he; subst this; exact EvalF.var_ok stack env st p m v s (((resolve_iff _ _ _).mpr) h) (((stringifyWith_iff _ _ _).mpr) hs) hc)
-    | var_context stack env st p m v s h hs t he hc => (have := (escape_iff s t).mpr he; subst this; exact EvalF.var_context stack env st p m v s (((resolve_iff _ _ _).mpr) h) (((stringifyWith_iff _ _ _).mpr) hs) hc)
+    | var_ok stack env st p m v s h hs t he hp hc => (have := (escape_iff s t).mpr he; subst this; exact EvalF.var_ok stack env st p m v s (((resolve_iff _ _ _).mpr) h) (((stringifyWith_iff _ _ _).mpr) hs) hp hc)
+    | var_context stack env st p m v s h hs hc => exact EvalF.var_context stack env st p m v s (((resolve_iff _ _ _).mpr) h) (((stringifyWith_iff _ _ _).mpr) hs) hc
     | var_stringify_error stack env st p m v e h hs => exact EvalF.var_stringify_error stack env st p m v e (((resolve_iff _ _ _).mpr) h) (((stringifyWith_iff _ _ _).mpr) hs)
     | unsecure_unresolved stack env st p e h => exact EvalF.unsecure_unresolved stack env st p e (((resolve_iff _ _ _).mpr) h)
     | unsecure_ok stack env st p v s h hs => exact EvalF.unsecure_ok stack env st p v s (((resolve_iff _ _ _).mpr) h) (((stringify_iff _ _).mpr) hs)
@@ -113,8 +116,9 @@ theorem eval_backward {ps : List (String × String)} {stack : List String} {env 
     | include_cycle stack env st name args hc => exact EvalF.include_cycle stack env st name args hc
     | include_missing stack env st name args hc hl => exact EvalF.include_missing stack env st name args hc (((lookup_iff _ _ _).mpr) hl)
     | include_syntax stack env st name args src hc hl hn => exact EvalF.include_syntax stack env st name args src hc (((lookup_iff _ _ _).mpr) hl) (nloads_b hn)
-    | include_args_error stack env st name args src body e hc hl hb ha => exact EvalF.include_args_error stack env st name args src body e hc (((lookup_iff _ _ _).mpr) hl) (((loadsI_iff _ _).mpr) hb) (((args_iff _ _ _).mpr) ha)
-    | include_ok stack env st name args src body bound r hc hl hb ha hr ih_hr => exact EvalF.include_ok stack env st name args src body bound r hc (((lookup_iff _ _ _).mpr) hl) (((loadsI_iff _ _).mpr) hb) (((args_iff _ _ _).mpr) ha) ih_hr
+    | include_context stack env st name args src body hc hl hb hk => exact EvalF.include_context stack env st name args src body hc (((lookup_iff _ _ _).mpr) hl) (((loadsI_iff _ _).mpr) hb) hk
+    | include_args_error stack env st name args src body e hc hl hb hk ha => exact EvalF.include_args_error stack env st name args src body e hc (((lookup_iff _ _ _).mpr) hl) (((loadsI_iff _ _).mpr) hb) hk (((args_iff _ _ _).mpr) ha)
+    | include_ok stack env st name args src body bound r hc hl hb hk ha hr ih_hr => exact EvalF.include_ok stack env st name args src body bound r hc (((lookup_iff _ _ _).mpr) hl) (((loadsI_iff _ _).mpr) hb) hk (((args_iff _ _ _).mpr) ha) ih_hr
     | nodes_nil stack env st => exact EvalF.nodes_nil stack env st
     | nodes_cons_ok stack env st n ns a b h1 h2 ih_h1 ih_h2 => exact EvalF.nodes_cons_ok stack env st n ns a b ih_h1 ih_h2
     | nodes_cons_head_error stack env st n ns e h ih_h => exact EvalF.nodes_cons_head_error stack env st n ns e ih_h
@@ -126,37 +130,39 @@ theorem eval_backward {ps : List (String × String)} {stack : List String} {env 
     | each_cons_tail_error stack env st name body it its a e hb h1 h2 ih_h1 ih_h2 => exact EvalF.each_cons_tail_error stack env st name body it its a e (binds_false_b hb) ih_h1 ih_h2
 
 theorem eval_iff (ps : List (String × String)) (stack : List String) (env : Env) (st : Html)
-    (j : Judge) (r : Except Error String) : EvalF ps stack env st j r ↔ Eval ps stack env st j r :=
+    (j : Judge) (r : Except Error String) : EvalF P ps stack env st j r ↔ Eval P ps stack env st j r :=
   ⟨eval_forward, eval_backward⟩
 
 theorem renderSpecI_iff (src : String) (data : Value) (ps : List (String × String)) (o : Outcome) :
-    RenderSpecF src data ps o ↔ RenderSpec src data ps o := by
+    RenderSpecF P src data ps o ↔ RenderSpec P src data ps o := by
   constructor
   · intro h
     cases h with
     | reject hn => exact RenderSpec.reject (nloads_f hn)
-    | bad_data nodes hl hd =>
-      refine RenderSpec.bad_data nodes ((loadsI_iff _ _).mp hl) ?_
+    | context nodes hl hk => exact RenderSpec.context nodes ((loadsI_iff _ _).mp hl) hk
+    | bad_data nodes hl hk hd =>
+      refine RenderSpec.bad_data nodes ((loadsI_iff _ _).mp hl) hk ?_
       intro hr; have := (validRoot_iff data).mpr hr; rw [hd] at this; cases this
-    | run nodes kvs r hl hd hv he =>
-      exact RenderSpec.run nodes kvs r ((loadsI_iff _ _).mp hl) hd ((validRoot_iff _).mp hv)
+    | run nodes kvs r hl hk hd hv he =>
+      exact RenderSpec.run nodes kvs r ((loadsI_iff _ _).mp hl) hk hd ((validRoot_iff _).mp hv)
         (eval_forward he)
   · intro h
     cases h with
     | reject hn => exact RenderSpecF.reject (nloads_b hn)
-    | bad_data nodes hl hd =>
-      refine RenderSpecF.bad_data nodes ((loadsI_iff _ _).mpr hl) ?_
+    | context nodes hl hk => exact RenderSpecF.context nodes ((loadsI_iff _ _).mpr hl) hk
+    | bad_data nodes hl hk hd =>
+      refine RenderSpecF.bad_data nodes ((loadsI_iff _ _).mpr hl) hk ?_
       cases hv : data.validRoot with
       | false => rfl
       | true => exact absurd ((validRoot_iff data).mp hv) hd
-    | run nodes kvs r hl hd hv he =>
-      exact RenderSpecF.run nodes kvs r ((loadsI_iff _ _).mpr hl) hd ((validRoot_iff _).mpr hv)
+    | run nodes kvs r hl hk hd hv he =>
+      exact RenderSpecF.run nodes kvs r ((loadsI_iff _ _).mpr hl) hk hd ((validRoot_iff _).mpr hv)
         (eval_backward he)
 
 /-- 実装の `render` は、実装の関数を一つも使わない参照仕様と、ちょうど一致する。 -/
-theorem render_iff_I (src : String) (data : Value) (ps : List (String × String)) (o : Outcome) :
-    render src data ps = o ↔ RenderSpec src data ps o :=
-  (render_iff src data ps o).trans (renderSpecI_iff src data ps o)
+theorem render_iff_I (src : String) (data : Value) (ps : List (String × String)) (P : Policy) (o : Outcome) :
+    render src data ps P = o ↔ RenderSpec P src data ps o :=
+  (render_iff src data ps P o).trans (renderSpecI_iff src data ps o)
 
 /-! ### 独立した仕様の上の性質
 
@@ -167,17 +173,17 @@ theorem render_iff_I (src : String) (data : Value) (ps : List (String × String)
 
 /-- `render` の独立した参照仕様は、決定的である。 -/
 theorem renderSpecI_deterministic {src : String} {data : Value} {ps : List (String × String)}
-    {o1 o2 : Outcome} (h1 : RenderSpec src data ps o1) (h2 : RenderSpec src data ps o2) :
+    {o1 o2 : Outcome} (h1 : RenderSpec P src data ps o1) (h2 : RenderSpec P src data ps o2) :
     o1 = o2 :=
   renderSpec_deterministic ((renderSpecI_iff _ _ _ _).mpr h1) ((renderSpecI_iff _ _ _ _).mpr h2)
 
 theorem renderSpecI_total (src : String) (data : Value) (ps : List (String × String)) :
-    ∃ o, RenderSpec src data ps o :=
-  ⟨render src data ps, (render_iff_I src data ps _).mp rfl⟩
+    ∃ o, RenderSpec P src data ps o :=
+  ⟨render src data ps P, (render_iff_I src data ps P _).mp rfl⟩
 
 theorem evalI_deterministic {ps : List (String × String)} {stack : List String} {env : Env}
     {st : Html} {nodes : List Node} {r1 r2 : Except Error String}
-    (h1 : Eval ps stack env st (.nodes nodes) r1) (h2 : Eval ps stack env st (.nodes nodes) r2) :
+    (h1 : Eval P ps stack env st (.nodes nodes) r1) (h2 : Eval P ps stack env st (.nodes nodes) r2) :
     r1 = r2 :=
   evalNodes_deterministic (eval_backward h1) (eval_backward h2)
 
@@ -185,7 +191,7 @@ theorem evalI_deterministic {ps : List (String × String)} {stack : List String}
 テンプレートかパーシャルのテキストに書かれたものである。 -/
 theorem xssI_safe (ps : List (String × String)) (hps : PartialsSafe ps)
     {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env st j r) :
+    (h : Eval P ps stack env st j r) :
     JSafe j → ∀ out, r = .ok out → ∀ c ∈ out.toList, isSpecial c = true →
       c ∈ JChars j ∨ PartialChars ps c :=
   xss_safe ps hps (eval_backward h)
@@ -193,14 +199,14 @@ theorem xssI_safe (ps : List (String × String)) (hps : PartialsSafe ps)
 /-- 出力の出自（`output_provenance`）。 -/
 theorem provenanceI (ps : List (String × String))
     {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env st j r) :
+    (h : Eval P ps stack env st j r) :
     ∀ out, r = .ok out → ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, SegOk ps j seg :=
   output_provenance ps (eval_backward h)
 
 theorem provenanceI_safe (ps : List (String × String)) (hps : PartialsSafe ps)
     {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env st j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
+    (h : Eval P ps stack env st j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
     ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, (∃ s, seg = .text s ∧ (s ∈ JTexts j ∨ PartialText ps s)) ∨ ∃ s, seg = .esc s :=
   output_provenance_safe ps hps (eval_backward h) hj out hr
