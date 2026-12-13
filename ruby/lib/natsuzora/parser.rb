@@ -2,6 +2,12 @@
 
 module Natsuzora
   class Parser
+    # A block that is open: its header is read, its body is being read. The open
+    # blocks are kept on a stack of the parser's own, not on the Ruby stack, so
+    # that how deep a template is nested does not matter (a few thousand levels
+    # were a SystemStackError).
+    Open = Struct.new(:keyword, :token, :condition, :item_name, :outer, :then_nodes, :in_else)
+
     def initialize(tokens)
       @tokens = tokens
       @pos = 0
@@ -14,18 +20,73 @@ module Natsuzora
 
     private
 
-    def parse_nodes(stop_types: [:EOF])
+    def parse_nodes
+      stack = []
       nodes = []
-      nodes << parse_node until stop_types.include?(current_type)
+      nodes = step(stack, nodes) until stack.empty? && current_type == :EOF
       nodes
     end
 
+    # Reads what is next, in the list `nodes` of the innermost open block (or
+    # of the template, if no block is open); gives the list to go on with.
+    def step(stack, nodes)
+      open = stack.last
+      return read_node(stack, nodes) unless open
+
+      if open.keyword == :KW_IF && else_open?
+        return read_else(open, nodes) unless open.in_else
+
+        # A second `{[#else]}`: `consume_block_close` does not take it.
+        consume_block_close(:KW_IF)
+      end
+      return read_node(stack, nodes) unless block_close?(open.keyword)
+
+      consume_block_close(open.keyword)
+      stack.pop
+      open.outer << close_block(open, nodes)
+      open.outer
+    end
+
+    # `{[#else]}`: what has been read is the `then` part.
+    def read_else(open, nodes)
+      consume_else
+      open.then_nodes = nodes
+      open.in_else = true
+      []
+    end
+
+    # One node, or the opening tag of a block, which is put on the stack.
+    def read_node(stack, nodes)
+      node = parse_node
+      return nodes.push(node) unless node.is_a?(Open)
+
+      node.outer = nodes
+      stack.push(node)
+      []
+    end
+
+    def close_block(open, nodes)
+      case open.keyword
+      when :KW_IF
+        AST::IfBlock.new(
+          condition: open.condition,
+          then_nodes: open.in_else ? open.then_nodes : nodes,
+          else_nodes: open.in_else ? nodes : nil,
+          at: open.token
+        )
+      when :KW_UNLESS
+        AST::UnlessBlock.new(condition: open.condition, body_nodes: nodes, at: open.token)
+      else
+        AST::EachBlock.new(collection: open.condition, item_name: open.item_name, body_nodes: nodes, at: open.token)
+      end
+    end
+
+    # One node; or, for the opening tag of a block, the `Open` block (its body
+    # is read by `parse_nodes`).
     def parse_node
       case current_type
       when :TEXT
-        node = parse_text
-        parse_tag_content_if_present
-        node
+        parse_text
       when :HASH, :SLASH, :BANG_UNSECURE, :BANG_INCLUDE, :IDENT, :KW_IF, :KW_UNLESS, :KW_ELSE, :KW_EACH, :KW_AS,
            :WHITESPACE, :QUESTION, :EXCLAMATION, :DOT, :EQUAL, :COMMA
         parse_tag_content
@@ -37,10 +98,6 @@ module Natsuzora
     def parse_text
       token = consume(:TEXT)
       AST::Text.new(token.value, at: token)
-    end
-
-    def parse_tag_content_if_present
-      # No-op: comments are now handled by TokenProcessor
     end
 
     def parse_tag_content
@@ -83,11 +140,11 @@ module Natsuzora
 
       case current_type
       when :KW_IF
-        parse_if_block
+        parse_if_header
       when :KW_UNLESS
-        parse_unless_block
+        parse_unless_header
       when :KW_EACH
-        parse_each_block
+        parse_each_header
       when :KW_ELSE
         unexpected_token!("Unexpected 'else' without 'if'")
       else
@@ -95,7 +152,7 @@ module Natsuzora
       end
     end
 
-    def parse_if_block
+    def parse_if_header
       token = consume(:KW_IF)
 
       consume_required_whitespace
@@ -103,31 +160,10 @@ module Natsuzora
       skip_whitespace
       consume(:CLOSE)
 
-      then_nodes = parse_if_body
-      else_nodes = nil
-
-      if else_open?
-        consume_else
-        else_nodes = parse_if_body
-      end
-
-      consume_block_close(:KW_IF)
-
-      AST::IfBlock.new(
-        condition: condition,
-        then_nodes: then_nodes,
-        else_nodes: else_nodes,
-        at: token
-      )
+      Open.new(:KW_IF, token, condition)
     end
 
-    def parse_if_body
-      nodes = []
-      nodes << parse_node until block_close?(:KW_IF) || else_open?
-      nodes
-    end
-
-    def parse_unless_block
+    def parse_unless_header
       token = consume(:KW_UNLESS)
 
       consume_required_whitespace
@@ -135,21 +171,7 @@ module Natsuzora
       skip_whitespace
       consume(:CLOSE)
 
-      body_nodes = parse_unless_body
-
-      consume_block_close(:KW_UNLESS)
-
-      AST::UnlessBlock.new(
-        condition: condition,
-        body_nodes: body_nodes,
-        at: token
-      )
-    end
-
-    def parse_unless_body
-      nodes = []
-      nodes << parse_node until block_close?(:KW_UNLESS)
-      nodes
+      Open.new(:KW_UNLESS, token, condition)
     end
 
     def else_open?
@@ -171,7 +193,7 @@ module Natsuzora
       consume(:CLOSE)
     end
 
-    def parse_each_block
+    def parse_each_header
       token = consume(:KW_EACH)
 
       consume_required_whitespace
@@ -184,22 +206,7 @@ module Natsuzora
       skip_whitespace
       consume(:CLOSE)
 
-      body_nodes = parse_each_body
-
-      consume_block_close(:KW_EACH)
-
-      AST::EachBlock.new(
-        collection: collection,
-        item_name: item_name,
-        body_nodes: body_nodes,
-        at: token
-      )
-    end
-
-    def parse_each_body
-      nodes = []
-      nodes << parse_node until block_close?(:KW_EACH)
-      nodes
+      Open.new(:KW_EACH, token, collection, item_name)
     end
 
     def parse_unsecure_output

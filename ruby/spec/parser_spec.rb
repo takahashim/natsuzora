@@ -179,3 +179,34 @@ RSpec.describe Natsuzora::Parser do
     end
   end
 end
+
+RSpec.describe Natsuzora::Parser do
+  # The open blocks are on the parser's own stack, so the depth of a template
+  # is not limited by the Ruby stack (it was a SystemStackError at about 2,000).
+  describe 'deeply nested blocks' do
+    def parse(source)
+      Natsuzora::Template.new(source)
+    end
+
+    it 'parses nested ifs, unlesses and eaches far beyond the Ruby stack' do
+      n = 20_000
+      expect { parse("#{'{[#if x]}' * n}T#{'{[/if]}' * n}") }.not_to raise_error
+      expect { parse("#{'{[#unless x]}' * n}T#{'{[/unless]}' * n}") }.not_to raise_error
+      expect { parse("#{'{[#each x as i]}' * n}T#{'{[/each]}' * n}") }.not_to raise_error
+    end
+
+    it 'keeps the structure of what it reads' do
+      template = parse('{[#if a]}1{[#else]}{[#unless b]}2{[/unless]}{[#each c as i]}{[ i ]}{[/each]}{[/if]}3')
+      nodes = template.ast.nodes
+      expect(nodes.map(&:class)).to eq([Natsuzora::AST::IfBlock, Natsuzora::AST::Text])
+      expect(nodes[0].then_nodes.map(&:class)).to eq([Natsuzora::AST::Text])
+      expect(nodes[0].else_nodes.map(&:class)).to eq([Natsuzora::AST::UnlessBlock, Natsuzora::AST::EachBlock])
+    end
+
+    it 'is a RenderError, not a SystemStackError, to render deeper than the render depth limit' do
+      n = 5_000
+      source = "#{'{[#if x]}' * n}T#{'{[/if]}' * n}"
+      expect { Natsuzora.render(source, { 'x' => 1 }) }.to raise_error(Natsuzora::RenderError, /depth/)
+    end
+  end
+end
