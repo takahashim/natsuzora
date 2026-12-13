@@ -7,11 +7,19 @@
   a few thousand levels deep (about 2,000 and more) was a `SystemStackError`
   from the parser. It parses at any depth, and the renderer's depth limit
   (`MAX_RENDER_DEPTH`, 1024) is a `RenderError` for what is deeper than that.
-- The check of the input data (spec 3.2) refused only floats, integers out of
-  range and invalid UTF-8; a Symbol, Date, Time, Rational, Proc or any other
-  object, as a value or as a Hash key (other than a Symbol key, which is read
-  as a String), passed it, and failed only if a template printed it. They are
-  a `TypeError`, wherever they are in the data.
+
+### Changed
+- **Breaking for a host that passes values the language does not have.** The
+  check of the input data (spec 3.2) refused only floats, integers out of
+  range and invalid UTF-8. It now refuses, with a `TypeError`, every value
+  that is not nil, true, false, an Integer, a Float, a String, an Array or a
+  Hash, wherever it is in the data and whether or not a template reads it: a
+  Symbol, Date, Time (`ActiveSupport::TimeWithZone`), Rational, BigDecimal,
+  Proc, a record, any other object, and a Hash key that is not a String or a
+  Symbol. Before, they passed unless a template printed them. Turn them into
+  an Integer or a String before rendering.
+- A Symbol key and a String key that are the same key (`{ a: 1, 'a' => 2 }`)
+  are a `TypeError`: one of them was dropped, the later one winning.
 
 ## 0.6.0
 
