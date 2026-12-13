@@ -42,7 +42,8 @@ RSpec.describe 'Spec Tests' do # rubocop:disable RSpec/DescribeClass
       'ReservedWordError' => [Natsuzora::ParseError, Natsuzora::ReservedWordError],
       'ShadowingError' => Natsuzora::ShadowingError,
       'SyntaxError' => [Natsuzora::LexerError, Natsuzora::ParseError],
-      'IncludeError' => Natsuzora::IncludeError
+      'IncludeError' => Natsuzora::IncludeError,
+      'ContextError' => Natsuzora::ContextError
     }.freeze
 
     template = template_of(test_case)

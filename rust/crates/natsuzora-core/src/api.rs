@@ -18,6 +18,8 @@ use crate::data::*;
 use crate::eval::*;
 use crate::parse::*;
 #[cfg(verus_only)]
+use crate::html::SHtml;
+#[cfg(verus_only)]
 use crate::partials::*;
 use crate::types::*;
 use vstd::prelude::*;
@@ -111,9 +113,9 @@ pub fn render_prepared_detailed<'a>(
     ensures
         !root_ok(*data) ==> r is Err && r->Err_0.kind == Error::Type,
         root_ok(*data) ==> match r {
-            Ok(s) => eval_nodes(start_env(root_of(*data), pview(prepared@)), view_nodes(*nodes))
+            Ok(s) => eval_nodes(start_env(root_of(*data), pview(prepared@)), SHtml::Data, view_nodes(*nodes))
                 == Ok::<Seq<char>, Error>(s@),
-            Err(f) => eval_nodes(start_env(root_of(*data), pview(prepared@)), view_nodes(*nodes))
+            Err(f) => eval_nodes(start_env(root_of(*data), pview(prepared@)), SHtml::Data, view_nodes(*nodes))
                 == Err::<Seq<char>, Error>(f.kind),
         },
 {
@@ -135,9 +137,9 @@ pub fn render_prepared(
     ensures
         !root_ok(*data) ==> r == Err::<String, Error>(Error::Type),
         root_ok(*data) ==> match r {
-            Ok(s) => eval_nodes(start_env(root_of(*data), pview(prepared@)), view_nodes(*nodes))
+            Ok(s) => eval_nodes(start_env(root_of(*data), pview(prepared@)), SHtml::Data, view_nodes(*nodes))
                 == Ok::<Seq<char>, Error>(s@),
-            Err(e) => eval_nodes(start_env(root_of(*data), pview(prepared@)), view_nodes(*nodes))
+            Err(e) => eval_nodes(start_env(root_of(*data), pview(prepared@)), SHtml::Data, view_nodes(*nodes))
                 == Err::<Seq<char>, Error>(e),
         },
 {
@@ -167,10 +169,12 @@ pub fn render_source(
                 match r {
                     Ok(s) => eval_nodes(
                         start_env(root_of(*data), pparse_seq(srcview(partials@))),
+                        SHtml::Data,
                         n,
                     ) == Ok::<Seq<char>, Error>(s@),
                     Err(e) => eval_nodes(
                         start_env(root_of(*data), pparse_seq(srcview(partials@))),
+                        SHtml::Data,
                         n,
                     ) == Err::<Seq<char>, Error>(e),
                 }
@@ -231,9 +235,9 @@ pub fn render_bytes(
                 r == Err::<String, Error>(Error::Type)
             } else {
                 match r {
-                    Ok(s) => eval_nodes(byte_env(root_of(*data), partials@), n)
+                    Ok(s) => eval_nodes(byte_env(root_of(*data), partials@), SHtml::Data, n)
                         == Ok::<Seq<char>, Error>(s@),
-                    Err(e) => eval_nodes(byte_env(root_of(*data), partials@), n)
+                    Err(e) => eval_nodes(byte_env(root_of(*data), partials@), SHtml::Data, n)
                         == Err::<Seq<char>, Error>(e),
                 }
             },

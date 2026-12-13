@@ -31,6 +31,7 @@ module DifftestWorker
     when Natsuzora::TypeError then 'TypeError'
     when Natsuzora::ShadowingError then 'ShadowingError'
     when Natsuzora::IncludeError then 'IncludeError'
+    when Natsuzora::ContextError then 'ContextError'
     else "Unmapped(#{error.class})"
     end
   end

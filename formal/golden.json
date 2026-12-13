@@ -73,14 +73,14 @@
   },
   {
     "name": "each repeats the body",
-    "template": "{[#each xs as v]}<{[ v ]}>{[/each]}",
+    "template": "{[#each xs as v]}[{[ v ]}]{[/each]}",
     "data": {
       "xs": [
         "a",
         "b"
       ]
     },
-    "expected": "<a><b>"
+    "expected": "[a][b]"
   },
   {
     "name": "delimiter escape",

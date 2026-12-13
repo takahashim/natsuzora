@@ -144,4 +144,32 @@ example : render "{[ name? ]}" (.obj [("name", .str "x")]) [] = .ok "x" := by
 example : render "{[ name! ]}" (.obj [("name", .str "x")]) [] = .ok "x" := by
   render_stage [Natsuzora.Node.var ["name"] (Natsuzora.Modifier.required)]
 
+/-- §4.7 text -/
+example : render "<p>{[ x ]}</p>" (.obj [("x", .str "<b>")]) [] = .ok "<p>&lt;b&gt;</p>" := by
+  render_stage [Natsuzora.Node.text "<p>", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</p>"]
+
+/-- §4.7 quoted attribute -/
+example : render "<a title=\"{[ x ]}\">" (.obj [("x", .str "a\"b")]) [] = .ok "<a title=\"a&quot;b\">" := by
+  render_stage [Natsuzora.Node.text "<a title=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 event handler -/
+example : render "<a onclick=\"{[ x ]}\">" (.obj [("x", .str "f()")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a onclick=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 unquoted attribute -/
+example : render "<a title={[ x ]}>" (.obj [("x", .str "t")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a title=", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text ">"]
+
+/-- §4.7 javascript url -/
+example : render "<a href=\"{[ x ]}\">" (.obj [("x", .str " JavaScript:alert(1)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 relative url -/
+example : render "<a href=\"/u/{[ x ]}\">" (.obj [("x", .str "javascript:alert(1)")]) [] = .ok "<a href=\"/u/javascript:alert(1)\">" := by
+  render_stage [Natsuzora.Node.text "<a href=\"/u/", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 script element -/
+example : render "<script>{[ x ]}</script><b title=\"{[ x ]}\">" (.obj [("x", .str "1")]) [] = .ok "<script>1</script><b title=\"1\">" := by
+  render_stage [Natsuzora.Node.text "<script>", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</script><b title=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
 end Natsuzora

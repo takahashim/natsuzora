@@ -46,6 +46,7 @@ pub fn shared_error_to_formal(name: &str) -> Option<&'static str> {
         "TypeError" | "NullValueError" | "EmptyStringError" => "TypeError",
         "ShadowingError" => "ShadowingError",
         "IncludeError" => "IncludeError",
+        "ContextError" => "ContextError",
         _ => return None,
     })
 }

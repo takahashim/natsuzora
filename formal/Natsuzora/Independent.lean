@@ -53,78 +53,80 @@ theorem nloads_f {src : String} (h : ¬ ∃ body, LoadsF src body) : ¬ ∃ body
 theorem nloads_b {src : String} (h : ¬ ∃ body, Loads src body) : ¬ ∃ body, LoadsF src body :=
   fun ⟨b, hb⟩ => h ⟨b, (loadsI_iff _ _).mp hb⟩
 
-theorem eval_forward {ps : List (String × String)} {stack : List String} {env : Env} {j : Judge}
-    {r : Except Error String} (h : EvalF ps stack env j r) : Eval ps stack env j r := by
+theorem eval_forward {ps : List (String × String)} {stack : List String} {env : Env} {st : Html} {j : Judge}
+    {r : Except Error String} (h : EvalF ps stack env st j r) : Eval ps stack env st j r := by
   induction h with
-    | text stack env s => exact Eval.text stack env s
-    | var_unresolved stack env p m e h => exact Eval.var_unresolved stack env p m e (((resolve_iff _ _ _).mp) h)
-    | var_ok stack env p m v s h hs => exact Eval.var_ok stack env p m v s (((resolve_iff _ _ _).mp) h) (((stringifyWith_iff _ _ _).mp) hs) _ ((escape_iff s _).mp rfl)
-    | var_stringify_error stack env p m v e h hs => exact Eval.var_stringify_error stack env p m v e (((resolve_iff _ _ _).mp) h) (((stringifyWith_iff _ _ _).mp) hs)
-    | unsecure_unresolved stack env p e h => exact Eval.unsecure_unresolved stack env p e (((resolve_iff _ _ _).mp) h)
-    | unsecure_ok stack env p v s h hs => exact Eval.unsecure_ok stack env p v s (((resolve_iff _ _ _).mp) h) (((stringify_iff _ _).mp) hs)
-    | unsecure_stringify_error stack env p v e h hs => exact Eval.unsecure_stringify_error stack env p v e (((resolve_iff _ _ _).mp) h) (((stringify_iff _ _).mp) hs)
-    | if_unresolved stack env p t b e h => exact Eval.if_unresolved stack env p t b e (((resolve_iff _ _ _).mp) h)
-    | if_then stack env p t b v r h ht hr ih_hr => exact Eval.if_then stack env p t b v r (((resolve_iff _ _ _).mp) h) (((truthy_iff _ _).mp) ht) ih_hr
-    | if_else stack env p t b v r h ht hr ih_hr => exact Eval.if_else stack env p t b v r (((resolve_iff _ _ _).mp) h) (((truthy_iff _ _).mp) ht) ih_hr
-    | if_empty stack env p t v h ht => exact Eval.if_empty stack env p t v (((resolve_iff _ _ _).mp) h) (((truthy_iff _ _).mp) ht)
-    | unless_unresolved stack env p body e h => exact Eval.unless_unresolved stack env p body e (((resolve_iff _ _ _).mp) h)
-    | unless_skip stack env p body v h ht => exact Eval.unless_skip stack env p body v (((resolve_iff _ _ _).mp) h) (((truthy_iff _ _).mp) ht)
-    | unless_body stack env p body v r h ht hr ih_hr => exact Eval.unless_body stack env p body v r (((resolve_iff _ _ _).mp) h) (((truthy_iff _ _).mp) ht) ih_hr
-    | each_unresolved stack env p name body e h => exact Eval.each_unresolved stack env p name body e (((resolve_iff _ _ _).mp) h)
-    | each_not_array stack env p name body v h hv => exact Eval.each_not_array stack env p name body v (((resolve_iff _ _ _).mp) h) hv
-    | each_items stack env p name body items r h hr ih_hr => exact Eval.each_items stack env p name body items r (((resolve_iff _ _ _).mp) h) ih_hr
-    | include_cycle stack env name args hc => exact Eval.include_cycle stack env name args hc
-    | include_missing stack env name args hc hl => exact Eval.include_missing stack env name args hc (((lookup_iff _ _ _).mp) hl)
-    | include_syntax stack env name args src hc hl hn => exact Eval.include_syntax stack env name args src hc (((lookup_iff _ _ _).mp) hl) (nloads_f hn)
-    | include_args_error stack env name args src body e hc hl hb ha => exact Eval.include_args_error stack env name args src body e hc (((lookup_iff _ _ _).mp) hl) (((loadsI_iff _ _).mp) hb) (((args_iff _ _ _).mp) ha)
-    | include_ok stack env name args src body bound r hc hl hb ha hr ih_hr => exact Eval.include_ok stack env name args src body bound r hc (((lookup_iff _ _ _).mp) hl) (((loadsI_iff _ _).mp) hb) (((args_iff _ _ _).mp) ha) ih_hr
-    | nodes_nil stack env => exact Eval.nodes_nil stack env
-    | nodes_cons_ok stack env n ns a b h1 h2 ih_h1 ih_h2 => exact Eval.nodes_cons_ok stack env n ns a b ih_h1 ih_h2
-    | nodes_cons_head_error stack env n ns e h ih_h => exact Eval.nodes_cons_head_error stack env n ns e ih_h
-    | nodes_cons_tail_error stack env n ns a e h1 h2 ih_h1 ih_h2 => exact Eval.nodes_cons_tail_error stack env n ns a e ih_h1 ih_h2
-    | each_nil stack env name body => exact Eval.each_nil stack env name body
-    | each_shadow stack env name body it its hb => exact Eval.each_shadow stack env name body it its (((binds_iff _ _).mp) hb)
-    | each_cons_ok stack env name body it its a b hb h1 h2 ih_h1 ih_h2 => exact Eval.each_cons_ok stack env name body it its a b (binds_false_f hb) ih_h1 ih_h2
-    | each_cons_head_error stack env name body it its e hb h1 ih_h1 => exact Eval.each_cons_head_error stack env name body it its e (binds_false_f hb) ih_h1
-    | each_cons_tail_error stack env name body it its a e hb h1 h2 ih_h1 ih_h2 => exact Eval.each_cons_tail_error stack env name body it its a e (binds_false_f hb) ih_h1 ih_h2
+    | text stack env st s => exact Eval.text stack env st s
+    | var_unresolved stack env st p m e h => exact Eval.var_unresolved stack env st p m e (((resolve_iff _ _ _).mp) h)
+    | var_ok stack env st p m v s h hs hc => exact Eval.var_ok stack env st p m v s (((resolve_iff _ _ _).mp) h) (((stringifyWith_iff _ _ _).mp) hs) _ ((escape_iff s _).mp rfl) hc
+    | var_context stack env st p m v s h hs hc => exact Eval.var_context stack env st p m v s (((resolve_iff _ _ _).mp) h) (((stringifyWith_iff _ _ _).mp) hs) _ ((escape_iff s _).mp rfl) hc
+    | var_stringify_error stack env st p m v e h hs => exact Eval.var_stringify_error stack env st p m v e (((resolve_iff _ _ _).mp) h) (((stringifyWith_iff _ _ _).mp) hs)
+    | unsecure_unresolved stack env st p e h => exact Eval.unsecure_unresolved stack env st p e (((resolve_iff _ _ _).mp) h)
+    | unsecure_ok stack env st p v s h hs => exact Eval.unsecure_ok stack env st p v s (((resolve_iff _ _ _).mp) h) (((stringify_iff _ _).mp) hs)
+    | unsecure_stringify_error stack env st p v e h hs => exact Eval.unsecure_stringify_error stack env st p v e (((resolve_iff _ _ _).mp) h) (((stringify_iff _ _).mp) hs)
+    | if_unresolved stack env st p t b e h => exact Eval.if_unresolved stack env st p t b e (((resolve_iff _ _ _).mp) h)
+    | if_then stack env st p t b v r h ht hr ih_hr => exact Eval.if_then stack env st p t b v r (((resolve_iff _ _ _).mp) h) (((truthy_iff _ _).mp) ht) ih_hr
+    | if_else stack env st p t b v r h ht hr ih_hr => exact Eval.if_else stack env st p t b v r (((resolve_iff _ _ _).mp) h) (((truthy_iff _ _).mp) ht) ih_hr
+    | if_empty stack env st p t v h ht => exact Eval.if_empty stack env st p t v (((resolve_iff _ _ _).mp) h) (((truthy_iff _ _).mp) ht)
+    | unless_unresolved stack env st p body e h => exact Eval.unless_unresolved stack env st p body e (((resolve_iff _ _ _).mp) h)
+    | unless_skip stack env st p body v h ht => exact Eval.unless_skip stack env st p body v (((resolve_iff _ _ _).mp) h) (((truthy_iff _ _).mp) ht)
+    | unless_body stack env st p body v r h ht hr ih_hr => exact Eval.unless_body stack env st p body v r (((resolve_iff _ _ _).mp) h) (((truthy_iff _ _).mp) ht) ih_hr
+    | each_unresolved stack env st p name body e h => exact Eval.each_unresolved stack env st p name body e (((resolve_iff _ _ _).mp) h)
+    | each_not_array stack env st p name body v h hv => exact Eval.each_not_array stack env st p name body v (((resolve_iff _ _ _).mp) h) hv
+    | each_items stack env st p name body items r h hr ih_hr => exact Eval.each_items stack env st p name body items r (((resolve_iff _ _ _).mp) h) ih_hr
+    | include_cycle stack env st name args hc => exact Eval.include_cycle stack env st name args hc
+    | include_missing stack env st name args hc hl => exact Eval.include_missing stack env st name args hc (((lookup_iff _ _ _).mp) hl)
+    | include_syntax stack env st name args src hc hl hn => exact Eval.include_syntax stack env st name args src hc (((lookup_iff _ _ _).mp) hl) (nloads_f hn)
+    | include_args_error stack env st name args src body e hc hl hb ha => exact Eval.include_args_error stack env st name args src body e hc (((lookup_iff _ _ _).mp) hl) (((loadsI_iff _ _).mp) hb) (((args_iff _ _ _).mp) ha)
+    | include_ok stack env st name args src body bound r hc hl hb ha hr ih_hr => exact Eval.include_ok stack env st name args src body bound r hc (((lookup_iff _ _ _).mp) hl) (((loadsI_iff _ _).mp) hb) (((args_iff _ _ _).mp) ha) ih_hr
+    | nodes_nil stack env st => exact Eval.nodes_nil stack env st
+    | nodes_cons_ok stack env st n ns a b h1 h2 ih_h1 ih_h2 => exact Eval.nodes_cons_ok stack env st n ns a b ih_h1 ih_h2
+    | nodes_cons_head_error stack env st n ns e h ih_h => exact Eval.nodes_cons_head_error stack env st n ns e ih_h
+    | nodes_cons_tail_error stack env st n ns a e h1 h2 ih_h1 ih_h2 => exact Eval.nodes_cons_tail_error stack env st n ns a e ih_h1 ih_h2
+    | each_nil stack env st name body => exact Eval.each_nil stack env st name body
+    | each_shadow stack env st name body it its hb => exact Eval.each_shadow stack env st name body it its (((binds_iff _ _).mp) hb)
+    | each_cons_ok stack env st name body it its a b hb h1 h2 ih_h1 ih_h2 => exact Eval.each_cons_ok stack env st name body it its a b (binds_false_f hb) ih_h1 ih_h2
+    | each_cons_head_error stack env st name body it its e hb h1 ih_h1 => exact Eval.each_cons_head_error stack env st name body it its e (binds_false_f hb) ih_h1
+    | each_cons_tail_error stack env st name body it its a e hb h1 h2 ih_h1 ih_h2 => exact Eval.each_cons_tail_error stack env st name body it its a e (binds_false_f hb) ih_h1 ih_h2
 
-theorem eval_backward {ps : List (String × String)} {stack : List String} {env : Env} {j : Judge}
-    {r : Except Error String} (h : Eval ps stack env j r) : EvalF ps stack env j r := by
+theorem eval_backward {ps : List (String × String)} {stack : List String} {env : Env} {st : Html} {j : Judge}
+    {r : Except Error String} (h : Eval ps stack env st j r) : EvalF ps stack env st j r := by
   induction h with
-    | text stack env s => exact EvalF.text stack env s
-    | var_unresolved stack env p m e h => exact EvalF.var_unresolved stack env p m e (((resolve_iff _ _ _).mpr) h)
-    | var_ok stack env p m v s h hs t he => (have := (escape_iff s t).mpr he; subst this; exact EvalF.var_ok stack env p m v s (((resolve_iff _ _ _).mpr) h) (((stringifyWith_iff _ _ _).mpr) hs))
-    | var_stringify_error stack env p m v e h hs => exact EvalF.var_stringify_error stack env p m v e (((resolve_iff _ _ _).mpr) h) (((stringifyWith_iff _ _ _).mpr) hs)
-    | unsecure_unresolved stack env p e h => exact EvalF.unsecure_unresolved stack env p e (((resolve_iff _ _ _).mpr) h)
-    | unsecure_ok stack env p v s h hs => exact EvalF.unsecure_ok stack env p v s (((resolve_iff _ _ _).mpr) h) (((stringify_iff _ _).mpr) hs)
-    | unsecure_stringify_error stack env p v e h hs => exact EvalF.unsecure_stringify_error stack env p v e (((resolve_iff _ _ _).mpr) h) (((stringify_iff _ _).mpr) hs)
-    | if_unresolved stack env p t b e h => exact EvalF.if_unresolved stack env p t b e (((resolve_iff _ _ _).mpr) h)
-    | if_then stack env p t b v r h ht hr ih_hr => exact EvalF.if_then stack env p t b v r (((resolve_iff _ _ _).mpr) h) (((truthy_iff _ _).mpr) ht) ih_hr
-    | if_else stack env p t b v r h ht hr ih_hr => exact EvalF.if_else stack env p t b v r (((resolve_iff _ _ _).mpr) h) (((truthy_iff _ _).mpr) ht) ih_hr
-    | if_empty stack env p t v h ht => exact EvalF.if_empty stack env p t v (((resolve_iff _ _ _).mpr) h) (((truthy_iff _ _).mpr) ht)
-    | unless_unresolved stack env p body e h => exact EvalF.unless_unresolved stack env p body e (((resolve_iff _ _ _).mpr) h)
-    | unless_skip stack env p body v h ht => exact EvalF.unless_skip stack env p body v (((resolve_iff _ _ _).mpr) h) (((truthy_iff _ _).mpr) ht)
-    | unless_body stack env p body v r h ht hr ih_hr => exact EvalF.unless_body stack env p body v r (((resolve_iff _ _ _).mpr) h) (((truthy_iff _ _).mpr) ht) ih_hr
-    | each_unresolved stack env p name body e h => exact EvalF.each_unresolved stack env p name body e (((resolve_iff _ _ _).mpr) h)
-    | each_not_array stack env p name body v h hv => exact EvalF.each_not_array stack env p name body v (((resolve_iff _ _ _).mpr) h) hv
-    | each_items stack env p name body items r h hr ih_hr => exact EvalF.each_items stack env p name body items r (((resolve_iff _ _ _).mpr) h) ih_hr
-    | include_cycle stack env name args hc => exact EvalF.include_cycle stack env name args hc
-    | include_missing stack env name args hc hl => exact EvalF.include_missing stack env name args hc (((lookup_iff _ _ _).mpr) hl)
-    | include_syntax stack env name args src hc hl hn => exact EvalF.include_syntax stack env name args src hc (((lookup_iff _ _ _).mpr) hl) (nloads_b hn)
-    | include_args_error stack env name args src body e hc hl hb ha => exact EvalF.include_args_error stack env name args src body e hc (((lookup_iff _ _ _).mpr) hl) (((loadsI_iff _ _).mpr) hb) (((args_iff _ _ _).mpr) ha)
-    | include_ok stack env name args src body bound r hc hl hb ha hr ih_hr => exact EvalF.include_ok stack env name args src body bound r hc (((lookup_iff _ _ _).mpr) hl) (((loadsI_iff _ _).mpr) hb) (((args_iff _ _ _).mpr) ha) ih_hr
-    | nodes_nil stack env => exact EvalF.nodes_nil stack env
-    | nodes_cons_ok stack env n ns a b h1 h2 ih_h1 ih_h2 => exact EvalF.nodes_cons_ok stack env n ns a b ih_h1 ih_h2
-    | nodes_cons_head_error stack env n ns e h ih_h => exact EvalF.nodes_cons_head_error stack env n ns e ih_h
-    | nodes_cons_tail_error stack env n ns a e h1 h2 ih_h1 ih_h2 => exact EvalF.nodes_cons_tail_error stack env n ns a e ih_h1 ih_h2
-    | each_nil stack env name body => exact EvalF.each_nil stack env name body
-    | each_shadow stack env name body it its hb => exact EvalF.each_shadow stack env name body it its (((binds_iff _ _).mpr) hb)
-    | each_cons_ok stack env name body it its a b hb h1 h2 ih_h1 ih_h2 => exact EvalF.each_cons_ok stack env name body it its a b (binds_false_b hb) ih_h1 ih_h2
-    | each_cons_head_error stack env name body it its e hb h1 ih_h1 => exact EvalF.each_cons_head_error stack env name body it its e (binds_false_b hb) ih_h1
-    | each_cons_tail_error stack env name body it its a e hb h1 h2 ih_h1 ih_h2 => exact EvalF.each_cons_tail_error stack env name body it its a e (binds_false_b hb) ih_h1 ih_h2
+    | text stack env st s => exact EvalF.text stack env st s
+    | var_unresolved stack env st p m e h => exact EvalF.var_unresolved stack env st p m e (((resolve_iff _ _ _).mpr) h)
+    | var_ok stack env st p m v s h hs t he hc => (have := (escape_iff s t).mpr he; subst this; exact EvalF.var_ok stack env st p m v s (((resolve_iff _ _ _).mpr) h) (((stringifyWith_iff _ _ _).mpr) hs) hc)
+    | var_context stack env st p m v s h hs t he hc => (have := (escape_iff s t).mpr he; subst this; exact EvalF.var_context stack env st p m v s (((resolve_iff _ _ _).mpr) h) (((stringifyWith_iff _ _ _).mpr) hs) hc)
+    | var_stringify_error stack env st p m v e h hs => exact EvalF.var_stringify_error stack env st p m v e (((resolve_iff _ _ _).mpr) h) (((stringifyWith_iff _ _ _).mpr) hs)
+    | unsecure_unresolved stack env st p e h => exact EvalF.unsecure_unresolved stack env st p e (((resolve_iff _ _ _).mpr) h)
+    | unsecure_ok stack env st p v s h hs => exact EvalF.unsecure_ok stack env st p v s (((resolve_iff _ _ _).mpr) h) (((stringify_iff _ _).mpr) hs)
+    | unsecure_stringify_error stack env st p v e h hs => exact EvalF.unsecure_stringify_error stack env st p v e (((resolve_iff _ _ _).mpr) h) (((stringify_iff _ _).mpr) hs)
+    | if_unresolved stack env st p t b e h => exact EvalF.if_unresolved stack env st p t b e (((resolve_iff _ _ _).mpr) h)
+    | if_then stack env st p t b v r h ht hr ih_hr => exact EvalF.if_then stack env st p t b v r (((resolve_iff _ _ _).mpr) h) (((truthy_iff _ _).mpr) ht) ih_hr
+    | if_else stack env st p t b v r h ht hr ih_hr => exact EvalF.if_else stack env st p t b v r (((resolve_iff _ _ _).mpr) h) (((truthy_iff _ _).mpr) ht) ih_hr
+    | if_empty stack env st p t v h ht => exact EvalF.if_empty stack env st p t v (((resolve_iff _ _ _).mpr) h) (((truthy_iff _ _).mpr) ht)
+    | unless_unresolved stack env st p body e h => exact EvalF.unless_unresolved stack env st p body e (((resolve_iff _ _ _).mpr) h)
+    | unless_skip stack env st p body v h ht => exact EvalF.unless_skip stack env st p body v (((resolve_iff _ _ _).mpr) h) (((truthy_iff _ _).mpr) ht)
+    | unless_body stack env st p body v r h ht hr ih_hr => exact EvalF.unless_body stack env st p body v r (((resolve_iff _ _ _).mpr) h) (((truthy_iff _ _).mpr) ht) ih_hr
+    | each_unresolved stack env st p name body e h => exact EvalF.each_unresolved stack env st p name body e (((resolve_iff _ _ _).mpr) h)
+    | each_not_array stack env st p name body v h hv => exact EvalF.each_not_array stack env st p name body v (((resolve_iff _ _ _).mpr) h) hv
+    | each_items stack env st p name body items r h hr ih_hr => exact EvalF.each_items stack env st p name body items r (((resolve_iff _ _ _).mpr) h) ih_hr
+    | include_cycle stack env st name args hc => exact EvalF.include_cycle stack env st name args hc
+    | include_missing stack env st name args hc hl => exact EvalF.include_missing stack env st name args hc (((lookup_iff _ _ _).mpr) hl)
+    | include_syntax stack env st name args src hc hl hn => exact EvalF.include_syntax stack env st name args src hc (((lookup_iff _ _ _).mpr) hl) (nloads_b hn)
+    | include_args_error stack env st name args src body e hc hl hb ha => exact EvalF.include_args_error stack env st name args src body e hc (((lookup_iff _ _ _).mpr) hl) (((loadsI_iff _ _).mpr) hb) (((args_iff _ _ _).mpr) ha)
+    | include_ok stack env st name args src body bound r hc hl hb ha hr ih_hr => exact EvalF.include_ok stack env st name args src body bound r hc (((lookup_iff _ _ _).mpr) hl) (((loadsI_iff _ _).mpr) hb) (((args_iff _ _ _).mpr) ha) ih_hr
+    | nodes_nil stack env st => exact EvalF.nodes_nil stack env st
+    | nodes_cons_ok stack env st n ns a b h1 h2 ih_h1 ih_h2 => exact EvalF.nodes_cons_ok stack env st n ns a b ih_h1 ih_h2
+    | nodes_cons_head_error stack env st n ns e h ih_h => exact EvalF.nodes_cons_head_error stack env st n ns e ih_h
+    | nodes_cons_tail_error stack env st n ns a e h1 h2 ih_h1 ih_h2 => exact EvalF.nodes_cons_tail_error stack env st n ns a e ih_h1 ih_h2
+    | each_nil stack env st name body => exact EvalF.each_nil stack env st name body
+    | each_shadow stack env st name body it its hb => exact EvalF.each_shadow stack env st name body it its (((binds_iff _ _).mpr) hb)
+    | each_cons_ok stack env st name body it its a b hb h1 h2 ih_h1 ih_h2 => exact EvalF.each_cons_ok stack env st name body it its a b (binds_false_b hb) ih_h1 ih_h2
+    | each_cons_head_error stack env st name body it its e hb h1 ih_h1 => exact EvalF.each_cons_head_error stack env st name body it its e (binds_false_b hb) ih_h1
+    | each_cons_tail_error stack env st name body it its a e hb h1 h2 ih_h1 ih_h2 => exact EvalF.each_cons_tail_error stack env st name body it its a e (binds_false_b hb) ih_h1 ih_h2
 
-theorem eval_iff (ps : List (String × String)) (stack : List String) (env : Env) (j : Judge)
-    (r : Except Error String) : EvalF ps stack env j r ↔ Eval ps stack env j r :=
+theorem eval_iff (ps : List (String × String)) (stack : List String) (env : Env) (st : Html)
+    (j : Judge) (r : Except Error String) : EvalF ps stack env st j r ↔ Eval ps stack env st j r :=
   ⟨eval_forward, eval_backward⟩
 
 theorem renderSpecI_iff (src : String) (data : Value) (ps : List (String × String)) (o : Outcome) :
@@ -174,31 +176,31 @@ theorem renderSpecI_total (src : String) (data : Value) (ps : List (String × St
   ⟨render src data ps, (render_iff_I src data ps _).mp rfl⟩
 
 theorem evalI_deterministic {ps : List (String × String)} {stack : List String} {env : Env}
-    {nodes : List Node} {r1 r2 : Except Error String}
-    (h1 : Eval ps stack env (.nodes nodes) r1) (h2 : Eval ps stack env (.nodes nodes) r2) :
+    {st : Html} {nodes : List Node} {r1 r2 : Except Error String}
+    (h1 : Eval ps stack env st (.nodes nodes) r1) (h2 : Eval ps stack env st (.nodes nodes) r2) :
     r1 = r2 :=
   evalNodes_deterministic (eval_backward h1) (eval_backward h2)
 
 /-- エスケープの安全性（`xss_safe`）：`unsecure` を使わなければ、出力に現れる特殊文字は、
 テンプレートかパーシャルのテキストに書かれたものである。 -/
 theorem xssI_safe (ps : List (String × String)) (hps : PartialsSafe ps)
-    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env j r) :
+    {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
+    (h : Eval ps stack env st j r) :
     JSafe j → ∀ out, r = .ok out → ∀ c ∈ out.toList, isSpecial c = true →
       c ∈ JChars j ∨ PartialChars ps c :=
   xss_safe ps hps (eval_backward h)
 
 /-- 出力の出自（`output_provenance`）。 -/
 theorem provenanceI (ps : List (String × String))
-    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env j r) :
+    {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
+    (h : Eval ps stack env st j r) :
     ∀ out, r = .ok out → ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, SegOk ps j seg :=
   output_provenance ps (eval_backward h)
 
 theorem provenanceI_safe (ps : List (String × String)) (hps : PartialsSafe ps)
-    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
+    {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
+    (h : Eval ps stack env st j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
     ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, (∃ s, seg = .text s ∧ (s ∈ JTexts j ∨ PartialText ps s)) ∨ ∃ s, seg = .esc s :=
   output_provenance_safe ps hps (eval_backward h) hj out hr

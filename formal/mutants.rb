@@ -92,18 +92,18 @@ mut 'escape.html', 'Natsuzora/Eval.lean', %q(| '\'' => "&#39;"), %q(| '\'' => "'
 mut 'escape.html', 'Natsuzora/Eval.lean', %q(| '&' => "&amp;"), %q(| '&' => "&"), '`&` をエスケープしない'
 mut 'unsecure.raw', 'Natsuzora/Eval.lean', '| .unsecure p => do (← env.resolve p).stringify',
     '| .unsecure p => do escape <$> (← env.resolve p).stringify', '`unsecure` もエスケープする'
-mut 'unsecure.no-raw-data', 'Natsuzora/Eval.lean', '| .var p m => do escape <$> (stringifyWith m (← env.resolve p))',
-    '| .var p m => do (stringifyWith m (← env.resolve p))', '変数展開をエスケープしない'
+mut 'unsecure.no-raw-data', 'Natsuzora/Eval.lean', '| .var p m => do ctxCheck st (escape (← stringifyWith m (← env.resolve p)))',
+    '| .var p m => do ctxCheck st (← stringifyWith m (← env.resolve p))', '変数展開をエスケープしない'
 
 # --- 真偽判定と制御構文 ---
 mut 'truthy.table', 'Natsuzora/Value.lean', '| .str s => !s.isEmpty', '| .str s => !s.isEmpty && s != "0"', '文字列 "0" を偽にする'
 mut 'truthy.table', 'Natsuzora/Value.lean', '| .int i => i != 0', '| .int i => true', '整数 0 を真にする'
-mut 'if.branch', 'Natsuzora/Eval.lean', '| some b => renderNodes inc env b', '| some b => pure ""', 'else 節を評価しない'
-mut 'unless.body', 'Natsuzora/Eval.lean', 'if (← env.resolve p).truthy then pure "" else renderNodes inc env body',
-    'if (← env.resolve p).truthy then renderNodes inc env body else pure ""', 'unless の向きを逆にする'
-mut 'each.array-only', 'Natsuzora/Eval.lean', "pure (String.join outs)\n      | _ => throw .type", "pure (String.join outs)\n      | _ => pure \"\"",
+mut 'if.branch', 'Natsuzora/Eval.lean', '| some b => renderNodes inc env st b', '| some b => pure ""', 'else 節を評価しない'
+mut 'unless.body', 'Natsuzora/Eval.lean', 'if (← env.resolve p).truthy then pure "" else renderNodes inc env st body',
+    'if (← env.resolve p).truthy then renderNodes inc env st body else pure ""', 'unless の向きを逆にする'
+mut 'each.array-only', 'Natsuzora/Eval.lean', "env name st items\n      | _ => throw .type", "env name st items\n      | _ => pure \"\"",
     '配列でない値を黙って空にする'
-mut 'each.order', 'Natsuzora/Eval.lean', 'let outs ← items.mapM fun it => do', 'let outs ← items.reverse.mapM fun it => do', '反復の順を逆にする'
+mut 'each.order', 'Natsuzora/Eval.lean', "env name st items\n", "env name st items.reverse\n", '反復の順を逆にする'
 mut 'each.shadowing', 'Natsuzora/Eval.lean', 'if env.binds name then throw .shadowing', 'if false then throw .shadowing',
     'シャドーイングを検査しない'
 mut 'each.shadowing', 'Natsuzora/Eval.lean', '(assoc name env.root).isSome || env.scopes.any', 'false || env.scopes.any',
@@ -132,8 +132,8 @@ mut 'include.missing', 'Natsuzora/Eval.lean', 'let some src := partials.lookup n
     'let some src := partials.lookup name | pure ""', 'パーシャルがなくても空にする'
 mut 'include.syntax-at-eval', 'Natsuzora/Eval.lean', 'let some body := parse items | throw .parse', 'let some body := parse items | pure ""',
     'パーシャルの構文エラーを黙って空にする'
-mut 'include.lazy', 'Natsuzora/Eval.lean', 'else match renderLevel partials (partials.length + 1) [] { root := kvs } nodes with',
-    'else if partials.any (fun p => match tokenize p.2 with | .error _ => true | .ok t => (parse (applyTrim t)).isNone) then .error .parse else match renderLevel partials (partials.length + 1) [] { root := kvs } nodes with',
+mut 'include.lazy', 'Natsuzora/Eval.lean', 'else match renderLevel partials (partials.length + 1) [] { root := kvs } .data nodes with',
+    'else if partials.any (fun p => match tokenize p.2 with | .error _ => true | .ok t => (parse (applyTrim t)).isNone) then .error .parse else match renderLevel partials (partials.length + 1) [] { root := kvs } .data nodes with',
     '評価しない分岐のパーシャルまで、先に解析する'
 mut 'include.invalid-utf8-partial', 'Natsuzora/Run.lean', '| none => "{["', '| none => ""', '無効な UTF-8 のパーシャルを空にする'
 mut 'include.eval-order', 'Natsuzora/Eval.lean',
@@ -142,8 +142,8 @@ mut 'include.eval-order', 'Natsuzora/Eval.lean',
     '引数の評価を、パーシャルの読み込みより先にする'
 mut 'include.args-order', 'Natsuzora/Eval.lean', 'let bound ← args.mapM fun (k, p) => do pure (k, ← env.resolve p)',
     'let bound ← args.reverse.mapM fun (k, p) => do pure (k, ← env.resolve p)', '引数を右から評価する'
-mut 'include.scope', 'Natsuzora/Eval.lean', 'recur (name :: stack) { env with scopes := bound :: env.scopes } body',
-    'recur (name :: stack) { env with scopes := [bound] } body', '呼び出し元のスコープを隠す'
+mut 'include.scope', 'Natsuzora/Eval.lean', 'recur (name :: stack) { env with scopes := bound :: env.scopes } st body',
+    'recur (name :: stack) { env with scopes := [bound] } st body', '呼び出し元のスコープを隠す'
 mut 'include.arg-shadow', 'Natsuzora/Eval.lean', 'let bound ← args.mapM fun (k, p) => do pure (k, ← env.resolve p)',
     'let bound ← args.mapM fun (k, p) => do pure (k, ← (if env.binds k then throw .shadowing else env.resolve p))',
     '引数名の重なりをシャドーイングにする'
@@ -155,8 +155,47 @@ mut 'error.order', 'Natsuzora/Eval.lean',
     "  match tokenize source with\n  | .error e => .error e\n  | .ok toks =>\n    match parse (applyTrim toks) with\n    | none => .error .parse\n    | some nodes =>",
     "  if !data.validRoot then .error .type else\n  match tokenize source with\n  | .error e => .error e\n  | .ok toks =>\n    match parse (applyTrim toks) with\n    | none => .error .parse\n    | some nodes =>",
     '入力データの検査を、構文解析より先にする'
-mut 'error.node-order', 'Natsuzora/Eval.lean', "      let a ← renderNode inc env n\n      let b ← renderNodes inc env ns",
-    "      let b ← renderNodes inc env ns\n      let a ← renderNode inc env n", '節点の列の後ろを先に評価する'
+mut 'error.node-order', 'Natsuzora/Eval.lean', "      let a ← renderNode inc env st n\n      let b ← renderNodes inc env (htmlFeed st a) ns",
+    "      let b ← renderNodes inc env st ns\n      let a ← renderNode inc env st n", '節点の列の後ろを先に評価する'
+
+# --- 出力の文脈 ---
+mut 'context.track', 'Natsuzora/Eval.lean', 'let b ← renderNodes inc env (htmlFeed st a) ns', 'let b ← renderNodes inc env st ns',
+    '節点の出力を読まずに、次の節点を同じ文脈で評価する'
+mut 'context.track', 'Natsuzora/Eval.lean', 'let b ← eachLoop f env name (htmlFeed st a) its', 'let b ← eachLoop f env name st its',
+    '反復の出力を読まずに、次の反復を同じ文脈で評価する'
+mut 'context.track', 'Natsuzora/Eval.lean', 'recur (name :: stack) { env with scopes := bound :: env.scopes } st body',
+    'recur (name :: stack) { env with scopes := bound :: env.scopes } .data body', 'パーシャルをテキストの文脈から評価する'
+mut 'context.states', 'Natsuzora/Spec/Html.lean', "  | .data, c => if c == '<' then .tagOpen else .data", "  | .data, _ => .data",
+    'テキストの `<` でタグを始めない'
+mut 'context.states', 'Natsuzora/Spec/Html.lean', "  | .bogus, c => if c == '>' then .data else .bogus", "  | .bogus, _ => .bogus",
+    '`<!DOCTYPE` などが閉じない'
+mut 'context.states', 'Natsuzora/Spec/Html.lean', "  | 4 => if c == '>' then .data else if c == '!' then .comment 5",
+    "  | 4 => if c == '>' then .comment 2 else if c == '!' then .comment 5", 'コメントが `-->` で閉じない'
+mut 'context.raw-text', 'Natsuzora/Spec/Html.lean', '["script", "style", "textarea",', '["style", "textarea",',
+    '`script` の中身をタグとして読む'
+mut 'context.raw-text', 'Natsuzora/Spec/Html.lean', "if lowerAscii c == pat.getD k ' '", "if c == pat.getD k ' '",
+    '生テキストの終了タグの大文字と小文字を区別する'
+mut 'context.url-prefix', 'Natsuzora/Spec/Html.lean', 'else if pre.length < 11 then pre ++ [lowerAscii c]', 'else if pre.length < 11 then pre ++ [c]',
+    '値の接頭辞を小文字にしない'
+mut 'context.url-prefix', 'Natsuzora/Spec/Html.lean', "  if c == '\\t' || c == '\\n' || c == '\\r' then pre", "  if c == '\\n' || c == '\\r' then pre",
+    '値の中のタブを捨てない'
+mut 'context.var', 'Natsuzora/Eval.lean', '| .var p m => do ctxCheck st (escape', '| .var p m => do pure (escape',
+    '変数展開を検査しない'
+mut 'context.var', 'Natsuzora/Spec/Html.lean', '  | .data | .bogus | .comment _ | .raw _ _ => true', '  | .data | .bogus | .raw _ _ => true',
+    'コメントの中の変数展開を拒む'
+mut 'context.forbidden-attr', 'Natsuzora/Spec/Html.lean', "(n.take 2 == ['o', 'n']) ||", "false ||",
+    'イベントハンドラの属性を許す'
+mut 'context.forbidden-attr', 'Natsuzora/Spec/Html.lean', '["srcdoc", "to", "from", "values", "by"]', '["to", "from", "values", "by"]',
+    '`srcdoc` を許す'
+mut 'context.url', 'Natsuzora/Spec/Html.lean', '["javascript:", "vbscript:", "data:"]', '["vbscript:", "data:"]',
+    '`javascript:` を危険なスキームとしない'
+mut 'context.url', 'Natsuzora/Spec/Html.lean', '(!urlAttr n || dangerousUrl pre || !dangerousUrl', '(!urlAttr n || !dangerousUrl',
+    'テンプレートに書いたスキームも、展開のあとで拒む'
+mut 'context.url', 'Natsuzora/Spec/Html.lean', '"formaction", "href",', '"formaction",', '`href` を URL の属性としない'
+mut 'context.in-tag', 'Natsuzora/Spec/Html.lean', "      (!urlAttr n || dangerousUrl pre || !dangerousUrl (t.toList.foldl urlPush pre))\n  | _ => false",
+    "      (!urlAttr n || dangerousUrl pre || !dangerousUrl (t.toList.foldl urlPush pre))\n  | _ => true", 'タグの中の、引用符の外の変数展開を許す'
+mut 'context.unsecure', 'Natsuzora/Eval.lean', '| .unsecure p => do (← env.resolve p).stringify', '| .unsecure p => do ctxCheck st (← (← env.resolve p).stringify)',
+    '`unsecure` の出力も検査する'
 
 # 実装の変異で破れない規則（理由つき）
 NO_MUTANT = {

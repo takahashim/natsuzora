@@ -93,7 +93,15 @@ impl Template {
         match node {
             AstNode::Variable(n) => {
                 let value = seen.resolve(&n.path, n.location);
-                Some(value.and_then(|v| stringify(v, n.modifier).map(drop)).err()?)
+                match value.and_then(|v| stringify(v, n.modifier).map(drop)) {
+                    Err(e) => Some(e),
+                    // The value has text: it is where it is output that fails.
+                    Ok(()) if kind == Error::Context => Some(NatsuzoraError::ContextError {
+                        message: crate::error::CONTEXT_MESSAGE.to_string(),
+                        location: n.location,
+                    }),
+                    Ok(()) => None,
+                }
             }
             AstNode::Unsecure(n) => {
                 let value = seen.resolve(&n.path, n.location);

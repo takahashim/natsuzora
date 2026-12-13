@@ -1,5 +1,6 @@
 import Natsuzora.Parser
 import Natsuzora.Value
+import Natsuzora.Spec.Html
 
 /-! 評価（spec.md §4.4〜§4.5、§5）と、全体の入口 `render`。
 
@@ -55,37 +56,48 @@ def stringifyWith : Modifier → Value → Except Error String
   | .required, .str "" => throw .type
   | .required, v => v.stringify
 
-/-- 評価の中で `include` を処理する関数。呼び出し側の環境、名前、引数を受け取り、出力を返す。 -/
-abbrev IncludeFn := Env → String → List (String × Path) → Except Error String
+/-- 評価の中で `include` を処理する関数。呼び出し側の環境、出力の文脈、名前、引数を受け取り、出力を返す。 -/
+abbrev IncludeFn := Env → Html → String → List (String × Path) → Except Error String
+
+/-- §4.5.2 `each` の反復。`f` は、反復変数を束縛した環境と出力の文脈で、本体を評価する関数。
+反復ごとに、反復変数が見えている名前と重ならないかを検査する（§5.2）。 -/
+def eachLoop (f : Env → Html → Except Error String) (env : Env) (name : String) :
+    Html → List Value → Except Error String
+  | _, [] => pure ""
+  | st, it :: its => do
+    if env.binds name then throw .shadowing
+    let a ← f { env with scopes := [(name, it)] :: env.scopes } st
+    let b ← eachLoop f env name (htmlFeed st a) its
+    pure (a ++ b)
+
+/-- §4.4、§4.7：エスケープした文字列を、出力の文脈で検査する。 -/
+def ctxCheck (st : Html) (t : String) : Except Error String :=
+  if varCtxOk st t then pure t else throw .context
 
 mutual
-  def renderNodes (inc : IncludeFn) (env : Env) : List Node → Except Error String
+  def renderNodes (inc : IncludeFn) (env : Env) (st : Html) : List Node → Except Error String
     | [] => pure ""
     | n :: ns => do
-      let a ← renderNode inc env n
-      let b ← renderNodes inc env ns
+      let a ← renderNode inc env st n
+      let b ← renderNodes inc env (htmlFeed st a) ns
       pure (a ++ b)
 
-  def renderNode (inc : IncludeFn) (env : Env) : Node → Except Error String
+  def renderNode (inc : IncludeFn) (env : Env) (st : Html) : Node → Except Error String
     | .text s => pure s
-    | .var p m => do escape <$> (stringifyWith m (← env.resolve p))
+    | .var p m => do ctxCheck st (escape (← stringifyWith m (← env.resolve p)))
     | .unsecure p => do (← env.resolve p).stringify
     | .ifN p t e => do
-      if (← env.resolve p).truthy then renderNodes inc env t
+      if (← env.resolve p).truthy then renderNodes inc env st t
       else match e with
-        | some b => renderNodes inc env b
+        | some b => renderNodes inc env st b
         | none => pure ""
     | .unlessN p body => do
-      if (← env.resolve p).truthy then pure "" else renderNodes inc env body
+      if (← env.resolve p).truthy then pure "" else renderNodes inc env st body
     | .eachN p name body => do
       match ← env.resolve p with
-      | .arr items =>
-        let outs ← items.mapM fun it => do
-          if env.binds name then throw .shadowing
-          renderNodes inc { env with scopes := [(name, it)] :: env.scopes } body
-        pure (String.join outs)
+      | .arr items => eachLoop (fun e s => renderNodes inc e s body) env name st items
       | _ => throw .type
-    | .includeN name args => inc env name args
+    | .includeN name args => inc env st name args
 end
 
 /-- §4.6：`include` を 1 つ評価する。`recur` は、パーシャルの本体を、呼び出し中の名前の
@@ -99,8 +111,8 @@ end
 5. 引数だけを束縛した新しいスコープを、呼び出し元のスコープの上に積んで本体を評価する。
    この束縛では、シャドーイングを検査しない（§5.2）。 -/
 def includeStep (partials : List (String × String))
-    (recur : List String → Env → List Node → Except Error String) (stack : List String) :
-    IncludeFn := fun env name args => do
+    (recur : List String → Env → Html → List Node → Except Error String) (stack : List String) :
+    IncludeFn := fun env st name args => do
   if stack.contains name then throw .include
   let some src := partials.lookup name | throw .include
   let items ← match tokenize src with
@@ -108,15 +120,15 @@ def includeStep (partials : List (String × String))
     | .ok toks => pure (applyTrim toks)
   let some body := parse items | throw .parse
   let bound ← args.mapM fun (k, p) => do pure (k, ← env.resolve p)
-  recur (name :: stack) { env with scopes := bound :: env.scopes } body
+  recur (name :: stack) { env with scopes := bound :: env.scopes } st body
 
 /-- `fuel` は入れ子の深さの上限で、呼び出し中の名前が重ならないことから、パーシャルの数に
 1 を足せば足りる（`renderLevel_fuel_stable`）。 -/
 def renderLevel (partials : List (String × String)) :
-    Nat → List String → Env → List Node → Except Error String
-  | 0, _, _, _ => throw .include
-  | n + 1, stack, env, nodes =>
-    renderNodes (includeStep partials (fun st e ns => renderLevel partials n st e ns) stack) env nodes
+    Nat → List String → Env → Html → List Node → Except Error String
+  | 0, _, _, _, _ => throw .include
+  | n + 1, stack, env, st, nodes =>
+    renderNodes (includeStep partials (fun sk e h ns => renderLevel partials n sk e h ns) stack) env st nodes
 
 def render (source : String) (data : Value) (partials : List (String × String) := []) : Outcome :=
   match tokenize source with
@@ -128,7 +140,7 @@ def render (source : String) (data : Value) (partials : List (String × String) 
       match data with
       | .obj kvs =>
         if !data.validRoot then .error .type
-        else match renderLevel partials (partials.length + 1) [] { root := kvs } nodes with
+        else match renderLevel partials (partials.length + 1) [] { root := kvs } .data nodes with
           | .ok out => .ok out
           | .error e => .error e
       | _ => .error .type

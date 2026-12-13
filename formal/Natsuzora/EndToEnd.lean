@@ -100,8 +100,8 @@ theorem render_plain (s : String) (hne : s ≠ "") (hno : ∀ p q, s.toList ≠ 
     simp only [Value.validRoot] at hv
     have hv' : (Value.obj kvs).validRoot = true := hv
     simp only [hv', Bool.not_true, ite_false, Bool.false_eq_true]
-    have := renderNodes_texts (includeStep ps (fun st e ns => renderLevel ps (ps.length) st e ns) [])
-      { root := kvs } [s]
+    have := renderNodes_texts (includeStep ps (fun sk e h ns => renderLevel ps (ps.length) sk e h ns) [])
+      { root := kvs } .data [s]
     simp only [List.map_cons, List.map_nil] at this
     simp only [renderLevel]
     rw [this]

@@ -34,4 +34,6 @@ module Natsuzora
   class IncludeError < RenderError; end
 
   class ShadowingError < RenderError; end
+
+  class ContextError < RenderError; end
 end

@@ -10,5 +10,6 @@ def Error.name : Error → String
   | .type => "TypeError"
   | .shadowing => "ShadowingError"
   | .include => "IncludeError"
+  | .context => "ContextError"
 
 end Natsuzora

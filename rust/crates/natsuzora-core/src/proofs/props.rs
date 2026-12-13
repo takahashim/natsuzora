@@ -12,6 +12,8 @@ use crate::data::*;
 #[cfg(verus_only)]
 use crate::eval::*;
 #[cfg(verus_only)]
+use crate::html::*;
+#[cfg(verus_only)]
 use crate::lex::*;
 #[cfg(verus_only)]
 use crate::parse::parse_source;
@@ -29,9 +31,9 @@ broadcast use {vstd::std_specs::vec::group_vec_axioms, vstd::seq::group_seq_lemm
 
 /// `eval_first_error`: if the first node fails, that is the result, whatever
 /// the nodes after it are.
-pub proof fn eval_first_error(env: Env, n: SNode, ns: SNodes, e: Error)
-    requires eval_node(env, n) == Err::<Seq<char>, Error>(e),
-    ensures eval_nodes(env, SNodes::Cons(Box::new(n), Box::new(ns))) == Err::<Seq<char>, Error>(e),
+pub proof fn eval_first_error(env: Env, st: SHtml, n: SNode, ns: SNodes, e: Error)
+    requires eval_node(env, st, n) == Err::<Seq<char>, Error>(e),
+    ensures eval_nodes(env, st, SNodes::Cons(Box::new(n), Box::new(ns))) == Err::<Seq<char>, Error>(e),
 {
     reveal_with_fuel(eval_nodes, 2);
 }
@@ -39,12 +41,13 @@ pub proof fn eval_first_error(env: Env, n: SNode, ns: SNodes, e: Error)
 /// `evalNodes_cons_inv`: the evaluation of a list splits at its first node:
 /// the first node's error, or its output followed by the rest's result. The
 /// rest is evaluated in the same environment, so what the first node binds
-/// (an `each` variable, the arguments of an `include`) is not seen by it.
-pub proof fn eval_nodes_cons(env: Env, n: SNode, ns: SNodes)
+/// (an `each` variable, the arguments of an `include`) is not seen by it, and
+/// in the context the first node's output leaves.
+pub proof fn eval_nodes_cons(env: Env, st: SHtml, n: SNode, ns: SNodes)
     ensures
-        eval_nodes(env, SNodes::Cons(Box::new(n), Box::new(ns))) == match eval_node(env, n) {
+        eval_nodes(env, st, SNodes::Cons(Box::new(n), Box::new(ns))) == match eval_node(env, st, n) {
             Err(e) => Err::<Seq<char>, Error>(e),
-            Ok(a) => match eval_nodes(env, ns) {
+            Ok(a) => match eval_nodes(env, html_feed(st, a), ns) {
                 Err(e) => Err::<Seq<char>, Error>(e),
                 Ok(b) => Ok(a + b),
             },
@@ -64,12 +67,13 @@ pub open spec fn snodes_append(a: SNodes, b: SNodes) -> SNodes
 }
 
 /// `evalNodes_append`: the evaluation of two lists in a row is the first's,
-/// then the second's; if the first fails the second is not evaluated.
-pub proof fn eval_nodes_append(env: Env, a: SNodes, b: SNodes)
+/// then the second's, in the context the first's output leaves; if the first
+/// fails the second is not evaluated.
+pub proof fn eval_nodes_append(env: Env, st: SHtml, a: SNodes, b: SNodes)
     ensures
-        eval_nodes(env, snodes_append(a, b)) == match eval_nodes(env, a) {
+        eval_nodes(env, st, snodes_append(a, b)) == match eval_nodes(env, st, a) {
             Err(e) => Err::<Seq<char>, Error>(e),
-            Ok(x) => match eval_nodes(env, b) {
+            Ok(x) => match eval_nodes(env, html_feed(st, x), b) {
                 Err(e) => Err::<Seq<char>, Error>(e),
                 Ok(y) => Ok(x + y),
             },
@@ -80,15 +84,17 @@ pub proof fn eval_nodes_append(env: Env, a: SNodes, b: SNodes)
     reveal_with_fuel(snodes_append, 2);
     match a {
         SNodes::Nil => {
-            if let Ok(y) = eval_nodes(env, b) {
+            assert(html_feed(st, Seq::<char>::empty()) == st);
+            if let Ok(y) = eval_nodes(env, st, b) {
                 assert(Seq::<char>::empty() + y =~= y);
             }
         }
         SNodes::Cons(h, t) => {
-            eval_nodes_append(env, *t, b);
-            if let Ok(x1) = eval_node(env, *h) {
-                if let Ok(x2) = eval_nodes(env, *t) {
-                    if let Ok(y) = eval_nodes(env, b) {
+            if let Ok(x1) = eval_node(env, st, *h) {
+                eval_nodes_append(env, html_feed(st, x1), *t, b);
+                if let Ok(x2) = eval_nodes(env, html_feed(st, x1), *t) {
+                    lemma_html_feed_append(st, x1, x2);
+                    if let Ok(y) = eval_nodes(env, html_feed(st, x1 + x2), b) {
                         assert(x1 + (x2 + y) =~= (x1 + x2) + y);
                     }
                 }
@@ -101,14 +107,14 @@ pub proof fn eval_nodes_append(env: Env, a: SNodes, b: SNodes)
 
 /// `if_unless_dual`: for the same value, `if` (with no `else`) and `unless`
 /// swap the body's result and the empty output.
-pub proof fn if_unless_dual(env: Env, p: Seq<Seq<char>>, v: Value, body: SNodes)
+pub proof fn if_unless_dual(env: Env, st: SHtml, p: Seq<Seq<char>>, v: Value, body: SNodes)
     requires resolve(env, p) == Ok::<Value, Error>(v),
     ensures
-        truthy(v) ==> eval_node(env, SNode::If(p, Box::new(body), None)) == eval_nodes(env, body)
-            && eval_node(env, SNode::Unless(p, Box::new(body))) == Ok::<Seq<char>, Error>(Seq::empty()),
-        !truthy(v) ==> eval_node(env, SNode::If(p, Box::new(body), None))
+        truthy(v) ==> eval_node(env, st, SNode::If(p, Box::new(body), None)) == eval_nodes(env, st, body)
+            && eval_node(env, st, SNode::Unless(p, Box::new(body))) == Ok::<Seq<char>, Error>(Seq::empty()),
+        !truthy(v) ==> eval_node(env, st, SNode::If(p, Box::new(body), None))
                 == Ok::<Seq<char>, Error>(Seq::empty())
-            && eval_node(env, SNode::Unless(p, Box::new(body))) == eval_nodes(env, body),
+            && eval_node(env, st, SNode::Unless(p, Box::new(body))) == eval_nodes(env, st, body),
 {
     reveal_with_fuel(eval_node, 2);
 }
@@ -120,6 +126,7 @@ pub proof fn if_unless_dual(env: Env, p: Seq<Seq<char>>, v: Value, body: SNodes)
 /// evaluated.
 pub proof fn each_first_error(
     env: Env,
+    st: SHtml,
     name: Seq<char>,
     body: SNodes,
     items: Seq<Value>,
@@ -130,9 +137,9 @@ pub proof fn each_first_error(
     requires
         0 <= i < items.len(),
         !binds(env, name),
-        eval_nodes(Env { scopes: env.scopes.push((name, items[i])), ..env }, body)
+        eval_nodes(Env { scopes: env.scopes.push((name, items[i])), ..env }, html_feed(st, acc), body)
             == Err::<Seq<char>, Error>(e),
-    ensures eval_each(env, name, body, items, i, acc) == Err::<Seq<char>, Error>(e),
+    ensures eval_each(env, st, name, body, items, i, acc) == Err::<Seq<char>, Error>(e),
 {
     reveal_with_fuel(eval_each, 2);
 }
@@ -194,9 +201,9 @@ pub proof fn lemma_find_last_arg(
 /// scope: an `include` that binds one twice is a syntax error, before anything
 /// is looked up (the parser refuses it as well, so this is only for a tree that
 /// was not built by the parser).
-pub proof fn include_duplicate_args_error(env: Env, name: Seq<char>, args: Seq<(Seq<char>, Seq<Seq<char>>)>)
+pub proof fn include_duplicate_args_error(env: Env, st: SHtml, name: Seq<char>, args: Seq<(Seq<char>, Seq<Seq<char>>)>)
     requires !keys_distinct(args),
-    ensures eval_node(env, SNode::Include(name, args)) == Err::<Seq<char>, Error>(Error::Parse),
+    ensures eval_node(env, st, SNode::Include(name, args)) == Err::<Seq<char>, Error>(Error::Parse),
 {
     reveal_with_fuel(eval_node, 2);
 }
@@ -243,7 +250,7 @@ pub open spec fn render_spec(
         Ok(n) => if !root_ok(data) {
             Err(Error::Type)
         } else {
-            eval_nodes(start_env(root_of(data), pparse_seq(ps)), n)
+            eval_nodes(start_env(root_of(data), pparse_seq(ps)), SHtml::Data, n)
         },
     }
 }
@@ -288,7 +295,7 @@ pub proof fn render_parse_error_cases(src: Seq<char>, data: Value, ps: Seq<(Seq<
         parse_source(src) is Err
             || (exists|n: SNodes| parse_source(src) == Ok::<SNodes, Error>(n)
                 && root_ok(data)
-                && eval_nodes(start_env(root_of(data), pparse_seq(ps)), n)
+                && eval_nodes(start_env(root_of(data), pparse_seq(ps)), SHtml::Data, n)
                     == Err::<Seq<char>, Error>(Error::Parse)),
 {
     if let Ok(n) = parse_source(src) {
@@ -305,16 +312,18 @@ pub proof fn render_data_error(src: Seq<char>, data: Value, ps: Seq<(Seq<char>, 
 {
 }
 
-/// `render_eval_error`: an undefined variable, a shadowing, or an include error
-/// comes only from the evaluation, after the template reads and the data is fit.
+/// `render_eval_error`: an undefined variable, a shadowing, an include error or
+/// a context error comes only from the evaluation, after the template reads and
+/// the data is fit.
 pub proof fn render_eval_error(src: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<char>)>, e: Error)
     requires
-        e == Error::UndefinedVariable || e == Error::Shadowing || e == Error::Include,
+        e == Error::UndefinedVariable || e == Error::Shadowing || e == Error::Include
+            || e == Error::Context,
         render_spec(src, data, ps) == Err::<Seq<char>, Error>(e),
     ensures
         exists|n: SNodes| parse_source(src) == Ok::<SNodes, Error>(n)
             && root_ok(data)
-            && eval_nodes(start_env(root_of(data), pparse_seq(ps)), n) == Err::<Seq<char>, Error>(e),
+            && eval_nodes(start_env(root_of(data), pparse_seq(ps)), SHtml::Data, n) == Err::<Seq<char>, Error>(e),
 {
     match parse_source(src) {
         Ok(n) => {

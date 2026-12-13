@@ -52,24 +52,24 @@ theorem render_total (src : String) (data : Value) (ps : List (String × String)
 
 /-- `unsecure` を使わなければ、出力の `<`、`>`、`"`、`'` は、テンプレートかパーシャルのテキストに書かれたもの。 -/
 theorem render_xss_safe (ps : List (String × String)) (hps : PartialsSafe ps)
-    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env j r) :
+    {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
+    (h : Eval ps stack env st j r) :
     JSafe j → ∀ out, r = .ok out → ∀ c ∈ out.toList, isSpecial c = true →
       c ∈ JChars j ∨ PartialChars ps c :=
   xssI_safe ps hps h
 
 /-- 出力は、テキスト、エスケープしたデータ、`unsecure` が出力するデータの連結。 -/
 theorem render_provenance (ps : List (String × String))
-    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env j r) :
+    {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
+    (h : Eval ps stack env st j r) :
     ∀ out, r = .ok out → ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, SegOk ps j seg :=
   provenanceI ps h
 
 /-- `unsecure` を使わなければ、データがそのまま入る部品は存在しない。 -/
 theorem render_provenance_safe (ps : List (String × String)) (hps : PartialsSafe ps)
-    {stack : List String} {env : Env} {j : Judge} {r : Except Error String}
-    (h : Eval ps stack env j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
+    {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
+    (h : Eval ps stack env st j r) (hj : JSafe j) (out : String) (hr : r = .ok out) :
     ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, (∃ s, seg = .text s ∧ (s ∈ JTexts j ∨ PartialText ps s)) ∨ ∃ s, seg = .esc s :=
   provenanceI_safe ps hps h hj out hr

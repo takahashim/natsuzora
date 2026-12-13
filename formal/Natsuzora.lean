@@ -5,6 +5,7 @@ import Natsuzora.Spec.Lex
 import Natsuzora.Spec.Trim
 import Natsuzora.Spec.Grammar
 import Natsuzora.Spec.Prim
+import Natsuzora.Spec.Html
 import Natsuzora.Spec.Eval
 import Natsuzora.Spec.Render
 import Natsuzora.Spec.Bnf

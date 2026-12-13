@@ -6,6 +6,8 @@
 use crate::args::keys_distinct;
 #[cfg(verus_only)]
 use crate::text::*;
+#[cfg(verus_only)]
+use crate::html::*;
 use crate::types::*;
 use vstd::prelude::*;
 
@@ -260,8 +262,8 @@ pub open spec fn plain(v: Value) -> Result<Seq<char>, Error> {
     }
 }
 
-/// `Eval` for one node.
-pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
+/// `Eval` for one node, output in the context `st`.
+pub open spec fn eval_node(env: Env, st: SHtml, n: SNode) -> Result<Seq<char>, Error>
     decreases remaining(env.partials, env.stack), n, 2int,
 {
     match n {
@@ -270,7 +272,11 @@ pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
             Err(e) => Err(e),
             Ok(v) => match stringify(m, v) {
                 Err(e) => Err(e),
-                Ok(s) => Ok(escape_seq(s)),
+                Ok(s) => if var_ctx_ok(st, escape_seq(s)) {
+                    Ok(escape_seq(s))
+                } else {
+                    Err(Error::Context)
+                },
             },
         },
         SNode::Unsecure(p) => match resolve(env, p) {
@@ -280,21 +286,21 @@ pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
         SNode::If(p, t, e) => match resolve(env, p) {
             Err(er) => Err(er),
             Ok(v) => if truthy(v) {
-                eval_nodes(env, *t)
+                eval_nodes(env, st, *t)
             } else {
                 match e {
-                    Some(b) => eval_nodes(env, *b),
+                    Some(b) => eval_nodes(env, st, *b),
                     None => Ok(Seq::empty()),
                 }
             },
         },
         SNode::Unless(p, b) => match resolve(env, p) {
             Err(er) => Err(er),
-            Ok(v) => if truthy(v) { Ok(Seq::empty()) } else { eval_nodes(env, *b) },
+            Ok(v) => if truthy(v) { Ok(Seq::empty()) } else { eval_nodes(env, st, *b) },
         },
         SNode::Each(p, name, b) => match resolve(env, p) {
             Err(er) => Err(er),
-            Ok(Value::Arr(xs)) => eval_each(env, name, *b, xs@, 0, Seq::empty()),
+            Ok(Value::Arr(xs)) => eval_each(env, st, name, *b, xs@, 0, Seq::empty()),
             Ok(_) => Err(Error::Type),
         },
         // The arguments of an `include` are one scope, and a name is bound once in
@@ -321,6 +327,7 @@ pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
                                 stack: env.stack.push(name),
                                 ..env
                             },
+                            st,
                             body,
                         )
                     },
@@ -330,15 +337,16 @@ pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
     }
 }
 
-/// `Eval` for a list of nodes: left to right, stopping at the first error.
-pub open spec fn eval_nodes(env: Env, ns: SNodes) -> Result<Seq<char>, Error>
+/// `Eval` for a list of nodes: left to right, each in the context the
+/// output before it leaves, stopping at the first error.
+pub open spec fn eval_nodes(env: Env, st: SHtml, ns: SNodes) -> Result<Seq<char>, Error>
     decreases remaining(env.partials, env.stack), ns, 0int,
 {
     match ns {
         SNodes::Nil => Ok(Seq::empty()),
-        SNodes::Cons(h, t) => match eval_node(env, *h) {
+        SNodes::Cons(h, t) => match eval_node(env, st, *h) {
             Err(e) => Err(e),
-            Ok(a) => match eval_nodes(env, *t) {
+            Ok(a) => match eval_nodes(env, html_feed(st, a), *t) {
                 Err(e) => Err(e),
                 Ok(b) => Ok(a + b),
             },
@@ -348,9 +356,11 @@ pub open spec fn eval_nodes(env: Env, ns: SNodes) -> Result<Seq<char>, Error>
 
 /// `Eval` for the iterations of `each` from item `i`, with the output
 /// of the earlier iterations in `acc`. A name that is already visible
-/// is a shadowing error before the body (`each_shadow`).
+/// is a shadowing error before the body (`each_shadow`). An iteration is
+/// output in the context `st` leaves after the earlier ones.
 pub open spec fn eval_each<'a>(
     env: Env,
+    st: SHtml,
     name: Seq<char>,
     body: SNodes,
     items: Seq<Value<'a>>,
@@ -365,9 +375,9 @@ pub open spec fn eval_each<'a>(
         Err(Error::Shadowing)
     } else {
         let inner = Env { scopes: env.scopes.push((name, items[i])), ..env };
-        match eval_nodes(inner, body) {
+        match eval_nodes(inner, html_feed(st, acc), body) {
             Err(e) => Err(e),
-            Ok(a) => eval_each(env, name, body, items, i + 1, acc + a),
+            Ok(a) => eval_each(env, st, name, body, items, i + 1, acc + a),
         }
     }
 }
@@ -375,23 +385,23 @@ pub open spec fn eval_each<'a>(
 /// `eval_nodes`, with the output of the nodes before `ns` in `acc`: the
 /// executable code goes along the list node by node (a long list must not use
 /// a stack frame for each node), and this is the state it is in.
-pub open spec fn eval_nodes_from(env: Env, ns: SNodes, acc: Seq<char>) -> Result<Seq<char>, Error>
+pub open spec fn eval_nodes_from(env: Env, st: SHtml, ns: SNodes, acc: Seq<char>) -> Result<Seq<char>, Error>
     decreases ns,
 {
     match ns {
         SNodes::Nil => Ok(acc),
-        SNodes::Cons(h, t) => match eval_node(env, *h) {
+        SNodes::Cons(h, t) => match eval_node(env, html_feed(st, acc), *h) {
             Err(e) => Err(e),
-            Ok(a) => eval_nodes_from(env, *t, acc + a),
+            Ok(a) => eval_nodes_from(env, st, *t, acc + a),
         },
     }
 }
 
 /// Going along the list with the output so far gives what `eval_nodes` gives,
 /// after that output.
-pub proof fn lemma_eval_nodes_from(env: Env, ns: SNodes, acc: Seq<char>)
+pub proof fn lemma_eval_nodes_from(env: Env, st: SHtml, ns: SNodes, acc: Seq<char>)
     ensures
-        eval_nodes_from(env, ns, acc) == match eval_nodes(env, ns) {
+        eval_nodes_from(env, st, ns, acc) == match eval_nodes(env, html_feed(st, acc), ns) {
             Ok(b) => Ok::<Seq<char>, Error>(acc + b),
             Err(e) => Err::<Seq<char>, Error>(e),
         },
@@ -404,9 +414,10 @@ pub proof fn lemma_eval_nodes_from(env: Env, ns: SNodes, acc: Seq<char>)
             assert(acc + Seq::<char>::empty() =~= acc);
         }
         SNodes::Cons(h, t) => {
-            if let Ok(a) = eval_node(env, *h) {
-                lemma_eval_nodes_from(env, *t, acc + a);
-                if let Ok(b) = eval_nodes(env, *t) {
+            if let Ok(a) = eval_node(env, html_feed(st, acc), *h) {
+                lemma_eval_nodes_from(env, st, *t, acc + a);
+                lemma_html_feed_append(st, acc, a);
+                if let Ok(b) = eval_nodes(env, html_feed(st, acc + a), *t) {
                     assert(acc + (a + b) =~= acc + a + b);
                 }
             }

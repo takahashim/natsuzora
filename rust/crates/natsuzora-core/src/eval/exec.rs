@@ -6,6 +6,7 @@ use super::spec::*;
 #[cfg(verus_only)]
 use super::view::*;
 use crate::args::*;
+use crate::html::*;
 use crate::text::*;
 use crate::types::*;
 use vstd::prelude::*;
@@ -347,6 +348,8 @@ pub struct Ctx<'a, 'p> {
 pub struct Frames<'a> {
     pub scopes: Vec<(&'a str, &'a Value<'a>)>,
     pub stack: Vec<&'a str>,
+    /// The output context: where in the HTML the output so far ends.
+    pub html: Html,
     /// Where the first (innermost) failure happened. Not part of the
     /// specification: see `Failure`.
     pub failure: Option<Failure<'a>>,
@@ -372,6 +375,54 @@ fn record_failure<'a>(fr: &mut Frames<'a>, node: &'a Node)
     }
 }
 
+/// Output an interpolation's escaped text `t`, if the context allows it
+/// (`varCtxOk`).
+fn emit_checked(h: &mut Html, out: &mut String, t: &str) -> (r: Result<(), Error>)
+    requires hwf(*old(h)),
+    ensures
+        match r {
+            Ok(()) => var_ctx_ok(hview(*old(h)), t@) && final(out)@ == old(out)@ + t@
+                && hwf(*final(h)) && hview(*final(h)) == html_feed(hview(*old(h)), t@),
+            Err(e) => e == Error::Context && !var_ctx_ok(hview(*old(h)), t@),
+        },
+{
+    if !var_ok_exec(h, t) {
+        return Err(Error::Context);
+    }
+    feed(h, t);
+    out.push_str(t);
+    Ok(())
+}
+
+/// Escaped text has no `<`, so it leaves the data state as it is.
+proof fn lemma_escaped_data(s: Seq<char>)
+    ensures html_feed(SHtml::Data, escape_seq(s)) == SHtml::Data,
+{
+    lemma_escape_no_lt(s);
+    lemma_feed_data(escape_seq(s));
+}
+
+proof fn lemma_escape_no_lt(s: Seq<char>)
+    ensures forall|i: int| 0 <= i < escape_seq(s).len() ==> escape_seq(s)[i] != '<',
+    decreases s.len(),
+{
+    reveal_with_fuel(escape_seq, 1);
+    if s.len() > 0 {
+        let rest = s.subrange(1, s.len() as int);
+        lemma_escape_no_lt(rest);
+        let a = escape_char_seq(s[0]);
+        assert(forall|i: int| 0 <= i < a.len() ==> a[i] != '<');
+        assert(escape_seq(s) == a + escape_seq(rest));
+        assert forall|i: int| 0 <= i < escape_seq(s).len() implies escape_seq(s)[i] != '<' by {
+            if i < a.len() {
+                assert(escape_seq(s)[i] == a[i]);
+            } else {
+                assert(escape_seq(s)[i] == escape_seq(rest)[i - a.len()]);
+            }
+        }
+    }
+}
+
 /// Render one node, appending to `out`. On `Err`, `out` is unspecified.
 pub fn eval_node_exec<'a>(
     cx: &Ctx<'a, '_>,
@@ -379,20 +430,24 @@ pub fn eval_node_exec<'a>(
     n: &'a Node,
     out: &mut String,
 ) -> (r: Result<(), Error>)
+    requires hwf(old(fr).html),
     ensures
         final(fr).scopes@ == old(fr).scopes@,
         final(fr).stack@ == old(fr).stack@,
         agrees(
-            eval_node(env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@), view_node(*n)),
+            eval_node(env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@), hview(old(fr).html), view_node(*n)),
             r,
             old(out)@,
             final(out)@,
+            old(fr).html,
+            final(fr).html,
         ),
     decreases remaining(pview(cx.partials@), sview(fr.stack@)), *n, 2int,
 {
     match n {
         Node::Text(s) => {
             out.push_str(s.as_str());
+            feed(&mut fr.html, s.as_str());
             Ok(())
         }
         Node::Var(p, m) => {
@@ -405,16 +460,43 @@ pub fn eval_node_exec<'a>(
                     if matches!(*m, Modifier::Required) && s.is_empty() {
                         return Err(Error::Type);
                     }
-                    escape_into(out, s);
-                    Ok(())
+                    if matches!(fr.html.mode, Mode::Data) {
+                        // The common case, without a copy.
+                        escape_into(out, s);
+                        proof { lemma_escaped_data(s@); }
+                        Ok(())
+                    } else {
+                        let mut t = String::new();
+                        escape_into(&mut t, s);
+                        proof { assert(t@ =~= escape_seq(s@)); }
+                        emit_checked(&mut fr.html, out, t.as_str())
+                    }
                 }
                 Value::Int(i) => {
-                    push_dec_int(out, *i);
                     proof { escape_dec_int(*i as int); }
-                    Ok(())
+                    if matches!(fr.html.mode, Mode::Data) {
+                        push_dec_int(out, *i);
+                        proof { lemma_escaped_data(dec_int(*i as int)); }
+                        Ok(())
+                    } else {
+                        let mut t = String::new();
+                        push_dec_int(&mut t, *i);
+                        proof { assert(t@ =~= dec_int(*i as int)); }
+                        emit_checked(&mut fr.html, out, t.as_str())
+                    }
                 }
                 Value::Null => {
-                    if matches!(*m, Modifier::Nullable) { Ok(()) } else { Err(Error::Type) }
+                    if matches!(*m, Modifier::Nullable) {
+                        let t = String::new();
+                        proof {
+                            reveal_with_fuel(escape_seq, 1);
+                            assert(escape_seq(Seq::<char>::empty()) =~= t@);
+                            assert(out@ =~= out@ + t@);
+                        }
+                        emit_checked(&mut fr.html, out, t.as_str())
+                    } else {
+                        Err(Error::Type)
+                    }
                 }
                 _ => Err(Error::Type),
             }
@@ -427,10 +509,15 @@ pub fn eval_node_exec<'a>(
             match v {
                 Value::Str(s) => {
                     out.push_str(s);
+                    feed(&mut fr.html, s);
                     Ok(())
                 }
                 Value::Int(i) => {
-                    push_dec_int(out, *i);
+                    let mut t = String::new();
+                    push_dec_int(&mut t, *i);
+                    proof { assert(t@ =~= dec_int(*i as int)); }
+                    out.push_str(t.as_str());
+                    feed(&mut fr.html, t.as_str());
                     Ok(())
                 }
                 _ => Err(Error::Type),
@@ -473,28 +560,36 @@ pub fn eval_node_exec<'a>(
 
 
 /// Render a list of nodes, one node after the other.
+#[verifier::rlimit(30)]
 pub fn eval_nodes_exec<'a>(
     cx: &Ctx<'a, '_>,
     fr: &mut Frames<'a>,
     ns: &'a Nodes,
     out: &mut String,
 ) -> (r: Result<(), Error>)
+    requires hwf(old(fr).html),
     ensures
         final(fr).scopes@ == old(fr).scopes@,
         final(fr).stack@ == old(fr).stack@,
         agrees(
-            eval_nodes(env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@), view_nodes(*ns)),
+            eval_nodes(env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@), hview(old(fr).html), view_nodes(*ns)),
             r,
             old(out)@,
             final(out)@,
+            old(fr).html,
+            final(fr).html,
         ),
     decreases remaining(pview(cx.partials@), sview(fr.stack@)), *ns, 0int,
 {
     let ghost env = env_of(cx.root@, cx.partials@, fr.scopes@, fr.stack@);
-    let ghost start = eval_nodes_from(env, view_nodes(*ns), Seq::<char>::empty());
+    let ghost h0 = hview(fr.html);
+    let ghost start = eval_nodes_from(env, h0, view_nodes(*ns), Seq::<char>::empty());
     let ghost old_out = out@;
     let ghost mut acc: Seq<char> = Seq::empty();
-    proof { lemma_eval_nodes_from(env, view_nodes(*ns), Seq::empty()); }
+    proof {
+        lemma_eval_nodes_from(env, h0, view_nodes(*ns), Seq::empty());
+        assert(html_feed(h0, Seq::<char>::empty()) == h0);
+    }
     let mut cur: &Nodes = ns;
     loop
         invariant
@@ -503,14 +598,18 @@ pub fn eval_nodes_exec<'a>(
             env == env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@),
             old_out == old(out)@,
             out@ == old_out + acc,
+            h0 == hview(old(fr).html),
+            hwf(fr.html),
+            hview(fr.html) == html_feed(h0, acc),
             *cur == *ns || decreases_to!(*ns => *cur),
-            eval_nodes_from(env, view_nodes(*cur), acc) == start,
+            eval_nodes_from(env, h0, view_nodes(*cur), acc) == start,
             start == eval_nodes_from(
                 env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@),
+                h0,
                 view_nodes(*ns),
                 Seq::<char>::empty(),
             ),
-            start == match eval_nodes(env, view_nodes(*ns)) {
+            start == match eval_nodes(env, h0, view_nodes(*ns)) {
                 Ok(b) => Ok::<Seq<char>, Error>(Seq::<char>::empty() + b),
                 Err(e) => Err::<Seq<char>, Error>(e),
             },
@@ -524,8 +623,8 @@ pub fn eval_nodes_exec<'a>(
                     // Nothing left: the output is the evaluation's.
                     assert(view_nodes(*cur) == SNodes::Nil);
                     assert(start == Ok::<Seq<char>, Error>(acc));
-                    assert(eval_nodes(env, view_nodes(*ns)) is Ok);
-                    let b = eval_nodes(env, view_nodes(*ns))->Ok_0;
+                    assert(eval_nodes(env, h0, view_nodes(*ns)) is Ok);
+                    let b = eval_nodes(env, h0, view_nodes(*ns))->Ok_0;
                     assert(Seq::<char>::empty() + b =~= b);
                     assert(acc == b);
                     assert(out@ =~= old_out + b);
@@ -542,7 +641,7 @@ pub fn eval_nodes_exec<'a>(
                 match eval_node_exec(cx, fr, &**h, out) {
                     Err(e) => {
                         proof {
-                            assert(eval_node(env, view_node(**h)) == Err::<Seq<char>, Error>(e));
+                            assert(eval_node(env, html_feed(h0, acc), view_node(**h)) == Err::<Seq<char>, Error>(e));
                             assert(start == Err::<Seq<char>, Error>(e));
                         }
                         record_failure(fr, &**h);
@@ -550,8 +649,9 @@ pub fn eval_nodes_exec<'a>(
                     }
                     Ok(()) => {
                         proof {
-                            let a = eval_node(env, view_node(**h))->Ok_0;
+                            let a = eval_node(env, html_feed(h0, acc), view_node(**h))->Ok_0;
                             assert(out@ =~= before + a);
+                            lemma_html_feed_append(h0, acc, a);
                             assert(out@ =~= old_out + (acc + a));
                             acc = acc + a;
                             assert(decreases_to!(*cur => **t));
@@ -574,12 +674,14 @@ pub fn eval_each_exec<'a>(
     items: &'a Vec<Value<'a>>,
     out: &mut String,
 ) -> (r: Result<(), Error>)
+    requires hwf(old(fr).html),
     ensures
         final(fr).scopes@ == old(fr).scopes@,
         final(fr).stack@ == old(fr).stack@,
         agrees(
             eval_each(
                 env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@),
+                hview(old(fr).html),
                 name@,
                 view_nodes(*body),
                 items@,
@@ -589,11 +691,15 @@ pub fn eval_each_exec<'a>(
             r,
             old(out)@,
             final(out)@,
+            old(fr).html,
+            final(fr).html,
         ),
     decreases remaining(pview(cx.partials@), sview(fr.stack@)), *body, 1int,
 {
     let ghost env = env_of(cx.root@, cx.partials@, fr.scopes@, fr.stack@);
-    let ghost start = eval_each(env, name@, view_nodes(*body), items@, 0, Seq::<char>::empty());
+    let ghost h0 = hview(fr.html);
+    let ghost start = eval_each(env, h0, name@, view_nodes(*body), items@, 0, Seq::<char>::empty());
+    proof { assert(html_feed(h0, Seq::<char>::empty()) == h0); }
     let ghost old_out = out@;
     let ghost mut acc: Seq<char> = Seq::empty();
     let mut i = 0;
@@ -604,9 +710,13 @@ pub fn eval_each_exec<'a>(
             fr.stack@ == old(fr).stack@,
             env == env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@),
             out@ == old_out + acc,
-            eval_each(env, name@, view_nodes(*body), items@, i as int, acc) == start,
+            h0 == hview(old(fr).html),
+            hwf(fr.html),
+            hview(fr.html) == html_feed(h0, acc),
+            eval_each(env, h0, name@, view_nodes(*body), items@, i as int, acc) == start,
             start == eval_each(
                 env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@),
+                h0,
                 name@,
                 view_nodes(*body),
                 items@,
@@ -633,7 +743,7 @@ pub fn eval_each_exec<'a>(
             Err(e) => {
                 proof {
                     let inner = Env { scopes: env.scopes.push((name@, items@[i as int])), ..env };
-                    assert(eval_nodes(inner, view_nodes(*body)) == Err::<Seq<char>, Error>(e));
+                    assert(eval_nodes(inner, html_feed(h0, acc), view_nodes(*body)) == Err::<Seq<char>, Error>(e));
                     assert(!binds(env, name@));
                     reveal_with_fuel(eval_each, 2);
                 }
@@ -644,9 +754,10 @@ pub fn eval_each_exec<'a>(
         proof {
             let inner = Env { scopes: env.scopes.push((name@, items@[i as int])), ..env };
             let a = out@.subrange(before.len() as int, out@.len() as int);
-            assert(eval_nodes(inner, view_nodes(*body)) is Ok);
+            assert(eval_nodes(inner, html_feed(h0, acc), view_nodes(*body)) is Ok);
             assert(out@ =~= before + a);
-            assert(a == eval_nodes(inner, view_nodes(*body))->Ok_0);
+            assert(a == eval_nodes(inner, html_feed(h0, acc), view_nodes(*body))->Ok_0);
+            lemma_html_feed_append(h0, acc, a);
             assert(out@ =~= old_out + (acc + a));
             acc = acc + a;
         }
@@ -682,15 +793,17 @@ pub fn eval_include_exec<'a>(
     n: &'a Node,
     out: &mut String,
 ) -> (r: Result<(), Error>)
-    requires n is Include,
+    requires n is Include, hwf(old(fr).html),
     ensures
         final(fr).scopes@ == old(fr).scopes@,
         final(fr).stack@ == old(fr).stack@,
         agrees(
-            eval_node(env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@), view_node(*n)),
+            eval_node(env_of(cx.root@, cx.partials@, old(fr).scopes@, old(fr).stack@), hview(old(fr).html), view_node(*n)),
             r,
             old(out)@,
             final(out)@,
+            old(fr).html,
+            final(fr).html,
         ),
     decreases remaining(pview(cx.partials@), sview(fr.stack@)), *n, 1int,
 {
@@ -763,14 +876,14 @@ pub fn render_detailed<'a>(
 ) -> (r: Result<String, Failed<'a>>)
     ensures
         match r {
-            Ok(s) => eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))
+            Ok(s) => eval_nodes(start_env(root@, pview(partials@)), SHtml::Data, view_nodes(*nodes))
                 == Ok::<Seq<char>, Error>(s@),
-            Err(f) => eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))
+            Err(f) => eval_nodes(start_env(root@, pview(partials@)), SHtml::Data, view_nodes(*nodes))
                 == Err::<Seq<char>, Error>(f.kind),
         },
 {
     let cx = Ctx { root, partials };
-    let mut fr = Frames { scopes: Vec::new(), stack: Vec::new(), failure: None };
+    let mut fr = Frames { scopes: Vec::new(), stack: Vec::new(), html: Html::new(), failure: None };
     let mut out = String::new();
     proof {
         assert(ds(fr.scopes@) =~= Seq::<(Seq<char>, Value<'a>)>::empty());
@@ -780,7 +893,7 @@ pub fn render_detailed<'a>(
     match eval_nodes_exec(&cx, &mut fr, nodes, &mut out) {
         Ok(()) => {
             proof {
-                assert(out@ =~= Seq::<char>::empty() + eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))->Ok_0);
+                assert(out@ =~= Seq::<char>::empty() + eval_nodes(start_env(root@, pview(partials@)), SHtml::Data, view_nodes(*nodes))->Ok_0);
             }
             Ok(out)
         }
@@ -796,9 +909,9 @@ pub fn render<'a>(
 ) -> (r: Result<String, Error>)
     ensures
         match r {
-            Ok(s) => eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))
+            Ok(s) => eval_nodes(start_env(root@, pview(partials@)), SHtml::Data, view_nodes(*nodes))
                 == Ok::<Seq<char>, Error>(s@),
-            Err(e) => eval_nodes(start_env(root@, pview(partials@)), view_nodes(*nodes))
+            Err(e) => eval_nodes(start_env(root@, pview(partials@)), SHtml::Data, view_nodes(*nodes))
                 == Err::<Seq<char>, Error>(e),
         },
 {

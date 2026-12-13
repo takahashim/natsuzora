@@ -270,6 +270,62 @@
         "name": "x"
       },
       "expected": "x"
+    },
+    {
+      "name": "§4.7 text",
+      "template": "<p>{[ x ]}</p>",
+      "data": {
+        "x": "<b>"
+      },
+      "expected": "<p>&lt;b&gt;</p>"
+    },
+    {
+      "name": "§4.7 quoted attribute",
+      "template": "<a title=\"{[ x ]}\">",
+      "data": {
+        "x": "a\"b"
+      },
+      "expected": "<a title=\"a&quot;b\">"
+    },
+    {
+      "name": "§4.7 event handler",
+      "template": "<a onclick=\"{[ x ]}\">",
+      "data": {
+        "x": "f()"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 unquoted attribute",
+      "template": "<a title={[ x ]}>",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 javascript url",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": " JavaScript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 relative url",
+      "template": "<a href=\"/u/{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "expected": "<a href=\"/u/javascript:alert(1)\">"
+    },
+    {
+      "name": "§4.7 script element",
+      "template": "<script>{[ x ]}</script><b title=\"{[ x ]}\">",
+      "data": {
+        "x": "1"
+      },
+      "expected": "<script>1</script><b title=\"1\">"
     }
   ]
 }

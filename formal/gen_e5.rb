@@ -75,6 +75,24 @@ SECTIONS = [
     ['unsecure.no-raw-data', '`unsecure` を使わなければ、データはエスケープされないまま出力に入らない', '§4.4 §4.5.3', %w[xssI_safe provenanceI_safe],
      ['unsecure::escaped and unsecure side by side']]
   ]],
+  ['出力の文脈', [
+    ['context.track', '出力の文脈は、出力した文字（テキスト、エスケープした変数展開、`unsecure`）を順に読んで進む。パーシャルは呼び出した位置から続く', '§4.7.1',
+     %w[Html htmlFeed Eval.nodes_cons_ok Eval.each_cons_ok], ['context::partial continues the context of the caller', 'context::context continues across each iterations']],
+    ['context.states', '状態の遷移（HTML の字句解析の簡略版）', '§4.7.1', %w[Quote TagPos htmlStep tagStep beforeAttrStep commentStep isHtmlWs lowerAscii],
+     ['context::comment', 'context::doctype then text', 'context::less-than then space is text']],
+    ['context.raw-text', '`script` などの要素の中身は、終了タグまで生テキスト', '§4.7.1', %w[rawTags closeTag rawStep],
+     ['context::less-than inside script is not a tag', 'context::raw text end tag is case-insensitive']],
+    ['context.url-prefix', '引用符で囲んだ値は、先頭を URL として読んだ接頭辞も持つ', '§4.7.1', %w[urlPush], ['context::javascript url with a tab inside']],
+    ['context.var', '変数展開は、テキスト、コメント、生テキスト、引用符で囲んだ属性値でだけ出力できる（それ以外は文脈エラー）', '§4.7.2',
+     %w[varCtxOk Eval.var_ok Eval.var_context], ['context::text content', 'context::double-quoted attribute', 'context::undefined variable is reported before the context']],
+    ['context.forbidden-attr', 'イベントハンドラ、`srcdoc`、SVG のアニメーションの値には、変数展開を書けない', '§4.7.2', %w[forbiddenAttr],
+     ['context::event handler attribute', 'context::srcdoc attribute', 'context::svg animation value']],
+    ['context.url', 'URL の属性で、展開によって危険なスキームで始まる値になれば、文脈エラー', '§4.7.2', %w[urlAttr dangerousUrl],
+     ['context::javascript url', 'context::javascript url split over two interpolations', 'context::relative url', 'context::static javascript url is not checked']],
+    ['context.in-tag', 'タグの中の、引用符で囲んだ値の外には、変数展開を書けない', '§4.7.2', %w[varCtxOk],
+     ['context::unquoted attribute value', 'context::attribute name position', 'context::tag name']],
+    ['context.unsecure', '`unsecure` の出力は検査せず、文脈を進めるだけ', '§4.7.2', %w[Eval.unsecure_ok], ['context::unsecure is not checked', 'context::unsecure moves the context']]
+  ]],
   ['真偽判定と制御構文', [
     ['truthy.table', '偽は `false`、`null`、`0`、`""`、`[]`、`{}`。それ以外（`"0"` を含む）は真', '§3.3', %w[TruthySpec],
      ['truthiness::whitespace string is truthy']],

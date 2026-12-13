@@ -59,6 +59,7 @@ pub fn canonical_error(error: &NatsuzoraError) -> String {
         NatsuzoraError::TypeError { .. } => "TypeError".to_string(),
         NatsuzoraError::IncludeError { .. } => "IncludeError".to_string(),
         NatsuzoraError::ShadowingError { .. } => "ShadowingError".to_string(),
+        NatsuzoraError::ContextError { .. } => "ContextError".to_string(),
         NatsuzoraError::UnsecureNotAllowed { .. } => "UnsecureNotAllowed".to_string(),
         NatsuzoraError::IoError(e) => format!("Unmapped(IoError: {e})"),
         NatsuzoraError::WithIncludeTrace { source, .. } => canonical_error(source),
@@ -87,6 +88,7 @@ pub fn run_core(case: &TestCase) -> Outcome {
                 Error::Type => "TypeError",
                 Error::Shadowing => "ShadowingError",
                 Error::Include => "IncludeError",
+                Error::Context => "ContextError",
             }
             .to_string(),
         ),

@@ -12,6 +12,7 @@ module Natsuzora
 
     def render(data)
       @context = Context.new(data)
+      @html = HtmlContext.new
       @depth = 0
       output = render_nodes(@ast.nodes)
       raise RenderError, "output exceeded #{MAX_OUTPUT_BYTES} bytes" if output.bytesize > MAX_OUTPUT_BYTES
@@ -54,13 +55,18 @@ module Natsuzora
     end
 
     def render_text(node)
+      @html.feed(node.content)
       node.content
     end
 
     def render_variable(node)
       value = @context.resolve(node)
       str = stringify_with_modifier(value, node.modifier)
-      HtmlEscape.escape(str)
+      escaped = HtmlEscape.escape(str)
+      raise ContextError.new('Interpolation is not allowed in this output context', line: node.line, column: node.column) unless @html.var_ok?(escaped)
+
+      @html.feed(escaped)
+      escaped
     end
 
     def stringify_with_modifier(value, modifier)
@@ -109,7 +115,9 @@ module Natsuzora
 
     def render_unsecure_output(node)
       value = @context.resolve(node.path)
-      Value.stringify(value) # No escaping
+      str = Value.stringify(value) # No escaping
+      @html.feed(str)
+      str
     end
 
     def render_include(node)

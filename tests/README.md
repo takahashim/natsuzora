@@ -32,6 +32,7 @@
 - `ReservedWordError` - 予約語を変数名として使用
 - `ParseError` - 構文エラー
 - `ShadowingError` - シャドーイング違反
+- `ContextError` - 出力の文脈（spec.md 4.7）が許さない位置での変数展開
 
 ### バイト列のケース（無効な UTF-8）
 

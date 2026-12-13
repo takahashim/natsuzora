@@ -5,6 +5,8 @@
 #[cfg(verus_only)]
 use super::spec::*;
 #[cfg(verus_only)]
+use crate::html::*;
+#[cfg(verus_only)]
 use crate::types::*;
 use vstd::prelude::*;
 
@@ -39,15 +41,19 @@ pub open spec fn env_of<'a>(
     Env { root, scopes: ds(scopes), partials: pview(partials), stack: sview(stack) }
 }
 
-/// What it means for an executable result to agree with the spec result.
+/// What it means for an executable result to agree with the spec result:
+/// the output is appended, and the context moves past it.
 pub open spec fn agrees(
     spec_r: Result<Seq<char>, Error>,
     r: Result<(), Error>,
     old_out: Seq<char>,
     new_out: Seq<char>,
+    old_h: Html,
+    new_h: Html,
 ) -> bool {
     match r {
-        Ok(()) => spec_r is Ok && new_out == old_out + spec_r->Ok_0,
+        Ok(()) => spec_r is Ok && new_out == old_out + spec_r->Ok_0
+            && hwf(new_h) && hview(new_h) == html_feed(hview(old_h), spec_r->Ok_0),
         Err(e) => spec_r == Err::<Seq<char>, Error>(e),
     }
 }

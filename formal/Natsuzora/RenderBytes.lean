@@ -60,11 +60,11 @@ theorem lookup_partialSource (pbs : List (String × List Nat)) (name : String) :
 /-- 無効な UTF-8 のパーシャルを `include` すると、（循環参照でなければ）構文エラーになる。
 引数の評価より先に起きる（4.6.2.1）。 -/
 theorem include_invalid_partial (pbs : List (String × List Nat)) (stack : List String)
-    (env : Env) (name : String) (args : List (String × Path)) (bs : List Nat)
+    (env : Env) (st : Html) (name : String) (args : List (String × Path)) (bs : List Nat)
     (hc : name ∉ stack) (hl : pbs.lookup name = some bs) (hbs : ¬ ValidUtf8 bs) :
-    Eval (pbs.map fun (k, b) => (k, partialSource b)) stack env (.node (.includeN name args))
+    Eval (pbs.map fun (k, b) => (k, partialSource b)) stack env st (.node (.includeN name args))
       (.error .parse) := by
-  refine Eval.include_syntax stack env name args "{[" hc ?_ unclosed_not_loads
+  refine Eval.include_syntax stack env st name args "{[" hc ?_ unclosed_not_loads
   apply (lookup_iff _ _ _).mp
   rw [lookup_partialSource, hl]
   simp [partialSource_invalid bs hbs]

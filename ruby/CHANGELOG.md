@@ -2,6 +2,13 @@
 
 ## 0.7.0
 
+### Added
+- **Breaking.** `Natsuzora::ContextError` (a `RenderError`): an interpolation
+  where the output, read as HTML, does not allow one (spec 4.7): inside a tag
+  but not in a quoted attribute value, in an event handler attribute (`on...`),
+  `srcdoc` or an SVG animation value, or one that makes a URL attribute's
+  value start with `javascript:`, `vbscript:` or `data:`.
+
 ### Fixed
 - The parser no longer uses the Ruby stack for nested blocks: a template nested
   a few thousand levels deep (about 2,000 and more) was a `SystemStackError`

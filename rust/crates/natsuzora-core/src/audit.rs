@@ -10,6 +10,8 @@ use crate::api::render_prepared_detailed;
 #[cfg(verus_only)]
 use crate::data::*;
 use crate::eval::*;
+#[cfg(verus_only)]
+use crate::html::SHtml;
 use crate::types::*;
 #[cfg(verus_only)]
 use crate::proofs::xss::*;
@@ -171,11 +173,11 @@ pub fn render_checked<'a>(
                 // Rendered: the data was fine, and the string is the evaluation's.
                 let env = start_env(root_of(*data), pview(prepared@));
                 assert(root_ok(*data));
-                let out = eval_nodes(env, view_nodes(*nodes));
+                let out = eval_nodes(env, SHtml::Data, view_nodes(*nodes));
                 assert(out == Ok::<Seq<char>, Error>(s@));
                 assert forall|c: char| is_special(c) && s@.contains(c)
                     implies nodes_has_char(view_nodes(*nodes), c) || partials_have_char(pview(prepared@), c) by {
-                    xss_nodes(env, view_nodes(*nodes), c);
+                    xss_nodes(env, SHtml::Data, view_nodes(*nodes), c);
                 }
             }
             Ok(s)

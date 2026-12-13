@@ -14,6 +14,8 @@ use crate::data::*;
 #[cfg(verus_only)]
 use crate::eval::*;
 #[cfg(verus_only)]
+use crate::html::*;
+#[cfg(verus_only)]
 use crate::lex::*;
 #[cfg(verus_only)]
 use crate::proofs::lexrel::*;
@@ -148,14 +150,14 @@ pub proof fn literal_loads(s: Seq<char>)
 }
 
 /// What a template that is only that text is evaluated to: that text.
-pub proof fn literal_eval(env: Env, s: Seq<char>)
-    ensures eval_nodes(env, literal_nodes(s)) == Ok::<Seq<char>, Error>(s),
+pub proof fn literal_eval(env: Env, st: SHtml, s: Seq<char>)
+    ensures eval_nodes(env, st, literal_nodes(s)) == Ok::<Seq<char>, Error>(s),
 {
     reveal_with_fuel(eval_nodes, 3);
     reveal_with_fuel(eval_node, 2);
-    assert(eval_nodes(env, SNodes::Nil) == Ok::<Seq<char>, Error>(Seq::<char>::empty()));
+    assert(eval_nodes(env, html_feed(st, s), SNodes::Nil) == Ok::<Seq<char>, Error>(Seq::<char>::empty()));
     if s.len() > 0 {
-        assert(eval_node(env, SNode::Text(s)) == Ok::<Seq<char>, Error>(s));
+        assert(eval_node(env, st, SNode::Text(s)) == Ok::<Seq<char>, Error>(s));
         assert(s + Seq::<char>::empty() =~= s);
     } else {
         assert(s =~= Seq::<char>::empty());
@@ -170,7 +172,7 @@ pub proof fn literal_output(s: Seq<char>, data: Value, ps: Seq<(Seq<char>, Seq<c
     ensures render_spec(literal_source(s), data, ps) == Ok::<Seq<char>, Error>(s),
 {
     literal_loads(s);
-    literal_eval(start_env(root_of(data), pparse_seq(ps)), s);
+    literal_eval(start_env(root_of(data), pparse_seq(ps)), SHtml::Data, s);
 }
 
 } // verus!

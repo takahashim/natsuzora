@@ -26,7 +26,8 @@ require_relative 'mutants'
 ERRORS = {
   'SyntaxError' => 'ParseError', 'ParseError' => 'ParseError', 'ReservedWordError' => 'ParseError',
   'UndefinedVariable' => 'UndefinedVariable', 'TypeError' => 'TypeError', 'NullValueError' => 'TypeError',
-  'EmptyStringError' => 'TypeError', 'ShadowingError' => 'ShadowingError', 'IncludeError' => 'IncludeError'
+  'EmptyStringError' => 'TypeError', 'ShadowingError' => 'ShadowingError', 'IncludeError' => 'IncludeError',
+  'ContextError' => 'ContextError'
 }.freeze
 
 def option(name)

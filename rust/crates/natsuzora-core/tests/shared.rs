@@ -16,6 +16,7 @@ fn error_of(name: &str) -> Error {
         "TypeError" | "EmptyStringError" | "NullValueError" => Error::Type,
         "ShadowingError" => Error::Shadowing,
         "IncludeError" => Error::Include,
+        "ContextError" => Error::Context,
         other => panic!("unknown error type {other}"),
     }
 }

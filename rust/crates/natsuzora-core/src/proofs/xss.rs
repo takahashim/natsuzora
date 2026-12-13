@@ -9,6 +9,8 @@
 #[cfg(verus_only)]
 use crate::eval::*;
 #[cfg(verus_only)]
+use crate::html::*;
+#[cfg(verus_only)]
 use crate::args::keys_distinct;
 #[cfg(verus_only)]
 use crate::text::*;
@@ -138,13 +140,13 @@ pub proof fn lemma_contains_add(a: Seq<char>, b: Seq<char>, c: char)
     }
 }
 
-pub proof fn xss_node(env: Env, n: SNode, c: char)
+pub proof fn xss_node(env: Env, st: SHtml, n: SNode, c: char)
     requires
         is_special(c),
         partials_safe(env.partials),
         no_unsecure_node(n),
-        eval_node(env, n) is Ok,
-        eval_node(env, n)->Ok_0.contains(c),
+        eval_node(env, st, n) is Ok,
+        eval_node(env, st, n)->Ok_0.contains(c),
     ensures node_has_char(n, c) || partials_have_char(env.partials, c),
     decreases remaining(env.partials, env.stack), n, 2int,
 {
@@ -161,23 +163,23 @@ pub proof fn xss_node(env: Env, n: SNode, c: char)
         SNode::If(p, t, e) => {
             if let Ok(v) = resolve(env, p) {
                 if truthy(v) {
-                    xss_nodes(env, *t, c);
+                    xss_nodes(env, st, *t, c);
                 } else if let Some(b) = e {
-                    xss_nodes(env, *b, c);
+                    xss_nodes(env, st, *b, c);
                 }
             }
         }
         SNode::Unless(p, b) => {
             if let Ok(v) = resolve(env, p) {
                 if !truthy(v) {
-                    xss_nodes(env, *b, c);
+                    xss_nodes(env, st, *b, c);
                 }
             }
         }
         SNode::Each(p, name, b) => {
             if let Ok(v) = resolve(env, p) {
                 if let Value::Arr(xs) = v {
-                    xss_each(env, name, *b, xs@, 0, Seq::empty(), c);
+                    xss_each(env, st, name, *b, xs@, 0, Seq::empty(), c);
                 }
             }
         }
@@ -196,7 +198,7 @@ pub proof fn xss_node(env: Env, n: SNode, c: char)
                         let k = choose|k: int| 0 <= k < env.partials.len()
                             && (#[trigger] env.partials[k]).1 == Some(body);
                         assert(no_unsecure_nodes(body));
-                        xss_nodes(inner, body, c);
+                        xss_nodes(inner, st, body, c);
                         if nodes_has_char(body, c) {
                             assert(partials_have_char(env.partials, c));
                         }
@@ -207,24 +209,24 @@ pub proof fn xss_node(env: Env, n: SNode, c: char)
     }
 }
 
-pub proof fn xss_nodes(env: Env, ns: SNodes, c: char)
+pub proof fn xss_nodes(env: Env, st: SHtml, ns: SNodes, c: char)
     requires
         is_special(c),
         partials_safe(env.partials),
         no_unsecure_nodes(ns),
-        eval_nodes(env, ns) is Ok,
-        eval_nodes(env, ns)->Ok_0.contains(c),
+        eval_nodes(env, st, ns) is Ok,
+        eval_nodes(env, st, ns)->Ok_0.contains(c),
     ensures nodes_has_char(ns, c) || partials_have_char(env.partials, c),
     decreases remaining(env.partials, env.stack), ns, 0int,
 {
     if let SNodes::Cons(h, t) = ns {
-        if let Ok(a) = eval_node(env, *h) {
-            if let Ok(b) = eval_nodes(env, *t) {
+        if let Ok(a) = eval_node(env, st, *h) {
+            if let Ok(b) = eval_nodes(env, html_feed(st, a), *t) {
                 lemma_contains_add(a, b, c);
                 if a.contains(c) {
-                    xss_node(env, *h, c);
+                    xss_node(env, st, *h, c);
                 } else {
-                    xss_nodes(env, *t, c);
+                    xss_nodes(env, html_feed(st, a), *t, c);
                 }
             }
         }
@@ -234,6 +236,7 @@ pub proof fn xss_nodes(env: Env, ns: SNodes, c: char)
 /// The iterations from item `i`, with `acc` written so far.
 pub proof fn xss_each<'a>(
     env: Env,
+    st: SHtml,
     name: Seq<char>,
     body: SNodes,
     items: Seq<Value<'a>>,
@@ -245,18 +248,18 @@ pub proof fn xss_each<'a>(
         is_special(c),
         partials_safe(env.partials),
         no_unsecure_nodes(body),
-        eval_each(env, name, body, items, i, acc) is Ok,
-        eval_each(env, name, body, items, i, acc)->Ok_0.contains(c),
+        eval_each(env, st, name, body, items, i, acc) is Ok,
+        eval_each(env, st, name, body, items, i, acc)->Ok_0.contains(c),
     ensures acc.contains(c) || nodes_has_char(body, c) || partials_have_char(env.partials, c),
     decreases remaining(env.partials, env.stack), body, items.len() - i,
 {
     if 0 <= i < items.len() && !binds(env, name) {
         let inner = Env { scopes: env.scopes.push((name, items[i])), ..env };
-        if let Ok(a) = eval_nodes(inner, body) {
+        if let Ok(a) = eval_nodes(inner, html_feed(st, acc), body) {
             lemma_contains_add(acc, a, c);
-            xss_each(env, name, body, items, i + 1, acc + a, c);
+            xss_each(env, st, name, body, items, i + 1, acc + a, c);
             if (acc + a).contains(c) && !acc.contains(c) {
-                xss_nodes(inner, body, c);
+                xss_nodes(inner, html_feed(st, acc), body, c);
             }
         }
     }

@@ -21,7 +21,7 @@ theorem render_ok_of (src : String) (kvs : List (String × Value)) (ps : List (S
     (toks : List Tok) (nodes : List Node) (out : String)
     (hw : WFToksF toks) (hu : unlex toks = src.toList) (hd : Derives (applyTrim toks) nodes)
     (hv : (Value.obj kvs).validRoot = true)
-    (he : renderLevel ps (ps.length + 1) [] { root := kvs } nodes = .ok out) :
+    (he : renderLevel ps (ps.length + 1) [] { root := kvs } .data nodes = .ok out) :
     render src (.obj kvs) ps = .ok out := by
   have ht := (tokenize_iff src toks).mpr ⟨hw, hu⟩
   have hp := parse_of_derives hd
@@ -31,21 +31,22 @@ theorem render_error_of (src : String) (kvs : List (String × Value)) (ps : List
     (toks : List Tok) (nodes : List Node) (err : Error)
     (hw : WFToksF toks) (hu : unlex toks = src.toList) (hd : Derives (applyTrim toks) nodes)
     (hv : (Value.obj kvs).validRoot = true)
-    (he : renderLevel ps (ps.length + 1) [] { root := kvs } nodes = .error err) :
+    (he : renderLevel ps (ps.length + 1) [] { root := kvs } .data nodes = .error err) :
     render src (.obj kvs) ps = .error err := by
   have ht := (tokenize_iff src toks).mpr ⟨hw, hu⟩
   have hp := parse_of_derives hd
   simp only [render, ht, hp, hv, Bool.not_true, ite_false, Bool.false_eq_true, he]
 
 /-- `renderLevel` の 1 段分：節点の列の評価に、`include` の関数を与える。 -/
-theorem renderLevel_succ (ps : List (String × String)) (n : Nat) (env : Env) (nodes : List Node) :
-    renderLevel ps (n + 1) [] env nodes =
-      renderNodes (includeStep ps (fun st e ns => renderLevel ps n st e ns) []) env nodes := rfl
+theorem renderLevel_succ (ps : List (String × String)) (n : Nat) (env : Env) (st : Html)
+    (nodes : List Node) :
+    renderLevel ps (n + 1) [] env st nodes =
+      renderNodes (includeStep ps (fun sk e h ns => renderLevel ps n sk e h ns) []) env st nodes := rfl
 
-theorem renderNodes_single (inc : IncludeFn) (env : Env) (n : Node) :
-    renderNodes inc env [n] = renderNode inc env n := by
+theorem renderNodes_single (inc : IncludeFn) (env : Env) (st : Html) (n : Node) :
+    renderNodes inc env st [n] = renderNode inc env st n := by
   simp [renderNodes, bind, Except.bind, pure, Except.pure]
-  cases renderNode inc env n <;> simp
+  cases renderNode inc env st n <;> simp
 
 /-! ### 例 1：`{[ x ]}`（§4.4、HTML エスケープ） -/
 
@@ -62,7 +63,8 @@ example : render "{[ x ]}" (.obj [("x", .str "a<b")]) [] = .ok "a&lt;b" := by
   · exact Derives.var _ ["x"] .none [] [] htag Derives.nil
   · rfl
   · rw [renderLevel_succ, renderNodes_single]
-    exact var_escapes _ _ _ _ (.str "a<b") "a<b" rfl rfl
+    rw [var_escapes _ _ _ _ _ (.str "a<b") "a<b" rfl rfl]
+    rfl
 
 /-! ### 例 2：`{[#if x]}T{[#else]}F{[/if]}`（§3.3、文字列 `"0"` は真） -/
 
@@ -92,9 +94,9 @@ example : render "{[#if x]}T{[#else]}F{[/if]}" (.obj [("x", .str "0")]) [] = .ok
     exact this
   · rfl
   · rw [renderLevel_succ, renderNodes_single]
-    rw [if_true_branch _ _ ["x"] (.str "0") _ _ rfl truthy_str_zero]
-    simpa using renderNodes_texts (includeStep [] (fun st e ns => renderLevel [] 0 st e ns) [])
-      { root := [("x", .str "0")] } ["T"]
+    rw [if_true_branch _ _ _ ["x"] (.str "0") _ _ rfl truthy_str_zero]
+    simpa using renderNodes_texts (includeStep [] (fun sk e h ns => renderLevel [] 0 sk e h ns) [])
+      { root := [("x", .str "0")] } .data ["T"]
 
 /-! ### 例 3：`{[#each xs as x]}{[/each]}`（§5.2、反復変数はルートのキーと重ならない） -/
 
@@ -121,7 +123,7 @@ example : render "{[#each xs as x]}{[/each]}" (.obj [("x", .str "X"), ("xs", .ar
   · exact Derives.eachBlock _ _ ["xs"] "x" [] [] [] [] hopen Derives.nil hclose Derives.nil
   · decide
   · rw [renderLevel_succ, renderNodes_single]
-    exact each_shadowing _ _ ["xs"] "x" [] (.int 1) [] rfl rfl
+    exact each_shadowing _ _ _ ["xs"] "x" [] (.int 1) [] rfl rfl
 
 /-! ### 例 4：`{[ x ]}` に `null`（§4.4 の修飾子の表、修飾子なしの `null` は型エラー） -/
 
@@ -138,7 +140,7 @@ example : render "{[ x ]}" (.obj [("x", .null)]) [] = .error .type := by
   · exact Derives.var _ ["x"] .none [] [] htag Derives.nil
   · decide
   · rw [renderLevel_succ, renderNodes_single]
-    exact var_stringify_error _ _ _ _ .null .type rfl rfl
+    exact var_stringify_error _ _ _ _ _ .null .type rfl rfl
 
 /-! ### 3 段に分ける補助
 
@@ -158,7 +160,7 @@ def frontEnd (src : String) : Option (List Node) :=
 theorem render_ok_of_front (src : String) (kvs : List (String × Value)) (ps : List (String × String))
     (nodes : List Node) (out : String) (hf : frontEnd src = some nodes)
     (hv : (Value.obj kvs).validRoot = true)
-    (he : renderLevel ps (ps.length + 1) [] { root := kvs } nodes = .ok out) :
+    (he : renderLevel ps (ps.length + 1) [] { root := kvs } .data nodes = .ok out) :
     render src (.obj kvs) ps = .ok out := by
   unfold frontEnd at hf
   cases ht : tokenize src with
@@ -170,7 +172,7 @@ theorem render_ok_of_front (src : String) (kvs : List (String × Value)) (ps : L
 theorem render_error_of_front (src : String) (kvs : List (String × Value))
     (ps : List (String × String)) (nodes : List Node) (err : Error)
     (hf : frontEnd src = some nodes) (hv : (Value.obj kvs).validRoot = true)
-    (he : renderLevel ps (ps.length + 1) [] { root := kvs } nodes = .error err) :
+    (he : renderLevel ps (ps.length + 1) [] { root := kvs } .data nodes = .error err) :
     render src (.obj kvs) ps = .error err := by
   unfold frontEnd at hf
   cases ht : tokenize src with
@@ -205,9 +207,9 @@ theorem render_parse_error_of_front (src : String) (data : Value) (ps : List (St
 
 /-- `render ... = r` を、3 段に分けて `rfl` と `decide` で示す。節点の列 `nodes` は、値として与える
 （Lean に計算させると、未評価の式のまま次の段に渡って、重くなる）。`nodes` は、`front` の出力から、
-`gen_golden.rb` が書き込む。 -/
+`gen_golden.rb` が書き込む。出力の文脈（`htmlFeed`）を 1 文字ずつ評価するので、再帰の深さの上限を上げる。 -/
 macro "render_stage " n:term : tactic =>
-  `(tactic| first
+  `(tactic| set_option maxRecDepth 4000 in first
     | exact render_ok_of_front _ _ _ $n _ (by rfl) (by decide) (by rfl)
     | exact render_error_of_front _ _ _ $n _ (by rfl) (by decide) (by rfl)
     | exact render_type_error_of_front _ _ _ $n (by rfl) (by decide))

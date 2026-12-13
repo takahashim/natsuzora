@@ -5,6 +5,19 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
 ## 0.7.0
 
+**Breaking: an interpolation is checked against where it is output, read as
+HTML (spec 4.7, v4.3).** A `{[ x ]}` inside a tag but not in a quoted
+attribute value (`<div {[ x ]}>`, `<a title={[ x ]}>`, `<{[ x ]}>`), in an
+event handler attribute (`on...`), `srcdoc` or an SVG animation value, or one
+that makes a URL attribute's value (`href`, `src`, `action`, ...) start with
+`javascript:`, `vbscript:` or `data:`, is a new error, `ContextError`
+(Rust: `NatsuzoraError::ContextError`, Ruby: `Natsuzora::ContextError`).
+Escaping alone did not stop script from running through an attribute. Text
+written in the template is not checked, nor is `unsecure` output, which only
+moves the context on. Rendering costs more, since every character of the output
+is read: the pages of the Rust benchmark take about 10 to 25 times as long
+(still tens of microseconds; `rust/docs/engine-design.md`).
+
 **Breaking: the minimum supported Rust version is 1.85 (it was 1.77)**, because
 `natsuzora` now builds on `natsuzora-core`, whose `vstd` needs it.
 **Breaking: `NatsuzoraError` is `#[non_exhaustive]`**, and has a new variant,

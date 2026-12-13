@@ -6,7 +6,7 @@
 //! reads paths and `include` arguments, and this module puts them together
 //! into a tag.
 
-mod ident;
+pub mod ident;
 mod path;
 
 pub use ident::*;

@@ -23,19 +23,19 @@ def parsedPartials (ps : List (String × String)) : List (String × Except Error
   ps.map fun kv => (kv.1, frontErr kv.2)
 
 def includeStepP (pt : List (String × Except Error (List Node)))
-    (recur : List String → Env → List Node → Except Error String) (stack : List String) :
-    IncludeFn := fun env name args => do
+    (recur : List String → Env → Html → List Node → Except Error String) (stack : List String) :
+    IncludeFn := fun env st name args => do
   if stack.contains name then throw .include
   let some r := pt.lookup name | throw .include
   let body ← r
   let bound ← args.mapM fun (k, p) => do pure (k, ← env.resolve p)
-  recur (name :: stack) { env with scopes := bound :: env.scopes } body
+  recur (name :: stack) { env with scopes := bound :: env.scopes } st body
 
 def renderLevelP (pt : List (String × Except Error (List Node))) :
-    Nat → List String → Env → List Node → Except Error String
-  | 0, _, _, _ => throw .include
-  | n + 1, stack, env, nodes =>
-    renderNodes (includeStepP pt (fun st e ns => renderLevelP pt n st e ns) stack) env nodes
+    Nat → List String → Env → Html → List Node → Except Error String
+  | 0, _, _, _, _ => throw .include
+  | n + 1, stack, env, st, nodes =>
+    renderNodes (includeStepP pt (fun sk e h ns => renderLevelP pt n sk e h ns) stack) env st nodes
 
 theorem lookup_map_parsed (ps : List (String × String)) (k : String) :
     (parsedPartials ps).lookup k = (ps.lookup k).map frontErr := by
@@ -47,9 +47,9 @@ theorem lookup_map_parsed (ps : List (String × String)) (k : String) :
     split <;> simp_all
 
 theorem includeStep_eq_P (ps : List (String × String))
-    (recur : List String → Env → List Node → Except Error String) (stack : List String) :
+    (recur : List String → Env → Html → List Node → Except Error String) (stack : List String) :
     includeStep ps recur stack = includeStepP (parsedPartials ps) recur stack := by
-  funext env name args
+  funext env st name args
   unfold includeStep includeStepP
   by_cases hs : stack.contains name = true
   · have hs' : name ∈ stack := by simpa using hs
@@ -71,25 +71,25 @@ theorem includeStep_eq_P (ps : List (String × String))
           simp [hs', ht, hp, frontErr, bind, Except.bind, pure, Except.pure]
 
 theorem renderLevel_eq_P (ps : List (String × String)) :
-    ∀ (n : Nat) (stack : List String) (env : Env) (nodes : List Node),
-      renderLevel ps n stack env nodes = renderLevelP (parsedPartials ps) n stack env nodes := by
+    ∀ (n : Nat) (stack : List String) (env : Env) (st : Html) (nodes : List Node),
+      renderLevel ps n stack env st nodes = renderLevelP (parsedPartials ps) n stack env st nodes := by
   intro n
   induction n with
-  | zero => intro stack env nodes; rfl
+  | zero => intro stack env st nodes; rfl
   | succ n ih =>
-    intro stack env nodes
+    intro stack env st nodes
     simp only [renderLevel, renderLevelP]
-    have hrec : (fun st e ns => renderLevel ps n st e ns) =
-        fun st e ns => renderLevelP (parsedPartials ps) n st e ns := by
-      funext st e ns
-      exact ih st e ns
+    have hrec : (fun sk e h ns => renderLevel ps n sk e h ns) =
+        fun sk e h ns => renderLevelP (parsedPartials ps) n sk e h ns := by
+      funext sk e h ns
+      exact ih sk e h ns
     rw [hrec, includeStep_eq_P]
 
 theorem render_ok_of_frontP (src : String) (kvs : List (String × Value))
     (ps : List (String × String)) (nodes : List Node) (out : String)
     (pt : List (String × Except Error (List Node))) (hf : frontEnd src = some nodes)
     (hv : (Value.obj kvs).validRoot = true) (hpt : parsedPartials ps = pt)
-    (he : renderLevelP pt (ps.length + 1) [] { root := kvs } nodes = .ok out) :
+    (he : renderLevelP pt (ps.length + 1) [] { root := kvs } .data nodes = .ok out) :
     render src (.obj kvs) ps = .ok out := by
   subst hpt
   apply render_ok_of_front src kvs ps nodes out hf hv
@@ -100,7 +100,7 @@ theorem render_error_of_frontP (src : String) (kvs : List (String × Value))
     (ps : List (String × String)) (nodes : List Node) (err : Error)
     (pt : List (String × Except Error (List Node))) (hf : frontEnd src = some nodes)
     (hv : (Value.obj kvs).validRoot = true) (hpt : parsedPartials ps = pt)
-    (he : renderLevelP pt (ps.length + 1) [] { root := kvs } nodes = .error err) :
+    (he : renderLevelP pt (ps.length + 1) [] { root := kvs } .data nodes = .error err) :
     render src (.obj kvs) ps = .error err := by
   subst hpt
   apply render_error_of_front src kvs ps nodes err hf hv

@@ -1,0 +1,485 @@
+{
+  "description": "Output context tests (spec.md 4.7): interpolation in attribute values that run script, unquoted values, tags, and dangerous URL schemes is a ContextError",
+  "tests": [
+    {
+      "name": "text content",
+      "template": "<p>{[ x ]}</p>",
+      "data": {
+        "x": "<b>"
+      },
+      "expected": "<p>&lt;b&gt;</p>"
+    },
+    {
+      "name": "double-quoted attribute",
+      "template": "<a title=\"{[ x ]}\">",
+      "data": {
+        "x": "a\"b"
+      },
+      "expected": "<a title=\"a&quot;b\">"
+    },
+    {
+      "name": "single-quoted attribute",
+      "template": "<a title='{[ x ]}'>",
+      "data": {
+        "x": "a'b"
+      },
+      "expected": "<a title='a&#39;b'>"
+    },
+    {
+      "name": "attribute after other attributes",
+      "template": "<input type=\"text\" disabled value=\"{[ x ]}\">",
+      "data": {
+        "x": "v"
+      },
+      "expected": "<input type=\"text\" disabled value=\"v\">"
+    },
+    {
+      "name": "several interpolations in one value",
+      "template": "<a class=\"{[ a ]} {[ b ]}\">",
+      "data": {
+        "a": "x",
+        "b": "y"
+      },
+      "expected": "<a class=\"x y\">"
+    },
+    {
+      "name": "after the tag ends",
+      "template": "<a href=\"/\">{[ x ]}</a>",
+      "data": {
+        "x": "t"
+      },
+      "expected": "<a href=\"/\">t</a>"
+    },
+    {
+      "name": "comment",
+      "template": "<!-- {[ x ]} -->",
+      "data": {
+        "x": "c"
+      },
+      "expected": "<!-- c -->"
+    },
+    {
+      "name": "doctype then text",
+      "template": "<!DOCTYPE html><p>{[ x ]}</p>",
+      "data": {
+        "x": "t"
+      },
+      "expected": "<!DOCTYPE html><p>t</p>"
+    },
+    {
+      "name": "script element content",
+      "template": "<script>var n = {[ n ]};</script>",
+      "data": {
+        "n": 1
+      },
+      "expected": "<script>var n = 1;</script>"
+    },
+    {
+      "name": "less-than inside script is not a tag",
+      "template": "<script>if (a<b) { f() }</script><p>{[ x ]}</p><script>a<b</script>{[ x ]}",
+      "data": {
+        "x": "t"
+      },
+      "expected": "<script>if (a<b) { f() }</script><p>t</p><script>a<b</script>t"
+    },
+    {
+      "name": "textarea content",
+      "template": "<textarea>{[ x ]}</textarea>",
+      "data": {
+        "x": "</textarea>"
+      },
+      "expected": "<textarea>&lt;/textarea&gt;</textarea>"
+    },
+    {
+      "name": "raw text end tag is case-insensitive",
+      "template": "<STYLE>p{}</Style>{[ x ]}",
+      "data": {
+        "x": "t"
+      },
+      "expected": "<STYLE>p{}</Style>t"
+    },
+    {
+      "name": "less-than then space is text",
+      "template": "a < {[ x ]}",
+      "data": {
+        "x": "b"
+      },
+      "expected": "a < b"
+    },
+    {
+      "name": "relative url",
+      "template": "<a href=\"/users/{[ id ]}\">",
+      "data": {
+        "id": "javascript:alert(1)"
+      },
+      "expected": "<a href=\"/users/javascript:alert(1)\">"
+    },
+    {
+      "name": "https url from data",
+      "template": "<a href=\"{[ url ]}\">",
+      "data": {
+        "url": "https://example.com/"
+      },
+      "expected": "<a href=\"https://example.com/\">"
+    },
+    {
+      "name": "url with scheme in template",
+      "template": "<a href=\"https://{[ host ]}/\">",
+      "data": {
+        "host": "javascript:x"
+      },
+      "expected": "<a href=\"https://javascript:x/\">"
+    },
+    {
+      "name": "static javascript url is not checked",
+      "template": "<a href=\"javascript:{[ x ]}\">",
+      "data": {
+        "x": "void(0)"
+      },
+      "expected": "<a href=\"javascript:void(0)\">"
+    },
+    {
+      "name": "javascript in a non-url attribute",
+      "template": "<a title=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "expected": "<a title=\"javascript:alert(1)\">"
+    },
+    {
+      "name": "static event handler",
+      "template": "<button onclick=\"go()\">{[ x ]}</button>",
+      "data": {
+        "x": "t"
+      },
+      "expected": "<button onclick=\"go()\">t</button>"
+    },
+    {
+      "name": "unsecure is not checked",
+      "template": "<a {[!unsecure attrs ]}>{[ x ]}</a>",
+      "data": {
+        "attrs": "onclick=\"f()\"",
+        "x": "t"
+      },
+      "expected": "<a onclick=\"f()\">t</a>"
+    },
+    {
+      "name": "unsecure moves the context",
+      "template": "{[!unsecure open ]}{[ x ]}\">",
+      "data": {
+        "open": "<a title=\"",
+        "x": "t"
+      },
+      "expected": "<a title=\"t\">"
+    },
+    {
+      "name": "partial continues the context of the caller",
+      "template": "<a title=\"{[!include /t ]}\">",
+      "data": {
+        "x": "t"
+      },
+      "expected": "<a title=\"t\">",
+      "partials": {
+        "/t": "{[ x ]}"
+      }
+    },
+    {
+      "name": "context continues across each iterations",
+      "template": "{[#each xs as x]}<b>{[ x ]}</b>{[/each]}",
+      "data": {
+        "xs": [
+          "a",
+          "b"
+        ]
+      },
+      "expected": "<b>a</b><b>b</b>"
+    },
+    {
+      "name": "nullable null in an attribute",
+      "template": "<a title=\"{[ x? ]}\">",
+      "data": {
+        "x": null
+      },
+      "expected": "<a title=\"\">"
+    },
+    {
+      "name": "event handler attribute",
+      "template": "<a onclick=\"{[ x ]}\">",
+      "data": {
+        "x": "f()"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "event handler attribute in upper case",
+      "template": "<a ONMouseOver=\"{[ x ]}\">",
+      "data": {
+        "x": "f()"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "event handler with empty value",
+      "template": "<a onclick=\"{[ x ]}\">",
+      "data": {
+        "x": ""
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "srcdoc attribute",
+      "template": "<iframe srcdoc=\"{[ x ]}\"></iframe>",
+      "data": {
+        "x": "<script>alert(1)</script>"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "svg animation value",
+      "template": "<svg><set attributeName=\"href\" to=\"{[ x ]}\"/></svg>",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "unquoted attribute value",
+      "template": "<a title={[ x ]}>",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "attribute name position",
+      "template": "<div {[ x ]}>",
+      "data": {
+        "x": "onclick=alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "after attribute name",
+      "template": "<input checked {[ x ]}>",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "after a quoted value",
+      "template": "<a title=\"t\"{[ x ]}>",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "tag name",
+      "template": "<{[ x ]}>",
+      "data": {
+        "x": "script"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "end tag name",
+      "template": "</{[ x ]}>",
+      "data": {
+        "x": "p"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "element name continued",
+      "template": "<h{[ n ]}>",
+      "data": {
+        "n": 1
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "after equals",
+      "template": "<a title= {[ x ]}>",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "javascript url",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "javascript url in upper case with leading space",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": " JavaScript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "javascript url with a tab inside",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "java\tscript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "vbscript url",
+      "template": "<a href=\"{[ x ]}\">",
+      "data": {
+        "x": "vbscript:msgbox(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "data url",
+      "template": "<iframe src=\"{[ x ]}\"></iframe>",
+      "data": {
+        "x": "data:text/html,<script>alert(1)</script>"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "javascript url split over two interpolations",
+      "template": "<a href=\"{[ a ]}{[ b ]}\">",
+      "data": {
+        "a": "java",
+        "b": "script:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "javascript url completed by data",
+      "template": "<a href=\"java{[ b ]}\">",
+      "data": {
+        "b": "script:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "form action",
+      "template": "<form action=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "formaction",
+      "template": "<button formaction=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "xlink href",
+      "template": "<svg><a xlink:href=\"{[ x ]}\"></a></svg>",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "context error inside a partial",
+      "template": "<a onclick=\"{[!include /h ]}\">",
+      "data": {
+        "x": "f()"
+      },
+      "error": "ContextError",
+      "partials": {
+        "/h": "{[ x ]}"
+      }
+    },
+    {
+      "name": "context error inside an each body",
+      "template": "<a {[#each xs as x]}{[ x ]}{[/each]}>",
+      "data": {
+        "xs": [
+          "t"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "integer in an event handler",
+      "template": "<a onclick=\"{[ n ]}\">",
+      "data": {
+        "n": 1
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "each iteration continues the context of the one before",
+      "template": "{[#each xs as x]}{[ x ]}<a {[/each]}",
+      "data": {
+        "xs": [
+          "1",
+          "2"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "a tag after a doctype",
+      "template": "<!DOCTYPE html><a {[ x ]}>",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "a tag after a comment",
+      "template": "<!-- c --><a {[ x ]}>",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "less-than inside script before an interpolation",
+      "template": "<script>if (a<b) {[ x ]}</script>",
+      "data": {
+        "x": "1"
+      },
+      "expected": "<script>if (a<b) 1</script>"
+    },
+    {
+      "name": "raw text ends at an end tag in upper case",
+      "template": "<SCRIPT></Script><a {[ x ]}>",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "undefined variable is reported before the context",
+      "template": "<a onclick=\"{[ x ]}\">",
+      "data": {},
+      "error": "UndefinedVariable"
+    },
+    {
+      "name": "type error is reported before the context",
+      "template": "<a onclick=\"{[ x ]}\">",
+      "data": {
+        "x": true
+      },
+      "error": "TypeError"
+    },
+    {
+      "name": "first context error stops the render",
+      "template": "<a onclick=\"{[ x ]}\">{[ y ]}",
+      "data": {
+        "x": "f"
+      },
+      "error": "ContextError"
+    }
+  ]
+}

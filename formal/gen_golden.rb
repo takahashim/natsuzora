@@ -31,7 +31,7 @@ ERRORS = {
   'SyntaxError' => 'parse', 'ParseError' => 'parse', 'ReservedWordError' => 'parse',
   'UndefinedVariable' => 'undefinedVariable',
   'TypeError' => 'type', 'NullValueError' => 'type', 'EmptyStringError' => 'type',
-  'ShadowingError' => 'shadowing', 'IncludeError' => 'include'
+  'ShadowingError' => 'shadowing', 'IncludeError' => 'include', 'ContextError' => 'context'
 }.freeze
 
 def lean_string(str)

@@ -18,7 +18,7 @@ inductive RenderSpec (src : String) (data : Value) (ps : List (String × String)
       RenderSpec src data ps (.error .type)
   | run (nodes : List Node) (kvs : List (String × Value)) (r : Except Error String)
       (hl : Loads src nodes) (hd : data = .obj kvs) (hv : RootOk data)
-      (he : Eval ps [] { root := kvs } (.nodes nodes) r) :
+      (he : Eval ps [] { root := kvs } .data (.nodes nodes) r) :
       RenderSpec src data ps (toOutcome r)
 
 /-- パーシャルのバイト列から、読み込む本文を得る（§2.0、§4.6.2.1）。有効な UTF-8 なら、復号した文字列。
