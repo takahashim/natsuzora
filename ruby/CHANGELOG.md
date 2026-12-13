@@ -21,6 +21,14 @@
 - A Symbol key and a String key that are the same key (`{ a: 1, 'a' => 2 }`)
   are a `TypeError`: one of them was dropped, the later one winning.
 
+### Changed
+- The gem has the version number of the Rust crates (the changelog of the
+  repository, `CHANGELOG.md`, is for both), and the two are released
+  together. The Rust implementation now parses and renders with a core that is
+  proved equal to the Lean specification (`formal/`); this gem is checked
+  against that implementation, and against the Lean worker, by the
+  differential tests.
+
 ## 0.6.0
 
 ### Changed
