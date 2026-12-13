@@ -201,6 +201,54 @@ RSpec.describe Natsuzora::Parser do
       expect(nodes[0].else_nodes.map(&:class)).to eq([Natsuzora::AST::UnlessBlock, Natsuzora::AST::EachBlock])
     end
 
+    # What the parser says about blocks that are wrong, whatever is open.
+    describe 'blocks that are wrong' do
+      def error_of(source)
+        Natsuzora::Template.new(source)
+        nil
+      rescue Natsuzora::ParseError => e
+        e
+      end
+
+      it 'refuses a second else' do
+        e = error_of('{[#if a]}1{[#else]}2{[#else]}3{[/if]}')
+        expect(e).to be_a(Natsuzora::ParseError)
+        expect(e.message).to match(/Expected SLASH/)
+        expect([e.line, e.column]).to eq([1, 23])
+      end
+
+      it 'refuses an else in an each or an unless, inside an if' do
+        ['each:xs as i', 'unless:a'].each do |block|
+          kind, header = block.split(':')
+          e = error_of("{[#if a]}{[##{kind} #{header}]}{[#else]}{[/#{kind}]}{[/if]}")
+          expect(e).to be_a(Natsuzora::ParseError)
+          expect(e.message).to match(/'else' without 'if'/)
+        end
+      end
+
+      it 'refuses a block that is not closed when the input ends' do
+        ['{[#if a]}', '{[#unless a]}', '{[#each xs as i]}'].each do |open|
+          e = error_of("#{open}x")
+          expect(e).to be_a(Natsuzora::ParseError)
+          expect(e.message).to match(/Unexpected token: EOF/)
+        end
+        expect(error_of('{[#if a]}{[#each xs as i]}{[/each]}')).to be_a(Natsuzora::ParseError)
+      end
+
+      it 'refuses a close that is not the innermost block\'s' do
+        ['{[#if a]}{[#each xs as i]}{[/if]}{[/each]}', '{[#each xs as i]}{[#if a]}{[/each]}{[/if]}',
+         '{[#unless a]}{[/if]}', '{[/if]}'].each do |source|
+          expect(error_of(source)).to be_a(Natsuzora::ParseError)
+        end
+      end
+
+      it 'reads an else of an outer if after an inner block is closed' do
+        nodes = Natsuzora::Template.new('{[#if a]}{[#if b]}1{[#else]}2{[/if]}{[#else]}3{[/if]}').ast.nodes
+        expect(nodes[0].then_nodes[0].else_nodes.map(&:content)).to eq(['2'])
+        expect(nodes[0].else_nodes.map(&:content)).to eq(['3'])
+      end
+    end
+
     it 'is a RenderError, not a SystemStackError, to render deeper than the render depth limit' do
       n = 5_000
       source = "#{'{[#if x]}' * n}T#{'{[/if]}' * n}"
