@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+### Fixed
+- The check of the input data (spec 3.2) refused only floats, integers out of
+  range and invalid UTF-8; a Symbol, Date, Time, Rational, Proc or any other
+  object, as a value or as a Hash key (other than a Symbol key, which is read
+  as a String), passed it, and failed only if a template printed it. They are
+  a `TypeError`, wherever they are in the data.
+
 ## 0.6.0
 
 ### Changed
