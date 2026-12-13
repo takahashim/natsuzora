@@ -564,6 +564,70 @@ includeの呼び出し階層（スタック）を追跡し、同じ `NAME` の�
 | コメント | `-->`、`--!>` の `>`、`<!-->`、`<!--->` の `>` | テキスト |
 | 生テキスト（要素名 `name`） | `</name` に続く空白 / `/` / `>` | 属性の間（終了タグ） / 属性の間（終了タグ） / テキスト |
 
+次の 2 つの図は、上の表を図にしたものである（規範は表）。同じ状態に留まる遷移（要素名や属性名に文字を足す、値の中の文字など）は省いた。図 1 はタグの外、図 2 はタグの中である。 <!-- scope: cont -->
+
+図 1：タグの外。「タグの中」は図 2 で、生テキストからの終了タグは、図 2 の「属性の間」に入る。 <!-- scope: cont -->
+
+```mermaid
+stateDiagram-v2
+    state "テキスト" as Data
+    state "タグの開始" as TagOpen
+    state "終了タグの開始" as EndTagOpen
+    state "マークアップ宣言" as Markup
+    state "不正なコメント" as Bogus
+    state "コメント" as Comment
+    state "タグの中（図 2）" as Tag
+    state "生テキスト（要素名 name）" as Raw
+    state "終わらない生テキスト" as Plain
+
+    [*] --> Data
+    Data --> TagOpen : #lt;
+    TagOpen --> Tag : 英字（開始タグ）
+    TagOpen --> EndTagOpen : /
+    TagOpen --> Markup : !
+    TagOpen --> Bogus : ?
+    TagOpen --> Data : その他
+    EndTagOpen --> Tag : 英字（終了タグ）
+    EndTagOpen --> Data : #gt;
+    EndTagOpen --> Bogus : その他
+    Markup --> Comment : #45;#45;
+    Markup --> Bogus : それ以外
+    Bogus --> Data : #gt;
+    Comment --> Data : #45;#45;#gt; など
+    Tag --> Data : タグの終わり（終了タグ、ほかの要素）
+    Tag --> Raw : タグの終わり（script、style など）
+    Tag --> Plain : タグの終わり（plaintext）
+    Raw --> Tag : #lt;/name に続く空白、/（終了タグ）
+    Raw --> Data : #lt;/name#gt;
+```
+
+図 2：タグの中。要素名、属性の間、属性名、属性名のあと、値の前、引用符で囲まない値で `>` を読むと、タグの終わり（図 1）になる。 <!-- scope: cont -->
+
+```mermaid
+stateDiagram-v2
+    state "要素名" as Name
+    state "属性の間" as Between
+    state "属性名" as AttrName
+    state "属性名のあと" as AfterAttrName
+    state "値の前" as BeforeValue
+    state "引用符で囲んだ値" as Quoted
+    state "引用符で囲まない値" as Unquoted
+
+    [*] --> Name : 英字
+    Name --> Between : 空白、/
+    Between --> AttrName : その他
+    AttrName --> AfterAttrName : 空白
+    AttrName --> Between : /
+    AttrName --> BeforeValue : =
+    AfterAttrName --> BeforeValue : =
+    AfterAttrName --> Between : /
+    AfterAttrName --> AttrName : その他（新しい属性名）
+    BeforeValue --> Quoted : #quot; か '
+    BeforeValue --> Unquoted : その他
+    Quoted --> Between : 開いた引用符
+    Unquoted --> Between : 空白
+```
+
 「属性の間」は、WHATWG の「属性名の前」「自己終了」「引用符で囲んだ値のあと」をまとめたものである（どれも、そのあとの文字を同じように読む）。 <!-- scope: cont -->
 
 「タグの終わり」は、開始タグの要素名が `script`、`style`、`textarea`、`title`、`xmp`、`iframe`、`noembed`、`noframes`、`noscript` のどれかなら、その要素の生テキスト（終了タグ `</要素名` までタグを認識しない。大文字と小文字は区別しない）、`plaintext` なら終わらない生テキスト、それ以外はテキストである。 <!-- rule: context.raw-text -->
