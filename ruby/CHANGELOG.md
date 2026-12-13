@@ -3,6 +3,10 @@
 ## 0.7.0
 
 ### Fixed
+- The parser no longer uses the Ruby stack for nested blocks: a template nested
+  a few thousand levels deep (about 2,000 and more) was a `SystemStackError`
+  from the parser. It parses at any depth, and the renderer's depth limit
+  (`MAX_RENDER_DEPTH`, 1024) is a `RenderError` for what is deeper than that.
 - The check of the input data (spec 3.2) refused only floats, integers out of
   range and invalid UTF-8; a Symbol, Date, Time, Rational, Proc or any other
   object, as a value or as a Hash key (other than a Symbol key, which is read
