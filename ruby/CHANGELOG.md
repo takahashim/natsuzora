@@ -13,6 +13,14 @@
   as a String), passed it, and failed only if a template printed it. They are
   a `TypeError`, wherever they are in the data.
 
+### Changed
+- The gem has the version number of the Rust crates (the changelog of the
+  repository, `CHANGELOG.md`, is for both), and the two are released
+  together. The Rust implementation now parses and renders with a core that is
+  proved equal to the Lean specification (`formal/`); this gem is checked
+  against that implementation, and against the Lean worker, by the
+  differential tests.
+
 ## 0.6.0
 
 ### Changed
