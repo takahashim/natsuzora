@@ -4,12 +4,13 @@ module Natsuzora
   # Mixin that gives the including class a `normalize_data(data)` method.
   module DataNormalizable
     # performs only pure transformations:
-    # - Symbol Hash keys are converted to Strings (recursively).
+    # - Symbol Hash keys are converted to Strings (recursively); a key of any
+    #   other type is left for the validator to refuse.
     # - Whole-number Float values are converted to Integers.
     def normalize_data(data)
       case data
       when Hash
-        data.transform_keys(&:to_s).transform_values { |v| normalize_data(v) }
+        data.transform_keys { |k| k.is_a?(Symbol) ? k.to_s : k }.transform_values { |v| normalize_data(v) }
       when Array
         data.map { |v| normalize_data(v) }
       when Float

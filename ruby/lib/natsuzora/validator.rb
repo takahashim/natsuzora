@@ -60,6 +60,11 @@ module Natsuzora
 
       # Validate that runtime data conforms to Natsuzora's value type system.
       #
+      # Everything in the data is checked, whether or not a template reads it
+      # (spec 3.2). The values are nil, true, false, Integer, Float, String, Array and
+      # Hash; a Hash has String keys. Any other object (a date or time, a
+      # Symbol, BigDecimal, Rational, a Proc, ...) is forbidden.
+      #
       # Error message:
       # - Float NaN / Infinity     → "Invalid number: ..."
       # - Other (non-whole) Float  → "Floating point numbers are not supported: ..."
@@ -68,6 +73,8 @@ module Natsuzora
         case data
         when Hash
           data.each do |k, v|
+            raise Natsuzora::TypeError, "Object keys must be strings: #{k.class}" unless k.is_a?(String)
+
             validate_utf8!(k)
             validate_data!(v)
           end
@@ -83,6 +90,10 @@ module Natsuzora
           raise Natsuzora::TypeError, "Invalid number: #{data}" unless data.finite?
 
           raise Natsuzora::TypeError, "Floating point numbers are not supported: #{data}"
+        when nil, true, false
+          nil
+        else
+          raise Natsuzora::TypeError, "Unsupported value type: #{data.class}"
         end
       end
     end
