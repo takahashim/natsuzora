@@ -6,7 +6,9 @@ module Natsuzora
     # blocks are kept on a stack of the parser's own, not on the Ruby stack, so
     # that how deep a template is nested does not matter (a few thousand levels
     # were a SystemStackError).
-    Open = Struct.new(:keyword, :token, :condition, :item_name, :outer, :then_nodes, :in_else)
+    # `subject` is the path the block is about: the condition of an `if` or an
+    # `unless`, the collection of an `each`.
+    Open = Struct.new(:keyword, :token, :subject, :item_name, :outer, :then_nodes, :in_else)
 
     def initialize(tokens)
       @tokens = tokens
@@ -69,15 +71,15 @@ module Natsuzora
       case open.keyword
       when :KW_IF
         AST::IfBlock.new(
-          condition: open.condition,
+          condition: open.subject,
           then_nodes: open.in_else ? open.then_nodes : nodes,
           else_nodes: open.in_else ? nodes : nil,
           at: open.token
         )
       when :KW_UNLESS
-        AST::UnlessBlock.new(condition: open.condition, body_nodes: nodes, at: open.token)
+        AST::UnlessBlock.new(condition: open.subject, body_nodes: nodes, at: open.token)
       else
-        AST::EachBlock.new(collection: open.condition, item_name: open.item_name, body_nodes: nodes, at: open.token)
+        AST::EachBlock.new(collection: open.subject, item_name: open.item_name, body_nodes: nodes, at: open.token)
       end
     end
 
