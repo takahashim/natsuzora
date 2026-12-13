@@ -11,7 +11,8 @@ module Natsuzora
   #
   # 1. Adapts host data via the {DataNormalizable} mixin
   #    (Symbol→String keys, whole-number Float→Integer). Pure
-  #    transformation; never raises.
+  #    transformation; raises only for a Symbol key and a String key that
+  #    are the same key.
   # 2. Asserts conformance to Natsuzora's value type system via
   #    {Validator.validate_data!}. Raises {Natsuzora::TypeError} on any
   #    residual violation (Float left over, Integer outside the safe

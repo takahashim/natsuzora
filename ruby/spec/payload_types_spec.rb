@@ -37,4 +37,16 @@ RSpec.describe Natsuzora::Payload do
     expect { build({ 1 => 2 }) }.to raise_error(Natsuzora::TypeError, /keys must be strings/)
     expect { build({ 'x' => { nil => 2 } }) }.to raise_error(Natsuzora::TypeError)
   end
+
+  describe 'keys that are the same key' do
+    it 'refuses a Symbol key and a String key of one name, in either order' do
+      expect { Natsuzora::Payload.new({ a: 1, 'a' => 2 }) }.to raise_error(Natsuzora::TypeError, /Duplicate key/)
+      expect { Natsuzora::Payload.new({ 'a' => 2, a: 1 }) }.to raise_error(Natsuzora::TypeError, /Duplicate key/)
+      expect { Natsuzora::Payload.new({ 'x' => [{ a: 1, 'a' => 2 }] }) }.to raise_error(Natsuzora::TypeError)
+    end
+
+    it 'takes different keys, Symbol or String' do
+      expect(Natsuzora::Payload.new({ a: 1, 'b' => 2 }).data).to eq({ 'a' => 1, 'b' => 2 })
+    end
+  end
 end
