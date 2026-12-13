@@ -77,20 +77,35 @@ jobs:
           grep -q "^## ${release}\$" CHANGELOG.md \
             || { echo "::error::no '## ${release}' in CHANGELOG.md"; exit 1; }
 
+      # The tag is usually pushed right after the merge, while the checks of
+      # that commit are still running: wait for them (up to an hour). This
+      # workflow's own jobs are not among them.
       - name: The other workflows passed on this commit
         if: startsWith(github.ref, 'refs/tags/rust-v')
+        timeout-minutes: 70
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
-            --jq '.check_runs | map({name, conclusion})')
-          echo "$runs" | jq -r '.[] | "\(.conclusion // "pending")\t\(.name)"'
-          for name in "Rust Tests" "Minimum Rust versions" "Differential Tests (Rust vs Ruby)" "Verus"; do
-            echo "$runs" | jq -e --arg n "$name" 'any(.[]; .name == $n and .conclusion == "success")' >/dev/null \
-              || { echo "::error::'$name' has not succeeded on this commit"; exit 1; }
+          required=("Rust Tests" "Minimum Rust versions" "Differential Tests (Rust vs Ruby)" "Verus")
+          for attempt in $(seq 1 120); do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+              --jq '.check_runs | map(select(.name != "Check" and .name != "Publish")) | map({name, conclusion})')
+            echo "$runs" | jq -r '.[] | "\(.conclusion // "pending")\t\(.name)"'
+            if ! echo "$runs" | jq -e 'any(.[]; .conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | not' >/dev/null; then
+              echo "::error::a check failed on this commit"; exit 1
+            fi
+            missing=0
+            for name in "${required[@]}"; do
+              echo "$runs" | jq -e --arg n "$name" 'any(.[]; .name == $n and .conclusion == "success")' >/dev/null || missing=1
+            done
+            # All the checks that exist are done, and the required ones passed.
+            if [ "$missing" = 0 ] && echo "$runs" | jq -e 'all(.[]; .conclusion != null)' >/dev/null; then
+              exit 0
+            fi
+            echo "waiting for the checks of $GITHUB_SHA ($attempt)"
+            sleep 30
           done
-          echo "$runs" | jq -e 'any(.[]; .conclusion == "failure" or .conclusion == "cancelled") | not' >/dev/null \
-            || { echo "::error::a check failed on this commit"; exit 1; }
+          echo "::error::the checks did not finish in an hour"; exit 1
 
       - name: Dry run of the publish, in dependency order
         run: cargo publish --workspace --dry-run --locked
