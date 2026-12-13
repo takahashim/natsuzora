@@ -178,9 +178,7 @@ RSpec.describe Natsuzora::Parser do
       end
     end
   end
-end
 
-RSpec.describe Natsuzora::Parser do
   # The open blocks are on the parser's own stack, so the depth of a template
   # is not limited by the Ruby stack (it was a SystemStackError at about 2,000).
   describe 'deeply nested blocks' do
