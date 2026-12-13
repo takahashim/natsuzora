@@ -35,10 +35,10 @@ theorem literal_loads (s : String) :
 theorem literal_eval (ps : List (String × String)) (kvs : List (String × Value)) (s : String) :
     Eval P ps [] { root := kvs } .data (.nodes (if s = "" then [] else [Node.text s])) (.ok s) := by
   by_cases h : s = ""
-  · subst h; simp; exact Eval.nodes_nil _ _ _
+  · subst h; simp; exact Eval.nodes_nil
   · simp only [h, ite_false]
-    have := Eval.nodes_cons_ok (P := P) (ps := ps) [] { root := kvs } .data (Node.text s) [] s ""
-      (Eval.text _ _ _ s) (Eval.nodes_nil _ _ _)
+    have := Eval.nodes_cons_ok (P := P) (ps := ps) (stack := []) (env := { root := kvs }) (st := .data)
+      (n := Node.text s) (ns := []) (a := s) (b := "") Eval.text Eval.nodes_nil
     simpa using this
 
 /-- 任意の文字列は、リテラルとして出力できる：`literalSource s` を描画すると、`s` が、そのまま出力される。

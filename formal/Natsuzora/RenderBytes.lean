@@ -67,7 +67,7 @@ theorem include_invalid_partial (pbs : List (String × List Nat)) (stack : List 
     (hc : name ∉ stack) (hl : pbs.lookup name = some bs) (hbs : ¬ ValidUtf8 bs) :
     Eval P (pbs.map fun (k, b) => (k, partialSource b)) stack env st (.node (.includeN name args))
       (.error .parse) := by
-  refine Eval.include_syntax stack env st name args "{[" hc ?_ unclosed_not_loads
+  refine Eval.include_syntax (src := "{[") hc ?_ unclosed_not_loads
   apply (lookup_iff _ _ _).mp
   rw [lookup_partialSource, hl]
   simp [partialSource_invalid bs hbs]

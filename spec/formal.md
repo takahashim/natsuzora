@@ -458,7 +458,7 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 | `if.branch` | `if`：真なら then、偽なら else（なければ空） | §4.5.1 | `Spec/Eval.lean:47` Eval.if_then<br>`Spec/Eval.lean:49` Eval.if_else<br>`Spec/Eval.lean:51` Eval.if_empty<br>`Spec/Eval.lean:45` Eval.if_unresolved | if_block.json「if else - false branch」 |
 | `unless.body` | `unless`：偽のときだけ本体を評価する | §4.5.1 | `Spec/Eval.lean:55` Eval.unless_skip<br>`Spec/Eval.lean:57` Eval.unless_body<br>`Spec/Eval.lean:53` Eval.unless_unresolved | unless_block.json「unless zero shows body」 |
 | `each.array-only` | `each` の対象は配列だけ（それ以外は型エラー） | §4.5.2 | `Spec/Eval.lean:61` Eval.each_not_array<br>`Spec/Eval.lean:59` Eval.each_unresolved<br>`Spec/Eval.lean:63` Eval.each_items | errors.json「each on non-array string」 |
-| `each.order` | 反復は左から右へ行い、最初のエラーで止まる | §4.5.2 §6 | `Spec/Eval.lean:91` Eval.each_cons_head_error<br>`Spec/Eval.lean:93` Eval.each_cons_tail_error<br>`SemanticsProperties.lean:332` each_first_error<br>`Spec/Eval.lean:85` Eval.each_nil<br>`Spec/Eval.lean:89` Eval.each_cons_ok | （共有テストなし） |
+| `each.order` | 反復は左から右へ行い、最初のエラーで止まる | §4.5.2 §6 | `Spec/Eval.lean:91` Eval.each_cons_head_error<br>`Spec/Eval.lean:93` Eval.each_cons_tail_error<br>`SemanticsProperties.lean:328` each_first_error<br>`Spec/Eval.lean:85` Eval.each_nil<br>`Spec/Eval.lean:89` Eval.each_cons_ok | （共有テストなし） |
 | `each.shadowing` | 反復変数は、見えている名前（ルートのキーと外側のスコープ）と重なってはならない | §5.2 | `Spec/Prim.lean:131` BindsSpec<br>`Spec/Eval.lean:87` Eval.each_shadow | errors.json「shadowing error in each」 |
 
 #### 名前解決と入力データ
@@ -477,7 +477,7 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 |----|--------------|-----------|-----------------|----------------------|
 | `include.dup-args` | 同じ引数名を 2 回書くと、構文エラー | §4.6.2.1 `bnf.md` (3) | `Spec/Grammar.lean:57` TagGram<br>`Spec/Grammar.lean:51` ArgsGram | include.json「duplicate include arguments are a syntax error」 |
 | `include.name` | `include` の名前は、`/` で始まり、名前セグメントを `/` でつないだもの | §2.1 §4.5.5 | `Spec/Grammar.lean:40` NameGram<br>`Spec/Grammar.lean:20` IsNameSeg | include.json「include name cannot end with a slash」<br>include.json「include name must start with a slash」 |
-| `include.name-segment` | 名前の各部分は、予約語でもよい。`_` 始まりにはできない | §2.2 §4.5.5 | `Spec/Grammar.lean:40` NameGram<br>`Spec/Grammar.lean:20` IsNameSeg<br>`Proofs.lean:1017` includeName_accepts_reserved | include.json「include name segment may be the reserved word true」<br>include.json「include name segment cannot start with underscore」 |
+| `include.name-segment` | 名前の各部分は、予約語でもよい。`_` 始まりにはできない | §2.2 §4.5.5 | `Spec/Grammar.lean:40` NameGram<br>`Spec/Grammar.lean:20` IsNameSeg<br>`Proofs.lean:1027` includeName_accepts_reserved | include.json「include name segment may be the reserved word true」<br>include.json「include name segment cannot start with underscore」 |
 | `include.arg-name` | 引数名には、予約語を使えない | §2.2 | `Spec/Grammar.lean:45` ArgGram<br>`Spec/Grammar.lean:24` IsIdent | include.json「include argument name cannot be a reserved word」 |
 | `include.cycle` | 呼び出し中の名前の `include` は、循環参照（Include エラー） | §4.6.3 | `Spec/Eval.lean:65` Eval.include_cycle | include.json「self include is a cycle」 |
 | `include.missing` | パーシャルが見つからなければ、Include エラー | §4.6.1 | `Spec/Eval.lean:67` Eval.include_missing | include.json「include of a missing partial is an include error」 |
@@ -485,9 +485,9 @@ trim とエスケープには両方を置いた。形の保証だけでは、`tr
 | `include.invalid-utf8-partial` | 無効な UTF-8 のパーシャルも、同じく、評価する時点の構文エラー | §2.0 §4.6.2.1 | `RenderBytes.lean:65` include_invalid_partial<br>`Spec/Render.lean:44` RenderBytesSpec<br>`Spec/Render.lean:30` PartialSource<br>`Spec/Render.lean:35` PartialsSource | invalid_utf8.json「invalid partial is a syntax error」<br>invalid_utf8.json「invalid partial in a branch that is not evaluated is not an error」 |
 | `include.eval-order` | 評価の順序：循環、パーシャルの読み込みと構文解析、引数、パーシャルの評価 | §4.6.2.1 | `Spec/Eval.lean:65` Eval.include_cycle<br>`Spec/Eval.lean:67` Eval.include_missing<br>`Spec/Eval.lean:69` Eval.include_syntax<br>`Spec/Eval.lean:73` Eval.include_args_error<br>`Spec/Eval.lean:75` Eval.include_ok | include.json「missing partial is reported before an undefined argument」 |
 | `include.args-order` | 引数は左から順に評価し、最初のエラーで止まる | §4.6.2.1 | `Spec/Prim.lean:137` ArgsSpec | include.json「undefined argument value」 |
-| `include.scope` | 引数だけを束縛した新しいスコープで、パーシャルを評価する。呼び出し元の名前も、読み取りだけはできる | §4.6.2 | `Spec/Eval.lean:75` Eval.include_ok<br>`SemanticsProperties.lean:370` include_arg_wins<br>`SemanticsProperties.lean:377` include_caller_visible | include.json「partial sees the each variable of the caller」 |
+| `include.scope` | 引数だけを束縛した新しいスコープで、パーシャルを評価する。呼び出し元の名前も、読み取りだけはできる | §4.6.2 | `Spec/Eval.lean:75` Eval.include_ok<br>`SemanticsProperties.lean:366` include_arg_wins<br>`SemanticsProperties.lean:373` include_caller_visible | include.json「partial sees the each variable of the caller」 |
 | `include.args-private` | ほかの `include` の引数は、パーシャルから見えない | §4.6.2 | `Spec/Eval.lean:75` Eval.include_ok | include.json「partial cannot see the arguments of another include」 |
-| `include.arg-shadow` | 引数は、同名の変数があってもよい（シャドーイング禁止の例外） | §5.2 | `SemanticsProperties.lean:370` include_arg_wins | include.json「include allows shadowing」 |
+| `include.arg-shadow` | 引数は、同名の変数があってもよい（シャドーイング禁止の例外） | §5.2 | `SemanticsProperties.lean:366` include_arg_wins | include.json「include allows shadowing」 |
 | `include.each-shadow` | パーシャルの中の反復変数は、呼び出し元の反復変数や、引数と重なれない | §5.2 | `Spec/Prim.lean:131` BindsSpec | include.json「each variable in a partial cannot shadow an argument」<br>include.json「each variable in a partial cannot shadow the caller's each variable」 |
 | `include.lazy` | 評価されない分岐の `include` は、パーシャルがなくても、エラーにならない | §4.6.2.1 | `Spec/Eval.lean:75` Eval.include_ok | include.json「partial is loaded only when evaluated」 |
 

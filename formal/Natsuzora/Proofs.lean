@@ -273,29 +273,33 @@ theorem modifier_required_value (s : String) (h : s ≠ "") :
 
 /-! ### §4.5.1 if と unless -/
 
-theorem if_true_branch (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (v : Value) (t : List Node)
-    (e : Option (List Node)) (hr : env.resolve p = .ok v) (ht : v.truthy = true) :
+section
+
+variable {P : Policy} {inc : IncludeFn} {env : Env} {st : Html} {p : Path} {v : Value}
+
+theorem if_true_branch {t : List Node}
+    {e : Option (List Node)} (hr : env.resolve p = .ok v) (ht : v.truthy = true) :
     renderNode P inc env st (.ifN p t e) = renderNodes P inc env st t := by
   unfold renderNode
   simp only [hr, bind, Except.bind, ht]
   rfl
 
-theorem if_false_without_else (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (v : Value) (t : List Node)
+theorem if_false_without_else {t : List Node}
     (hr : env.resolve p = .ok v) (ht : v.truthy = false) :
     renderNode P inc env st (.ifN p t none) = .ok "" := by
   simp [renderNode, hr, ht, bind, Except.bind, pure, Except.pure]
 
-theorem if_false_with_else (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (v : Value) (t b : List Node)
+theorem if_false_with_else {t b : List Node}
     (hr : env.resolve p = .ok v) (ht : v.truthy = false) :
     renderNode P inc env st (.ifN p t (some b)) = renderNodes P inc env st b := by
   simp [renderNode, hr, ht, bind, Except.bind]
 
-theorem unless_false_branch (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (v : Value) (body : List Node)
+theorem unless_false_branch {body : List Node}
     (hr : env.resolve p = .ok v) (ht : v.truthy = false) :
     renderNode P inc env st (.unlessN p body) = renderNodes P inc env st body := by
   simp [renderNode, hr, ht, bind, Except.bind]
 
-theorem unless_true_branch (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (v : Value) (body : List Node)
+theorem unless_true_branch {body : List Node}
     (hr : env.resolve p = .ok v) (ht : v.truthy = true) :
     renderNode P inc env st (.unlessN p body) = .ok "" := by
   simp [renderNode, hr, ht, bind, Except.bind, pure, Except.pure]
@@ -303,10 +307,11 @@ theorem unless_true_branch (P : Policy) (inc : IncludeFn) (env : Env) (st : Html
 /-! ### §4.5.3 unsecure -/
 
 /-- `unsecure` は文字列化の結果をそのまま出し、エスケープしない。 -/
-theorem unsecure_not_escaped (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (v : Value)
-    (hr : env.resolve p = .ok v) :
+theorem unsecure_not_escaped (hr : env.resolve p = .ok v) :
     renderNode P inc env st (.unsecure p) = v.stringify := by
   simp [renderNode, hr, bind, Except.bind]
+
+end
 
 /-! ### §5.1 名前解決の優先順位 -/
 
@@ -550,25 +555,30 @@ theorem escape_specials : escape "&<>\"'" = "&amp;&lt;&gt;&quot;&#39;" := by dec
 
 /-! ### §4.4 変数展開の評価 -/
 
+section
+
+variable {P : Policy} {inc : IncludeFn} {env : Env} {st : Html} {p : Path} {v : Value}
+    {m : Modifier}
+
 /-- 名前解決に失敗すれば、修飾子によらずそのエラーになる（修飾子の表の undefined の列）。 -/
-theorem var_resolve_error (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (m : Modifier) (e : Error)
-    (hr : env.resolve p = .error e) : renderNode P inc env st (.var p m) = .error e := by
+theorem var_resolve_error {e : Error} (hr : env.resolve p = .error e) : renderNode P inc env st (.var p m) = .error e := by
   unfold renderNode
   simp only [hr, bind, Except.bind]
 
 /-- 文字列化に成功すれば、その結果にエスケープを適用したものを出力する。 -/
-theorem var_escapes (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (m : Modifier) (v : Value) (str : String)
+theorem var_escapes {str : String}
     (hr : env.resolve p = .ok v) (hs : stringifyWith m v = .ok str) :
     renderNode P inc env st (.var p m) = ctxCheck P st str := by
   unfold renderNode
   simp only [hr, hs, bind, Except.bind]
 
 /-- 文字列化に失敗すれば、そのエラーになる。 -/
-theorem var_stringify_error (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (m : Modifier) (v : Value)
-    (e : Error) (hr : env.resolve p = .ok v) (hs : stringifyWith m v = .error e) :
+theorem var_stringify_error {e : Error} (hr : env.resolve p = .ok v) (hs : stringifyWith m v = .error e) :
     renderNode P inc env st (.var p m) = .error e := by
   unfold renderNode
   simp only [hr, hs, bind, Except.bind, Functor.map, Except.map]
+
+end
 
 /-! ### §5.1 名前解決：ルートへの到達 -/
 

@@ -66,7 +66,7 @@ example : render "{[ x ]}" (.obj [("x", .str "a<b")]) [] = .ok "a&lt;b" := by
   · rfl
   · rfl
   · rw [renderLevel_succ, renderNodes_single]
-    rw [var_escapes _ _ _ _ _ _ (.str "a<b") "a<b" rfl rfl]
+    rw [var_escapes (v := .str "a<b") (str := "a<b") rfl rfl]
     rfl
 
 /-! ### 例 2：`{[#if x]}T{[#else]}F{[/if]}`（§3.3、文字列 `"0"` は真） -/
@@ -98,7 +98,7 @@ example : render "{[#if x]}T{[#else]}F{[/if]}" (.obj [("x", .str "0")]) [] = .ok
   · rfl
   · rfl
   · rw [renderLevel_succ, renderNodes_single]
-    rw [if_true_branch _ _ _ _ ["x"] (.str "0") _ _ rfl truthy_str_zero]
+    rw [if_true_branch (p := ["x"]) (v := .str "0") rfl truthy_str_zero]
     simpa using renderNodes_texts defaultPolicy
       (includeStep defaultPolicy [] (fun sk e ns => renderLevel defaultPolicy [] 0 sk e .data ns) [])
       { root := [("x", .str "0")] } .data ["T"]
@@ -147,7 +147,7 @@ example : render "{[ x ]}" (.obj [("x", .null)]) [] = .error .type := by
   · rfl
   · decide
   · rw [renderLevel_succ, renderNodes_single]
-    exact var_stringify_error _ _ _ _ _ _ .null .type rfl rfl
+    exact var_stringify_error (v := .null) (e := .type) rfl rfl
 
 /-! ### 3 段に分ける補助
 
