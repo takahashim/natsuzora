@@ -2,6 +2,7 @@ import Natsuzora.RenderBytes
 import Natsuzora.Literal
 import Natsuzora.BnfDocProofs
 import Natsuzora.BnfForward
+import Natsuzora.ContextFloor
 
 /-! 実装と参照仕様（`Spec/`）の一致と、参照仕様の上の主な性質を、主張だけ並べる。
 
@@ -67,6 +68,36 @@ theorem render_provenance (ps : List (String × String))
     ∀ out, r = .ok out → ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       ∀ seg ∈ segs, SegOk ps j seg :=
   provenanceI ps h
+
+/-- 文脈エラーは、データによらない。出力の文脈の解析（§4.7.1）が失敗するテンプレートは、入力データとパーシャルが
+何であっても `ContextError` になる（評価されない分岐にあっても）。 -/
+theorem render_context_data_independent {src : String} {nodes : List Node} (hl : Loads src nodes)
+    (hk : analyzeNodes P .data nodes = none) (data : Value) (ps : List (String × String)) :
+    render src data ps P = .error .context :=
+  (render_correct src data ps P _).mpr (.context nodes hl hk)
+
+/-- 方針の床（§4.7.7）：`script` と `style` の生テキストには、方針がどうであれ、終了タグのどこまで読んでいても、
+変数展開を書けない。 -/
+theorem policy_floor_raw_text (k : Nat) :
+    varPos (.raw "script".toList k) = false ∧ varPos (.raw "style".toList k) = false :=
+  varPos_script_style k
+
+/-- 方針の床（§4.7.4）：方針が許すスキームに、`javascript` と `vbscript` は入らない。 -/
+theorem policy_floor_scheme (P : Policy) {sch : List Char} (h : schemeOk P sch = true) :
+    sch ≠ "javascript".toList ∧ sch ≠ "vbscript".toList :=
+  schemeOk_floor P h
+
+/-- 方針の床（§4.7.4）：URL の値の先頭に置いた変数展開は、検査する値が `javascript:` か `vbscript:` で始まるなら、
+方針がどうであれ通らない。`t` は検査する値（接頭辞 `p` に、タブと改行を除いて小文字にした値をつなぎ、`p` が空なら
+先頭の空白と制御文字を除く）。 -/
+theorem policy_floor_url (P : Policy) (p : List Char) (s : String) (t : List Char)
+    (ht : t = match p with
+      | [] => (lowerName (s.toList.filter fun c => !isTabOrNewline c)).dropWhile
+          (fun (c : Char) => decide (c.toNat ≤ 0x20))
+      | _ => p ++ lowerName (s.toList.filter fun c => !isTabOrNewline c))
+    (sch r : List Char) (hs : sch = "javascript".toList ∨ sch = "vbscript".toList)
+    (htr : t = sch ++ ':' :: r) : urlOk P (some p) s = false :=
+  urlOk_script_scheme P p s t ht sch r hs htr
 
 /-- `unsecure` を使わなければ、データがそのまま入る部品は存在しない。 -/
 theorem render_provenance_safe (ps : List (String × String)) (hps : PartialsSafe ps)
