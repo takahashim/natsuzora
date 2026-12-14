@@ -5,8 +5,8 @@ import Natsuzora.BnfForward
 import Natsuzora.ContextFloor
 import Natsuzora.ContextSim
 import Natsuzora.ContextUrl
-import Natsuzora.ContextMono
 import Natsuzora.ContextValue
+import Natsuzora.ContextTighten
 
 /-! 実装と参照仕様（`Spec/`）の一致と、参照仕様の上の主な性質を、主張だけ並べる。
 
@@ -148,14 +148,24 @@ theorem render_output_safe {src : String} {data : Value} {ps : List (String × S
       (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧ SegsOk P VS.start segs :=
   renderOutputSafe hps hj h
 
-/-- 方針の単調性（§4.7.7）：属性の分類を変えずに、許すスキームを減らした方針 `P'` で、描画が成功すれば、元の方針 `P` でも、
-同じ出力で成功する。許すスキームを足しても、成功していた描画は、失敗しない。属性の分類の一覧を締めた場合は、成り立たない：
-URL に分類した属性を禁止すると、その値の中のテンプレートのテキスト（`href="x&amp;y"`）は、URL の値として追われなく
-なり、かえって通る（変数展開は、どちらでも拒まれる）。 -/
-theorem policy_narrow_schemes {P' P : Policy} (hn : NarrowSchemes P' P) {src : String} {data : Value}
+/-- 方針の単調性（§4.7.7）：`P'` が `P` より厳しい（`Tighter`：どの要素と属性でも、分類が厳しく、許すスキームが部分集合）とき、
+`P'` で描画が成功すれば、`P` でも、同じ出力で成功する。方針を締めても、通るものは増えない。禁止にした URL の属性は、禁止の
+URL になり（spec.md §4.7.7）、値の中のテンプレートのテキストへの制限は、緩まない。 -/
+theorem policy_tighter {P' P : Policy} (ht : Tighter P' P) {src : String} {data : Value}
     {ps : List (String × String)} {out : String} (h : render src data ps P' = .ok out) :
     render src data ps P = .ok out :=
-  render_narrow hn h
+  render_tighter ht h
+
+/-- 系：禁止する属性、禁止する接頭辞、禁止する要素の属性を足し、許すスキームを減らす（CSS、URL の一覧は、そのまま）のは、
+方針を締めることである。 -/
+theorem policy_tighter_of_lists {P' P : Policy} (h1 : ∀ a ∈ P.forbiddenAttrs, a ∈ P'.forbiddenAttrs)
+    (h2 : ∀ a ∈ P.forbiddenPrefixes, a ∈ P'.forbiddenPrefixes)
+    (h3 : ∀ a ∈ P.forbiddenElemAttrs, a ∈ P'.forbiddenElemAttrs)
+    (h4 : P'.cssAttrs = P.cssAttrs) (h5 : P'.urlAttrs = P.urlAttrs) (h6 : P'.urlParts = P.urlParts)
+    (h7 : ∀ a ∈ P'.schemes, a ∈ P.schemes) {src : String} {data : Value}
+    {ps : List (String × String)} {out : String} (h : render src data ps P' = .ok out) :
+    render src data ps P = .ok out :=
+  render_tighter (tighter_of_lists h1 h2 h3 h4 h5 h6 h7) h
 
 /-- `unsecure` を使わなければ、データがそのまま入る部品は存在しない。 -/
 theorem render_provenance_safe (ps : List (String × String)) (hps : PartialsSafe ps)
