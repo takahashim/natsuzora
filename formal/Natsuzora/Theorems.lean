@@ -6,6 +6,7 @@ import Natsuzora.ContextFloor
 import Natsuzora.ContextSim
 import Natsuzora.ContextUrl
 import Natsuzora.ContextMono
+import Natsuzora.ContextValue
 
 /-! 実装と参照仕様（`Spec/`）の一致と、参照仕様の上の主な性質を、主張だけ並べる。
 
@@ -132,6 +133,20 @@ theorem url_scheme_not_script (P : Policy) (ps : List UPiece) (u' : UrlPos)
   rcases url_scheme_sound P ps u' h sch hb with h1 | h1
   · exact Or.inl (policy_floor_scheme P h1)
   · exact Or.inr h1
+
+/-- 出力の安全性（§4.7）：`unsecure` を使わないテンプレートの描画が成功したとき、出力は、テキストとエスケープしたデータの
+部品の連結で、先頭から読む（`SegsOk`）と、次が成り立つ。
+- データの部品は、どれも、変数展開を書ける位置（`varPos`）に入る。
+- URL 属性の値は、閉じる引用符で終わるとき、ブラウザが値から取り出すスキーム（`browserScheme`）が、方針の許すものか、
+  その値の最初のデータより前の、テンプレートのテキストだけで決まるものである（`Gp`）。
+読み方（`vChar`、`vData`）は、出力の文字を `bStep` で読み、データはブラウザが戻した元の文字列として値に足す。
+文字参照を戻すことと、HTML パーサの文字の前処理（NUL など）は、モデルに入れていない。 -/
+theorem render_output_safe {src : String} {data : Value} {ps : List (String × String)} {out : String}
+    (hps : PartialsSafe ps) (hj : ∀ nodes, Loads src nodes → NoUnsecureNodes nodes)
+    (h : render src data ps P = .ok out) :
+    ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
+      (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧ SegsOk P VS.start segs :=
+  renderOutputSafe hps hj h
 
 /-- 方針の単調性（§4.7.7）：属性の分類を変えずに、許すスキームを減らした方針 `P'` で、描画が成功すれば、元の方針 `P` でも、
 同じ出力で成功する。許すスキームを足しても、成功していた描画は、失敗しない。属性の分類の一覧を締めた場合は、成り立たない：

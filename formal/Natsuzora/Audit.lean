@@ -54,6 +54,7 @@ open Natsuzora
 #print axioms url_scheme_sound
 #print axioms url_scheme_not_script
 #print axioms policy_narrow_schemes
+#print axioms render_output_safe
 #print axioms policy_floor_raw_text
 #print axioms policy_floor_scheme
 #print axioms policy_floor_url
