@@ -176,10 +176,6 @@ example : render "<!-- {[ x ]} -->" (.obj [("x", .str "1")]) [] = .error .contex
 example : render "<script src=\"{[ x ]}\"></script>" (.obj [("x", .str "/a.js")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<script src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></script>"]
 
-/-- §4.7 forbidden url text -/
-example : render "<script src=\"x&amp;y\"></script>" (.obj []) [] = .error .context := by
-  render_stage [Natsuzora.Node.text "<script src=\"x&amp;y\"></script>"]
-
 /-- §4.7 javascript url -/
 example : render "<a href=\"{[ x ]}\">" (.obj [("x", .str " JavaScript:alert(1)")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
@@ -228,17 +224,21 @@ example : render "{[#each xs as x]}{[ x ]}<a {[/each]}" (.obj [("xs", .arr [])])
 example : render "<a href=\"{[#each xs as x]}{[ x ]}{[/each]}\">" (.obj [("xs", .arr [.str "a", .str "b:c"])]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.eachN ["xs"] "x" [Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none)], Natsuzora.Node.text "\">"]
 
-/-- §4.7 css value -/
-example : render "<div style=\"width: {[ x ]}%\">" (.obj [("x", .str "50")]) [] = .ok "<div style=\"width: 50%\">" := by
-  render_stage [Natsuzora.Node.text "<div style=\"width: ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "%\">"]
+/-- §4.7 style value -/
+example : render "<div style=\"color: {[ x ]};\">" (.obj [("x", .str "#aabbcc")]) [] = .ok "<div style=\"color: #aabbcc;\">" := by
+  render_stage [Natsuzora.Node.text "<div style=\"color: ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text ";\">"]
 
-/-- §4.7 css declaration -/
+/-- §4.7 style declaration -/
 example : render "<div style=\"color: {[ x ]}\">" (.obj [("x", .str "red; position: fixed")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<div style=\"color: ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
-/-- §4.7 css function -/
+/-- §4.7 style function -/
 example : render "<div style=\"background: {[ x ]}\">" (.obj [("x", .str "url(https://example.com/)")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<div style=\"background: ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- §4.7 data attribute for a script -/
+example : render "<button data-id=\"{[ x ]}\">" (.obj [("x", .str "a\"b")]) [] = .ok "<button data-id=\"a&quot;b\">" := by
+  render_stage [Natsuzora.Node.text "<button data-id=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- §4.7 data attribute as url -/
 example : render "<a data-href=\"{[ x ]}\">" (.obj [("x", .str "javascript:alert(1)")]) [] = .error .context := by

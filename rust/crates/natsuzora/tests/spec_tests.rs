@@ -1,6 +1,6 @@
 //! Integration tests using shared test cases from tests/*.json
 
-use natsuzora::{Policy, PolicyItem, Partials, Template};
+use natsuzora::{Policy, Partials, Template};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
@@ -22,9 +22,9 @@ struct TestCase {
     #[serde(default)]
     template_hex: Option<String>,
     data: serde_json::Value,
-    /// Edits of the default policy (`tests/README.md`).
+    /// The attributes forbidden in addition (`tests/README.md`).
     #[serde(default)]
-    policy: Option<serde_json::Map<String, serde_json::Value>>,
+    forbid: Option<serde_json::Value>,
     #[serde(default)]
     expected: Option<String>,
     #[serde(default)]
@@ -108,38 +108,23 @@ fn setup_partials(partials: &HashMap<String, Vec<u8>>) -> tempfile::TempDir {
     dir
 }
 
-fn names(edit: &serde_json::Value, key: &str) -> Vec<serde_json::Value> {
-    edit.get(key).and_then(|v| v.as_array()).cloned().unwrap_or_default()
+fn names(forbid: &serde_json::Value, key: &str) -> Vec<String> {
+    forbid
+        .get(key)
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
+        .unwrap_or_default()
 }
 
-/// The case's policy: the default, with each item's names removed, then added.
+/// The case's policy (`forbid`): the attributes forbidden in addition.
 fn policy_of(case: &TestCase) -> Policy {
     let mut p = Policy::default();
-    let Some(edits) = &case.policy else { return p };
-    for (item, edit) in edits {
-        if item == "forbidden_element_attrs" {
-            for v in names(edit, "remove") {
-                p = p.allow_element_attr(v[0].as_str().unwrap(), v[1].as_str().unwrap());
-            }
-            for v in names(edit, "add") {
-                p = p.forbid_element_attr(v[0].as_str().unwrap(), v[1].as_str().unwrap());
-            }
-            continue;
-        }
-        let item = match item.as_str() {
-            "forbidden_attrs" => PolicyItem::ForbiddenAttrs,
-            "forbidden_prefixes" => PolicyItem::ForbiddenPrefixes,
-            "css_attrs" => PolicyItem::CssAttrs,
-            "url_attrs" => PolicyItem::UrlAttrs,
-            "url_parts" => PolicyItem::UrlParts,
-            "schemes" => PolicyItem::Schemes,
-            other => panic!("unknown policy item {other}"),
-        };
-        let strs = |k: &str| names(edit, k).iter().map(|v| v.as_str().unwrap().to_string()).collect::<Vec<_>>();
-        let remove = strs("remove");
-        let add = strs("add");
-        p = p.remove(item, &remove.iter().map(String::as_str).collect::<Vec<_>>());
-        p = p.add(item, &add.iter().map(String::as_str).collect::<Vec<_>>());
+    let Some(forbid) = &case.forbid else { return p };
+    for a in names(forbid, "attrs") {
+        p = p.forbid_attr(&a);
+    }
+    for a in names(forbid, "prefixes") {
+        p = p.forbid_prefix(&a);
     }
     p
 }

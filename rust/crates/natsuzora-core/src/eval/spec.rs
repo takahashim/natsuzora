@@ -273,7 +273,7 @@ pub open spec fn eval_node(env: Env, st: SHtml, n: SNode) -> Result<Seq<char>, E
             Err(e) => Err(e),
             Ok(v) => match stringify(m, v) {
                 Err(e) => Err(e),
-                Ok(s) => if var_pos(st) && var_ok(env.policy, st, s) {
+                Ok(s) => if var_allowed(env.policy, st) && var_ok(env.policy, st, s) {
                     Ok(escape_seq(s))
                 } else {
                     Err(Error::Context)

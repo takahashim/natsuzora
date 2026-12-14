@@ -117,29 +117,13 @@ def front_run(sources, err: false)
   out.lines.map(&:chomp)
 end
 
-POLICY_FIELDS = {
-  'forbidden_attrs' => 'forbiddenAttrs', 'forbidden_prefixes' => 'forbiddenPrefixes',
-  'forbidden_element_attrs' => 'forbiddenElemAttrs', 'css_attrs' => 'cssAttrs', 'url_attrs' => 'urlAttrs',
-  'url_parts' => 'urlParts', 'schemes' => 'schemes'
-}.freeze
-
-# 事例の `policy`（tests/README.md）を、Lean の方針の式にする。なければ空（既定の方針）。
+# 事例の `forbid`（tests/README.md）を、Lean の方針（追加で禁止する属性）の式にする。なければ空（追加の禁止なし）。
 def lean_policy(testcase)
-  policy = testcase['policy']
-  return '' if policy.nil?
+  forbid = testcase['forbid']
+  return '' if forbid.nil?
 
-  fields = policy.map do |key, edit|
-    field = POLICY_FIELDS.fetch(key) { raise "unknown policy item: #{key}" }
-    list = lambda do |k|
-      items = (edit[k] || []).map do |v|
-        v.is_a?(Array) ? "(#{lean_string(v[0])}, #{lean_string(v[1])})" : lean_string(v)
-      end
-      "[#{items.join(', ')}]"
-    end
-    fn = key == 'forbidden_element_attrs' ? 'editPairs' : 'editNames'
-    "#{field} := #{fn} #{list.call('add')} #{list.call('remove')} defaultPolicy.#{field}"
-  end
-  " { defaultPolicy with #{fields.join(', ')} }"
+  list = ->(k) { "[#{(forbid[k] || []).map { |v| "#{lean_string(v)}.toList" }.join(', ')}]" }
+  " ⟨#{list.call('attrs')}, #{list.call('prefixes')}⟩"
 end
 
 def example_text(testcase, nodes, parsed_partials)

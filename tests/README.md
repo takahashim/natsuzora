@@ -63,28 +63,18 @@ JSON の文字列は、無効な UTF-8 を持てないので、バイト列を16
 }
 ```
 
-### 方針を指定するケース
+### 追加で禁止する属性を指定するケース
 
-`policy` があれば、既定の方針（spec.md 4.7.7）を変えて描画する。キーは方針の項目、値は、既定の項目から除く名前
-（`remove`）と、足す名前（`add`）。除いてから足す。名前は小文字にして比べる。`policy` がなければ、既定の方針。
-
-| キー | 方針の項目 |
-|------|-----------|
-| `forbidden_attrs` | 禁止する属性 |
-| `forbidden_prefixes` | 禁止する属性の接頭辞 |
-| `forbidden_element_attrs` | 禁止する要素の属性（`["script", "src"]` のような、要素名と属性名の組） |
-| `css_attrs` | CSS の値の属性 |
-| `url_attrs` | URL の属性 |
-| `url_parts` | URL と推測する、属性名の一部 |
-| `schemes` | 許すスキーム |
+`forbid` があれば、追加で禁止する属性（spec.md 4.7.7）を指定して描画する。`attrs` は属性名の一覧、`prefixes` は
+接頭辞の一覧（どちらも省略できる）。名前は小文字にして比べる。`forbid` がなければ、追加の禁止なし。
 
 ```json
 {
   "name": "テスト名",
-  "template": "<p style=\"{[ c ]}\">",
-  "data": { "c": "color: red" },
-  "policy": { "css_attrs": { "remove": ["style"] } },
-  "expected": "<p style=\"color: red\">"
+  "template": "<a x-on:click=\"{[ x ]}\">",
+  "data": { "x": "f" },
+  "forbid": { "prefixes": ["x-on:"] },
+  "error": "ContextError"
 }
 ```
 

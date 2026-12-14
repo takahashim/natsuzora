@@ -61,7 +61,7 @@ module Natsuzora
     def render_variable(node)
       value = @context.resolve(node)
       str = stringify_with_modifier(value, node.modifier)
-      unless OutputContext.value_ok?(@policy, node.check, str)
+      unless OutputContext.value_ok?(node.check, str)
         raise ContextError.new('The value is not allowed in this output context', line: node.line, column: node.column)
       end
 

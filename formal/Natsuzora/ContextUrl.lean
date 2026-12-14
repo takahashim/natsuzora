@@ -288,11 +288,11 @@ theorem bs_append_found {W : List Char} (h : W.find? isUrlStop ≠ none) (Y : Li
     · simp [ha]
 
 /-- 値が、スキームについて安全：ブラウザが取り出すスキームは、方針が許すもの。 -/
-def Gok (P : Policy) (W : List Char) : Prop :=
-  ∀ sch, browserScheme W = some sch → schemeOk P sch = true
+def Gok (W : List Char) : Prop :=
+  ∀ sch, browserScheme W = some sch → schemeOk sch = true
 
-theorem Gok_append {P : Policy} {V X : List Char} (hV : Gok P V)
-    (hX : V.find? isUrlStop = none → X.find? isUrlStop ≠ some ':') : Gok P (V ++ X) := by
+theorem Gok_append {V X : List Char} (hV : Gok V)
+    (hX : V.find? isUrlStop = none → X.find? isUrlStop ≠ some ':') : Gok (V ++ X) := by
   cases hv : V.find? isUrlStop with
   | some x =>
     intro sch hsch
@@ -459,16 +459,16 @@ def UPiece.chars : UPiece → List Char
   | .dat s => s.toList
 
 /-- データ 1 つを読む。`varOk` と `varNext` の、URL の値の位置の部分。 -/
-def urlData (P : Policy) : UrlPos → String → Option UrlPos
-  | .head p, s => if urlOk P (some p) s then some .afterData else none
-  | .afterData, s => if urlOk P none s then some .afterData else none
+def urlData : UrlPos → String → Option UrlPos
+  | .head p, s => if urlOk (some p) s then some .afterData else none
+  | .afterData, s => if urlOk none s then some .afterData else none
   | .done, _ => some .done
 
 /-- 部品の列を、状態 `u` から読む。`none` は、文脈エラー。 -/
-def urlRun (P : Policy) : UrlPos → List UPiece → Option UrlPos
+def urlRun : UrlPos → List UPiece → Option UrlPos
   | u, [] => some u
-  | u, .txt s :: r => (s.toList.foldlM urlStep u).bind fun u' => urlRun P u' r
-  | u, .dat s :: r => (urlData P u s).bind fun u' => urlRun P u' r
+  | u, .txt s :: r => (s.toList.foldlM urlStep u).bind fun u' => urlRun u' r
+  | u, .dat s :: r => (urlData u s).bind fun u' => urlRun u' r
 
 /-- 部品を並べた値。 -/
 def flat (ps : List UPiece) : List Char := ps.flatMap UPiece.chars
@@ -478,7 +478,7 @@ def leadText : List UPiece → List Char
   | .txt s :: r => s.toList ++ leadText r
   | _ => []
 
-theorem urlOk_none_find {P : Policy} {s : String} (h : urlOk P none s = true) :
+theorem urlOk_none_find {s : String} (h : urlOk none s = true) :
     s.toList.find? isUrlStop ≠ some ':' := by
   intro hf
   have h1 : (lowerName (s.toList.filter fun c => !isTabOrNewline c)).find? isUrlStop = some ':' := by
@@ -501,8 +501,8 @@ theorem urlOk_t_cons {V : List Char} (s : String) (hne : urlNorm V ≠ []) :
     urlNorm V ++ lowerName (s.toList.filter fun c => !isTabOrNewline c) = urlNorm (V ++ s.toList) := by
   rw [urlNorm_append_ne hne]; rfl
 
-theorem head_data {P : Policy} {V p : List Char} {s : String} (hp : p = urlNorm V)
-    (h : urlOk P (some p) s = true) : Gok P (V ++ s.toList) := by
+theorem head_data {V p : List Char} {s : String} (hp : p = urlNorm V)
+    (h : urlOk (some p) s = true) : Gok (V ++ s.toList) := by
   intro sch hsch
   have hb := bs_find_stop hsch
   unfold urlOk at h
@@ -524,9 +524,9 @@ theorem head_data {P : Policy} {V p : List Char} {s : String} (hp : p = urlNorm 
     rw [hb.2] at h
     exact h
 
-theorem run_after (P : Policy) : ∀ (ps : List UPiece) (u u' : UrlPos) (V : List Char),
-    Gok P V → (u = .afterData ∨ (u = .done ∧ V.find? isUrlStop ≠ none)) →
-    urlRun P u ps = some u' → Gok P (V ++ flat ps) := by
+theorem run_after : ∀ (ps : List UPiece) (u u' : UrlPos) (V : List Char),
+    Gok V → (u = .afterData ∨ (u = .done ∧ V.find? isUrlStop ≠ none)) →
+    urlRun u ps = some u' → Gok (V ++ flat ps) := by
   intro ps
   induction ps with
   | nil => intro u u' V hg _ _; simpa [flat] using hg
@@ -585,10 +585,10 @@ theorem run_after (P : Policy) : ∀ (ps : List UPiece) (u u' : UrlPos) (V : Lis
         | some x => rw [hv] at hf; simp at hf
         | none => exact hfound hv
 
-theorem run_head (P : Policy) : ∀ (ps : List UPiece) (V p : List Char) (u' : UrlPos),
-    p = urlNorm V → p.find? isUrlStop = none → urlRun P (.head p) ps = some u' →
+theorem run_head : ∀ (ps : List UPiece) (V p : List Char) (u' : UrlPos),
+    p = urlNorm V → p.find? isUrlStop = none → urlRun (.head p) ps = some u' →
     ∀ sch, browserScheme (V ++ flat ps) = some sch →
-      schemeOk P sch = true ∨ browserScheme (V ++ leadText ps) = some sch := by
+      schemeOk sch = true ∨ browserScheme (V ++ leadText ps) = some sch := by
   intro ps
   induction ps with
   | nil => intro V p u' _ _ _ sch hb; right; simpa [flat, leadText] using hb
@@ -618,42 +618,42 @@ theorem run_head (P : Policy) : ∀ (ps : List UPiece) (V p : List Char) (u' : U
         subst hu1
         have hg := head_data hp hok
         left
-        exact run_after P r .afterData u' (V ++ s.toList) hg (Or.inl rfl) h sch
+        exact run_after r .afterData u' (V ++ s.toList) hg (Or.inl rfl) h sch
           (by simpa [flat, UPiece.chars] using hb)
       · simp at hu1
 
 /-- URL の検査の健全性（§4.7.4）：値の部品の列が、文脈エラーなく読めたとき、ブラウザがその値から取り出すスキームは、
 方針の許すスキームか、最初のデータより前のテンプレートのテキストだけで決まるスキームである。 -/
-theorem url_scheme_sound_core (P : Policy) (ps : List UPiece) (u' : UrlPos)
-    (h : urlRun P (.head []) ps = some u') (sch : List Char)
+theorem url_scheme_sound_core (ps : List UPiece) (u' : UrlPos)
+    (h : urlRun (.head []) ps = some u') (sch : List Char)
     (hb : browserScheme (flat ps) = some sch) :
-    schemeOk P sch = true ∨ browserScheme (leadText ps) = some sch := by
-  simpa using run_head P ps [] [] u' (by simp [urlNorm, lowerName]) rfl h sch (by simpa using hb)
+    schemeOk sch = true ∨ browserScheme (leadText ps) = some sch := by
+  simpa using run_head ps [] [] u' (by simp [urlNorm, lowerName]) rfl h sch (by simpa using hb)
 
 /-- 値の部品の読み方は、解析と同じ：URL の値の中で、データを 1 つ読む（`urlData`）のは、`varOk` の検査に通り、
 `varNext` で進めることである。 -/
-theorem urlData_varOk (P : Policy) (e : List Char) (i : Bool) (n : List Char) (q : Quote) (u : UrlPos)
+theorem urlData_varOk (e : List Char) (i : Bool) (n : List Char) (q : Quote) (u : UrlPos)
     (s : String) (u' : UrlPos) :
-    urlData P u s = some u' ↔
-      (varOk P (.tag e i (.quoted n q .url u)) s = true ∧
+    urlData u s = some u' ↔
+      (varOk (.tag e i (.quoted n q .url u)) s = true ∧
         varNext (.tag e i (.quoted n q .url u)) = .tag e i (.quoted n q .url u')) := by
   cases u with
   | head p =>
     simp only [urlData, varOk, varNext]
-    by_cases h : urlOk P (some p) s = true
+    by_cases h : urlOk (some p) s = true
     · simp [h, eq_comm]
     · simp [h]
   | afterData =>
     simp only [urlData, varOk, varNext]
-    by_cases h : urlOk P none s = true
+    by_cases h : urlOk none s = true
     · simp [h, eq_comm]
     · simp [h]
   | done => simp [urlData, varOk, varNext, eq_comm]
 
 /-- 値の中のテンプレートのテキスト 1 文字は、`htmlStep` では `urlStep`（閉じる引用符を除く）。 -/
-theorem htmlStep_urlValue (P : Policy) (e : List Char) (i : Bool) (n : List Char) (q : Quote) (u : UrlPos)
+theorem htmlStep_urlValue (e : List Char) (i : Bool) (n : List Char) (q : Quote) (u : UrlPos)
     (c : Char) (hc : (c == quoteChar q) = false) :
-    htmlStep P (.tag e i (.quoted n q .url u)) c =
+    htmlStep (.tag e i (.quoted n q .url u)) c =
       (urlStep u c).map fun u' => .tag e i (.quoted n q .url u') := by
   simp [htmlStep, tagStep, hc, kindTracks]
 

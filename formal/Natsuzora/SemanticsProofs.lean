@@ -166,11 +166,11 @@ def Impl (P : Policy) (ps : List (String × String)) (m : Nat) (stack : List Str
     eachRun P (includeStep P ps (fun sk e ns => renderLevel P ps m sk e .data ns) stack) env name body st
       items = r
 
-theorem ctxCheck_ok {P : Policy} {st : Html} {s : String} (hp : varPos st = true) (h : varOk P st s = true) :
+theorem ctxCheck_ok {P : Policy} {st : Html} {s : String} (hp : varAllowed P st = true) (h : varOk st s = true) :
     ctxCheck P st s = .ok (escape s) := by
   simp [ctxCheck, hp, h, pure, Except.pure]
 
-theorem ctxCheck_error {P : Policy} {st : Html} {s : String} (h : varPos st = false ∨ varOk P st s = false) :
+theorem ctxCheck_error {P : Policy} {st : Html} {s : String} (h : varAllowed P st = false ∨ varOk st s = false) :
     ctxCheck P st s = .error .context := by
   rcases h with h | h <;> simp [ctxCheck, h, throw, throwThe, MonadExceptOf.throw]
 
@@ -385,12 +385,12 @@ mutual
           exact EvalF.var_stringify_error hr hs
         | ok s =>
           rw [var_escapes (str := s) hr hs] at h
-          by_cases hok : varPos st = true ∧ varOk P st s = true
+          by_cases hok : varAllowed P st = true ∧ varOk st s = true
           · rw [ctxCheck_ok hok.1 hok.2] at h
             subst h
             exact EvalF.var_ok hr hs hok.1 hok.2
-          · have hno : varPos st = false ∨ varOk P st s = false := by
-              cases h1 : varPos st <;> cases h2 : varOk P st s <;> simp_all
+          · have hno : varAllowed P st = false ∨ varOk st s = false := by
+              cases h1 : varAllowed P st <;> cases h2 : varOk st s <;> simp_all
             rw [ctxCheck_error hno] at h
             subst h
             exact EvalF.var_context hr hs hno

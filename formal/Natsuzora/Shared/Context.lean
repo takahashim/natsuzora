@@ -116,6 +116,10 @@ example : render "<script src=\"{[ x ]}\"></script>" (.obj [("x", .str "/a.js")]
 example : render "<base href=\"{[ x ]}\">" (.obj [("x", .str "/")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<base href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
+/-- script src, data- prefix -/
+example : render "<script data-src=\"{[ x ]}\"></script>" (.obj [("x", .str "/a.js")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<script data-src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></script>"]
+
 /-- svg animate to -/
 example : render "<svg><animate attributeName=\"href\" to=\"{[ x ]}\"/></svg>" (.obj [("x", .str "a")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<svg><animate attributeName=\"href\" to=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"/></svg>"]
@@ -296,12 +300,12 @@ example : render "<p style=\"background: {[ c ]}\">" (.obj [("c", .str "url(http
 example : render "<p style=\"color: {[ c ]}\">" (.obj [("c", .str "red /* x */")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<p style=\"color: ", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
-/-- css double dash -/
-example : render "<p style=\"color: {[ c ]}\">" (.obj [("c", .str "a--b")]) [] = .error .context := by
+/-- css hyphens -/
+example : render "<p style=\"color: {[ c ]}\">" (.obj [("c", .str "a--b")]) [] = .ok "<p style=\"color: a--b\">" := by
   render_stage [Natsuzora.Node.text "<p style=\"color: ", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
-/-- css expression -/
-example : render "<p style=\"width: {[ c ]}\">" (.obj [("c", .str "expression x")]) [] = .error .context := by
+/-- css words -/
+example : render "<p style=\"width: {[ c ]}\">" (.obj [("c", .str "expression x")]) [] = .ok "<p style=\"width: expression x\">" := by
   render_stage [Natsuzora.Node.text "<p style=\"width: ", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- css escape -/
@@ -310,6 +314,22 @@ example : render "<p style=\"color: {[ c ]}\">" (.obj [("c", .str "\\72 ed")]) [
 
 /-- css quote -/
 example : render "<p style=\"font-family: {[ c ]}\">" (.obj [("c", .str "'a'")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<p style=\"font-family: ", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- css colon -/
+example : render "<p style=\"color: {[ c ]}\">" (.obj [("c", .str "red:blue")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<p style=\"color: ", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- css important -/
+example : render "<p style=\"color: {[ c ]}\">" (.obj [("c", .str "red !important")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<p style=\"color: ", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- css value with a semicolon in the template -/
+example : render "<p style=\"color: {[ c ]};\">" (.obj [("c", .str "#aabbcc")]) [] = .ok "<p style=\"color: #aabbcc;\">" := by
+  render_stage [Natsuzora.Node.text "<p style=\"color: ", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text ";\">"]
+
+/-- css non-ascii -/
+example : render "<p style=\"font-family: {[ c ]}\">" (.obj [("c", .str "游ゴシック")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<p style=\"font-family: ", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- optional attribute -/
@@ -392,77 +412,53 @@ example : render "{[!include /p ]}" (.obj [("x", .str "f")]) [("/p", "<a onclick
 example : render "<a onclick=\"{[ x ]}\">" (.int (1)) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<a onclick=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
-/-- forbidden url attribute, template text -/
-example : render "<script src=\"x&amp;y\"></script>" (.obj []) [] = .error .context := by
+/-- js attribute, template text -/
+example : render "<script src=\"x&amp;y\"></script>" (.obj []) [] = .ok "<script src=\"x&amp;y\"></script>" := by
   render_stage [Natsuzora.Node.text "<script src=\"x&amp;y\"></script>"]
 
-/-- forbidden url attribute, text after a slash -/
+/-- js attribute, text after a slash -/
 example : render "<script src=\"/a.js?x&amp;y\"></script>" (.obj []) [] = .ok "<script src=\"/a.js?x&amp;y\"></script>" := by
   render_stage [Natsuzora.Node.text "<script src=\"/a.js?x&amp;y\"></script>"]
 
-/-- forbidden url attribute, branch in the value -/
+/-- js attribute, branch in the value -/
 example : render "<base href=\"{[#if a]}a{[/if]}b\">" (.obj [("a", .bool true)]) [] = .ok "<base href=\"ab\">" := by
   render_stage [Natsuzora.Node.text "<base href=\"", Natsuzora.Node.ifN ["a"] [Natsuzora.Node.text "a"] none, Natsuzora.Node.text "b\">"]
 
-/-- forbidden url attribute, colon after a branch -/
-example : render "<base href=\"{[#if a]}a{[/if]}:b\">" (.obj [("a", .bool true)]) [] = .error .context := by
+/-- js attribute, colon after a branch -/
+example : render "<base href=\"{[#if a]}a{[/if]}:b\">" (.obj [("a", .bool true)]) [] = .ok "<base href=\"a:b\">" := by
   render_stage [Natsuzora.Node.text "<base href=\"", Natsuzora.Node.ifN ["a"] [Natsuzora.Node.text "a"] none, Natsuzora.Node.text ":b\">"]
 
-/-- policy: forbidding a url attribute keeps the rules for its text -/
-example : render "<a href=\"x&amp;y\">" (.obj []) [] { defaultPolicy with forbiddenAttrs := editNames ["href"] [] defaultPolicy.forbiddenAttrs } = .error .context := by
+/-- forbid: a url attribute keeps the rules for its text -/
+example : render "<a href=\"x&amp;y\">" (.obj []) [] ⟨["href".toList], []⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<a href=\"x&amp;y\">"]
 
-/-- forbidden attribute that is not a url, template text -/
+/-- event handler, template text -/
 example : render "<a onclick=\"a&amp;b\">" (.obj []) [] = .ok "<a onclick=\"a&amp;b\">" := by
   render_stage [Natsuzora.Node.text "<a onclick=\"a&amp;b\">"]
 
-/-- policy: style removed from css -/
-example : render "<p style=\"{[ c ]}\">" (.obj [("c", .str "color: red; x: url(a)")]) [] { defaultPolicy with cssAttrs := editNames [] ["style"] defaultPolicy.cssAttrs } = .ok "<p style=\"color: red; x: url(a)\">" := by
-  render_stage [Natsuzora.Node.text "<p style=\"", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
-
-/-- policy: style forbidden -/
-example : render "<p style=\"color: {[ c ]}\">" (.obj [("c", .str "red")]) [] { defaultPolicy with forbiddenAttrs := editNames ["style"] [] defaultPolicy.forbiddenAttrs } = .error .context := by
+/-- forbid: style -/
+example : render "<p style=\"color: {[ c ]}\">" (.obj [("c", .str "red")]) [] ⟨["style".toList], []⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<p style=\"color: ", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
-/-- policy: framework prefix -/
-example : render "<a x-on:click=\"{[ x ]}\">" (.obj [("x", .str "f")]) [] { defaultPolicy with forbiddenPrefixes := editNames ["x-on:"] [] defaultPolicy.forbiddenPrefixes } = .error .context := by
+/-- forbid: framework prefix -/
+example : render "<a x-on:click=\"{[ x ]}\">" (.obj [("x", .str "f")]) [] ⟨[], ["x-on:".toList]⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<a x-on:click=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
-/-- policy: framework prefix, default -/
-example : render "<a x-on:click=\"{[ x ]}\">" (.obj [("x", .str "f")]) [] = .ok "<a x-on:click=\"f\">" := by
-  render_stage [Natsuzora.Node.text "<a x-on:click=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
-
-/-- policy: srcdoc allowed -/
-example : render "<iframe srcdoc=\"{[ x ]}\"></iframe>" (.obj [("x", .str "t")]) [] { defaultPolicy with forbiddenAttrs := editNames [] ["srcdoc"] defaultPolicy.forbiddenAttrs } = .ok "<iframe srcdoc=\"t\"></iframe>" := by
-  render_stage [Natsuzora.Node.text "<iframe srcdoc=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></iframe>"]
-
-/-- policy: data scheme -/
-example : render "<img src=\"{[ x ]}\">" (.obj [("x", .str "data:image/png,x")]) [] { defaultPolicy with schemes := editNames ["data"] [] defaultPolicy.schemes } = .ok "<img src=\"data:image/png,x\">" := by
-  render_stage [Natsuzora.Node.text "<img src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
-
-/-- policy: https only -/
-example : render "<a href=\"{[ x ]}\">" (.obj [("x", .str "http://example.com/")]) [] { defaultPolicy with schemes := editNames [] ["http"] defaultPolicy.schemes } = .error .context := by
-  render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
-
-/-- policy: javascript scheme is never allowed -/
-example : render "<a href=\"{[ x ]}\">" (.obj [("x", .str "javascript:x")]) [] { defaultPolicy with schemes := editNames ["javascript"] [] defaultPolicy.schemes } = .error .context := by
-  render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
-
-/-- policy: custom url attribute -/
-example : render "<a data-link=\"{[ x ]}\">" (.obj [("x", .str "javascript:x")]) [] { defaultPolicy with urlAttrs := editNames ["data-link"] [] defaultPolicy.urlAttrs } = .error .context := by
-  render_stage [Natsuzora.Node.text "<a data-link=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
-
-/-- policy: script src allowed -/
-example : render "<script src=\"{[ x ]}\"></script>" (.obj [("x", .str "/a.js")]) [] { defaultPolicy with forbiddenElemAttrs := editPairs [] [("script", "src")] defaultPolicy.forbiddenElemAttrs } = .ok "<script src=\"/a.js\"></script>" := by
-  render_stage [Natsuzora.Node.text "<script src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></script>"]
-
-/-- policy: names are case-insensitive -/
-example : render "<a hx-on=\"{[ x ]}\">" (.obj [("x", .str "f")]) [] { defaultPolicy with forbiddenAttrs := editNames ["HX-ON"] [] defaultPolicy.forbiddenAttrs } = .error .context := by
+/-- forbid: names are case-insensitive -/
+example : render "<a hx-on=\"{[ x ]}\">" (.obj [("x", .str "f")]) [] ⟨["HX-ON".toList], []⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<a hx-on=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
-/-- policy: script content stays forbidden -/
-example : render "<script>{[ x ]}</script>" (.obj [("x", .str "1")]) [] { defaultPolicy with forbiddenAttrs := editNames [] ["srcdoc"] defaultPolicy.forbiddenAttrs } = .error .context := by
-  render_stage [Natsuzora.Node.text "<script>", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</script>"]
+/-- forbid: other attributes are not affected -/
+example : render "<a title=\"{[ x ]}\">" (.obj [("x", .str "t")]) [] ⟨["href".toList], []⟩ = .ok "<a title=\"t\">" := by
+  render_stage [Natsuzora.Node.text "<a title=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- forbid: compared after data- -/
+example : render "<a data-hx-get=\"{[ x ]}\">" (.obj [("x", .str "/a")]) [] ⟨[], ["hx-".toList]⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-hx-get=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- forbid: a name compared after data- -/
+example : render "<a data-hx-get=\"{[ x ]}\">" (.obj [("x", .str "/a")]) [] ⟨["hx-get".toList], []⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-hx-get=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- doctype then url -/
 example : render "<!DOCTYPE html><a href=\"{[ x ]}\">" (.obj [("x", .str "javascript:x")]) [] = .error .context := by

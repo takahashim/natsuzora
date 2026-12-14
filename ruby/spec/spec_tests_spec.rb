@@ -47,9 +47,9 @@ RSpec.describe 'Spec Tests' do # rubocop:disable RSpec/DescribeClass
     test_case['partials_hex'].transform_values { |hex| [hex].pack('H*') }
   end
 
-  # The optional policy field edits the default policy (tests/README.md).
+  # The optional forbid field adds forbidden attributes (tests/README.md).
   def policy_of(test_case)
-    test_case['policy'] ? Natsuzora::Policy.from_edits(test_case['policy']) : Natsuzora::Policy.default
+    Natsuzora::Policy.from_forbid(test_case['forbid'])
   end
 
   def run_test_case(test_case)

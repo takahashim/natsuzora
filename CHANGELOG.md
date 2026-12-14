@@ -20,22 +20,18 @@ partial that does not end in text; branches of `if`/`unless` and the body of
 `each` that end in different places. At evaluation, a value at the head of a
 URL attribute (`href`, `src`, names with `url`, `uri`, `src`, ...) must be a
 relative URL or use `http`, `https`, `mailto` or `tel`, and a value in `style`
-must not hold characters that make a declaration or a function (`;`, `(`,
-`/`, quotes, ...). Rendering costs about the same as before; the analysis is
-part of the parse, which takes about twice as long
-(`rust/docs/engine-design.md`).
+may hold only ASCII letters and digits, space, `#`, `%`, `.`, `,`, `-` and `_`
+(a property's value, as in `color: {[ c ]};`, not a declaration). The rules
+are fixed; data for a script goes in a `data-` attribute, read by the script.
+Rendering costs about the same as before; the analysis is part of the parse,
+which takes about twice as long (`rust/docs/engine-design.md`).
 
-**Policy (spec 4.7.7).** The lists of forbidden attributes, URL and CSS
-attributes and allowed schemes are a policy, passed to the parse (Rust:
-`natsuzora::Policy`, `Template::parse_with_policy`, `render_with_policy`;
-Ruby: `Natsuzora::Policy`, the `policy:` keyword). The default is strict; a
-policy can tighten it (forbid `x-on:`, `hx-on`) or loosen it (allow `style`
-unchecked, the `data` scheme). The schemes `javascript` and `vbscript`, and
-interpolation in `script` and `style` contents, are never allowed.
-A forbidden attribute that is read as a URL (`script src`, `base href`, or any
-attribute you forbid whose name is a URL attribute) still has its template text
-read as a URL value, so forbidding an attribute never loosens the rules for the
-text in it: `<script src="x&amp;y">` is a `ContextError`.
+**Forbidding more attributes (spec 4.7.7).** The rules above cannot be
+loosened. A policy only forbids interpolation in more attributes, by name or
+by prefix (Rust: `natsuzora::Policy::default().forbid_prefix("x-on:")` with
+`Template::parse_with_policy`; Ruby: `Natsuzora::Policy.new(forbidden_prefixes:
+['x-on:'])` with the `policy:` keyword), for attributes a client-side framework
+evaluates. It does not change how a value is read.
 
 **Breaking: the minimum supported Rust version is 1.85 (it was 1.77)**, because
 `natsuzora` now builds on `natsuzora-core`, whose `vstd` needs it.

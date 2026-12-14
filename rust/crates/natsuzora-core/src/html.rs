@@ -8,7 +8,7 @@
 //! takes when it is evaluated (`Ann`, `check_of`): so a render does not read
 //! the template's text as HTML again.
 
-use crate::tag::ident::{eq_lit, is_alpha_exec, is_id_char_exec};
+use crate::tag::ident::{eq_lit, is_alpha_exec};
 #[cfg(verus_only)]
 use crate::tag::ident::{is_alpha, is_id_char};
 use crate::types::*;
@@ -31,8 +31,6 @@ pub enum Quote {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AttrKind {
     Forbidden,
-    /// Forbidden, and the value is read as a URL (`forbiddenUrl`).
-    ForbiddenUrl,
     Css,
     Url,
     Plain,
@@ -80,6 +78,9 @@ pub ghost enum SHtml {
 
 /// The policy (`Policy`, spec 4.7.7). Names are compared lowercased.
 pub ghost struct SPolicy {
+    /// The names and prefixes the user forbids, in addition (`Policy`).
+    pub extra_attrs: Seq<Seq<char>>,
+    pub extra_prefixes: Seq<Seq<char>>,
     pub forbidden_attrs: Seq<Seq<char>>,
     pub forbidden_prefixes: Seq<Seq<char>>,
     pub forbidden_elem_attrs: Seq<(Seq<char>, Seq<char>)>,
@@ -208,11 +209,11 @@ pub open spec fn attr_kind(p: SPolicy, e: Seq<char>, n: Seq<char>) -> AttrKind {
         || is_prefix(xmlns_colon(), n);
     if elem_any(p.forbidden_elem_attrs, e, n, m, 0) || in_names(p.forbidden_attrs, n, 0)
         || in_names(p.forbidden_attrs, m, 0) || prefix_any(p.forbidden_prefixes, n, m, 0) {
-        if !is_css && is_url { AttrKind::ForbiddenUrl } else { AttrKind::Forbidden }
-    } else if is_css {
-        AttrKind::Css
+        AttrKind::Forbidden
     } else if is_url {
         AttrKind::Url
+    } else if is_css {
+        AttrKind::Css
     } else {
         AttrKind::Plain
     }
@@ -220,7 +221,7 @@ pub open spec fn attr_kind(p: SPolicy, e: Seq<char>, n: Seq<char>) -> AttrKind {
 
 /// `kindTracks`: the kinds whose value place is followed.
 pub open spec fn kind_tracks(k: AttrKind) -> bool {
-    k == AttrKind::Url || k == AttrKind::ForbiddenUrl
+    k == AttrKind::Url
 }
 
 /// The elements whose contents are raw text (`rawTags`).
@@ -465,9 +466,24 @@ pub open spec fn var_pos(st: SHtml) -> bool {
     match st {
         SHtml::Data | SHtml::Bogus | SHtml::Plaintext => true,
         SHtml::Raw(name, k) => k == 0 && !(name =~= seq!['s', 'c', 'r', 'i', 'p', 't']) && !(name =~= seq!['s', 't', 'y', 'l', 'e']),
-        SHtml::Tag(_, _, SPos::Quoted(_, _, k, _)) => k != AttrKind::Forbidden && k != AttrKind::ForbiddenUrl,
+        SHtml::Tag(_, _, SPos::Quoted(_, _, k, _)) => k != AttrKind::Forbidden,
         _ => false,
     }
+}
+
+/// `extraForbidden`: in the value of an attribute the user forbids.
+pub open spec fn extra_forbidden(p: SPolicy, st: SHtml) -> bool {
+    match st {
+        SHtml::Tag(_, _, SPos::Quoted(n, _, _, _)) =>
+            in_names(p.extra_attrs, n, 0) || in_names(p.extra_attrs, compare_name(n), 0)
+                || prefix_any(p.extra_prefixes, n, compare_name(n), 0),
+        _ => false,
+    }
+}
+
+/// `varAllowed`.
+pub open spec fn var_allowed(p: SPolicy, st: SHtml) -> bool {
+    var_pos(st) && !extra_forbidden(p, st)
 }
 
 /// `varNext`: after an interpolation at a URL value's start, the value has data.
@@ -560,49 +576,23 @@ pub open spec fn url_ok(p: SPolicy, pre: Option<Seq<char>>, s: Seq<char>) -> boo
     }
 }
 
-/// `cssBad`.
-pub open spec fn css_bad(c: char) -> bool {
-    c == '\x00' || c == '"' || c == '\'' || c == '(' || c == ')' || c == '/' || c == ';' || c == '@'
-        || c == '[' || c == '\\' || c == ']' || c == '`' || c == '{' || c == '}' || c == '<' || c == '>'
+/// `cssChar`: the characters data may have in a `style` value.
+pub open spec fn css_char(c: char) -> bool {
+    ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z') || ('0' <= c && c <= '9') || c == ' ' || c == '#' || c == '%'
+        || c == '.' || c == ',' || c == '-' || c == '_'
 }
 
-pub open spec fn css_name_char(c: char) -> bool {
-    is_id_char(c) || c == '-'
+pub open spec fn css_bad(c: char) -> bool {
+    !css_char(c)
 }
 
 pub open spec fn any_css_bad(s: Seq<char>) -> bool {
     exists|i: int| 0 <= i < s.len() && css_bad(#[trigger] s[i])
 }
 
-/// The name characters of a text.
-pub open spec fn css_names(s: Seq<char>) -> Seq<char>
-    decreases s.len(),
-{
-    if s.len() == 0 {
-        s
-    } else if css_name_char(s.last()) {
-        css_names(s.drop_last()).push(s.last())
-    } else {
-        css_names(s.drop_last())
-    }
-}
-
-pub open spec fn dash_dash() -> Seq<char> {
-    seq!['-', '-']
-}
-
-pub open spec fn expression() -> Seq<char> {
-    seq!['e', 'x', 'p', 'r', 'e', 's', 's', 'i', 'o', 'n']
-}
-
-pub open spec fn mozbinding() -> Seq<char> {
-    seq!['m', 'o', 'z', 'b', 'i', 'n', 'd', 'i', 'n', 'g']
-}
-
-/// `cssOk`: the check of an interpolation in a CSS value.
+/// `cssOk`: the check of an interpolation in a `style` value.
 pub open spec fn css_ok(s: Seq<char>) -> bool {
-    let id = lower_name(css_names(s));
-    !any_css_bad(s) && !has_infix(dash_dash(), s) && !has_infix(expression(), id) && !has_infix(mozbinding(), id)
+    !any_css_bad(s)
 }
 
 /// `varOk`: the check of an interpolation's string at evaluation.
@@ -651,7 +641,7 @@ pub open spec fn analyze_node(p: SPolicy, st: SHtml, n: SNode) -> Option<SHtml>
 {
     match n {
         SNode::Text(s) => html_feed(p, st, s),
-        SNode::Var(_, _) => if var_pos(st) { Some(var_next(st)) } else { None },
+        SNode::Var(_, _) => if var_allowed(p, st) { Some(var_next(st)) } else { None },
         SNode::Unsecure(_) => if st == SHtml::Data { Some(SHtml::Data) } else { None },
         SNode::If(_, t, e) => match analyze_nodes(p, st, *t) {
             None => None,
@@ -748,6 +738,12 @@ pub proof fn lemma_check_of(p: SPolicy, st: SHtml, s: Seq<char>)
 {
 }
 
+pub proof fn lemma_check_of_allowed(p: SPolicy, st: SHtml, s: Seq<char>)
+    requires !extra_forbidden(p, st),
+    ensures check_ok(p, check_of(st), s) == (var_allowed(p, st) && var_ok(p, st, s)),
+{
+}
+
 // ---------------------------------------------------------------- exec types
 
 /// Where in a URL value (`SUrl`).
@@ -800,8 +796,11 @@ pub enum Ann {
     Each(Vec<Ann>),
 }
 
-/// The policy, as the code holds it (`SPolicy`).
+/// The rules, as the code holds them (`SPolicy`): the fixed lists of spec 4.7.7, which only
+/// `Default` makes (the spec fixes them), and the names and prefixes the user forbids in addition.
 pub struct Policy {
+    pub extra_attrs: Vec<Vec<char>>,
+    pub extra_prefixes: Vec<Vec<char>>,
     pub forbidden_attrs: Vec<Vec<char>>,
     pub forbidden_prefixes: Vec<Vec<char>>,
     pub forbidden_elem_attrs: Vec<(Vec<char>, Vec<char>)>,
@@ -821,6 +820,8 @@ pub open spec fn pairs_view(v: Seq<(Vec<char>, Vec<char>)>) -> Seq<(Seq<char>, S
 
 pub open spec fn policy_view(p: Policy) -> SPolicy {
     SPolicy {
+        extra_attrs: names_view(p.extra_attrs@),
+        extra_prefixes: names_view(p.extra_prefixes@),
         forbidden_attrs: names_view(p.forbidden_attrs@),
         forbidden_prefixes: names_view(p.forbidden_prefixes@),
         forbidden_elem_attrs: pairs_view(p.forbidden_elem_attrs@),
@@ -907,7 +908,7 @@ pub open spec fn ann_node_ok(p: SPolicy, st: SHtml, n: SNode, a: Ann) -> bool
 {
     match n {
         SNode::Var(_, _) => match a {
-            Ann::Var(c) => check_view(c) == check_of(st),
+            Ann::Var(c) => check_view(c) == check_of(st) && !extra_forbidden(p, st),
             _ => false,
         },
         SNode::If(_, t, e) => match a {
@@ -1204,11 +1205,11 @@ pub fn attr_kind_exec(p: &Policy, e: &Vec<char>, n: &Vec<char>) -> (r: AttrKind)
         || xmlns;
     if elem_any_exec(&p.forbidden_elem_attrs, e, n, &m) || in_names_exec(&p.forbidden_attrs, n)
         || in_names_exec(&p.forbidden_attrs, &m) || prefix_any_exec(&p.forbidden_prefixes, n, &m) {
-        if !is_css && is_url { AttrKind::ForbiddenUrl } else { AttrKind::Forbidden }
-    } else if is_css {
-        AttrKind::Css
+        AttrKind::Forbidden
     } else if is_url {
         AttrKind::Url
+    } else if is_css {
+        AttrKind::Css
     } else {
         AttrKind::Plain
     }
@@ -1306,7 +1307,7 @@ fn url_step_exec(u: EUrl, c: char) -> (r: Option<EUrl>)
 fn is_url_kind(k: AttrKind) -> (r: bool)
     ensures r == kind_tracks(k),
 {
-    matches!(k, AttrKind::Url | AttrKind::ForbiddenUrl)
+    matches!(k, AttrKind::Url)
 }
 
 fn kind_eq(a: AttrKind, b: AttrKind) -> (r: bool)
@@ -1314,7 +1315,6 @@ fn kind_eq(a: AttrKind, b: AttrKind) -> (r: bool)
 {
     match (a, b) {
         (AttrKind::Forbidden, AttrKind::Forbidden) => true,
-        (AttrKind::ForbiddenUrl, AttrKind::ForbiddenUrl) => true,
         (AttrKind::Css, AttrKind::Css) => true,
         (AttrKind::Url, AttrKind::Url) => true,
         (AttrKind::Plain, AttrKind::Plain) => true,
@@ -1787,9 +1787,28 @@ fn var_pos_exec(h: &Html) -> (r: bool)
             proof { assert(name@.subrange(0, n as int) =~= name@); }
             r
         }
-        Html::Tag(_, _, EPos::Quoted(_, _, k, _)) => !matches!(k, AttrKind::Forbidden | AttrKind::ForbiddenUrl),
+        Html::Tag(_, _, EPos::Quoted(_, _, k, _)) => !matches!(k, AttrKind::Forbidden),
         _ => false,
     }
+}
+
+fn extra_forbidden_exec(p: &Policy, h: &Html) -> (r: bool)
+    ensures r == extra_forbidden(policy_view(*p), hview(*h)),
+{
+    match h {
+        Html::Tag(_, _, EPos::Quoted(n, _, _, _)) => {
+            let m = compare_name_exec(n);
+            in_names_exec(&p.extra_attrs, n) || in_names_exec(&p.extra_attrs, &m)
+                || prefix_any_exec(&p.extra_prefixes, n, &m)
+        }
+        _ => false,
+    }
+}
+
+fn var_allowed_exec(p: &Policy, h: &Html) -> (r: bool)
+    ensures r == var_allowed(policy_view(*p), hview(*h)),
+{
+    var_pos_exec(h) && !extra_forbidden_exec(p, h)
 }
 
 /// The check of an interpolation standing in `h` (`check_of`).
@@ -2044,7 +2063,7 @@ pub fn analyze_one(p: &Policy, st: Html, n: &Node) -> (r: Option<(Html, Ann)>)
             None => None,
         },
         Node::Var(_, _) => {
-            if !var_pos_exec(&st) {
+            if !var_allowed_exec(p, &st) {
                 return None;
             }
             let c = check_exec(&st);
@@ -2266,93 +2285,30 @@ fn scheme_ok_exec(p: &Policy, sch: &Vec<char>) -> (r: bool)
 fn css_bad_exec(c: char) -> (r: bool)
     ensures r == css_bad(c),
 {
-    c == '\x00' || c == '"' || c == '\'' || c == '(' || c == ')' || c == '/' || c == ';' || c == '@'
-        || c == '[' || c == '\\' || c == ']' || c == '`' || c == '{' || c == '}' || c == '<' || c == '>'
-}
-
-/// `is_prefix(a, x.drop(from))`.
-fn prefix_at(a: &[char], x: &Vec<char>, from: usize) -> (r: bool)
-    requires from <= x@.len(),
-    ensures r == is_prefix(a@, x@.subrange(from as int, x@.len() as int)),
-{
-    let ghost s = x@.subrange(from as int, x@.len() as int);
-    let xl = x.len();
-    if a.len() > xl - from {
-        return false;
-    }
-    let mut k = 0;
-    while k < a.len()
-        invariant
-            0 <= k <= a@.len(),
-            xl == x@.len(),
-            from + a@.len() <= xl,
-            s == x@.subrange(from as int, x@.len() as int),
-            forall|j: int| 0 <= j < k ==> a@[j] == s[j],
-        decreases a@.len() - k,
-    {
-        if a[k] != x[from + k] {
-            proof {
-                assert(s[k as int] == x@[from + k]);
-                assert(s.subrange(0, a@.len() as int)[k as int] != a@[k as int]);
-            }
-            return false;
-        }
-        k += 1;
-    }
-    proof { assert(s.subrange(0, a@.len() as int) =~= a@); }
-    true
-}
-
-/// `has_infix(lit, x)`.
-fn lit_infix(lit: &[char], x: &Vec<char>) -> (r: bool)
-    ensures r == has_infix(lit@, x@),
-{
-    let mut i = x.len();
-    let mut found = lit.len() == 0;
-    while i > 0
-        invariant
-            0 <= i <= x@.len(),
-            found == has_infix_from(lit@, x@, i as int),
-        decreases i,
-    {
-        i -= 1;
-        let here = prefix_at(lit, x, i);
-        found = here || found;
-    }
-    found
+    !(('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z') || ('0' <= c && c <= '9') || c == ' ' || c == '#' || c == '%'
+        || c == '.' || c == ',' || c == '-' || c == '_')
 }
 
 /// `cssOk`.
 pub fn css_ok_exec(s: &str) -> (r: bool)
     ensures r == css_ok(s@),
 {
-    let mut cs: Vec<char> = Vec::new();
-    let mut names: Vec<char> = Vec::new();
     let mut bad = false;
     let ghost mut read: Seq<char> = Seq::empty();
     let mut rest = s;
-    proof { assert(names@ =~= lower_name(css_names(read))); }
     loop
         invariant
             read + rest@ == s@,
-            cs@ == read,
-            names@ == lower_name(css_names(read)),
             bad == any_css_bad(read),
         decreases rest@.len(),
     {
         match split_first(rest) {
             None => {
-                proof {
-                    assert(read + rest@ =~= read);
-                    assert(cs@ == s@);
-                }
-                return !bad && !lit_infix(&['-', '-'], &cs)
-                    && !lit_infix(&['e', 'x', 'p', 'r', 'e', 's', 's', 'i', 'o', 'n'], &names)
-                    && !lit_infix(&['m', 'o', 'z', 'b', 'i', 'n', 'd', 'i', 'n', 'g'], &names);
+                proof { assert(read + rest@ =~= read); }
+                return !bad;
             }
             Some((c, after)) => {
                 proof {
-                    assert(read.push(c).drop_last() =~= read);
                     if any_css_bad(read) {
                         let i = choose|i: int| 0 <= i < read.len() && css_bad(#[trigger] read[i]);
                         assert(read.push(c)[i] == read[i]);
@@ -2367,12 +2323,7 @@ pub fn css_ok_exec(s: &str) -> (r: bool)
                     }
                 }
                 bad = bad || css_bad_exec(c);
-                cs.push(c);
-                if is_id_char_exec(c) || c == '-' {
-                    names.push(lower_exec(c));
-                }
                 proof {
-                    assert(names@ =~= lower_name(css_names(read.push(c))));
                     assert(read.push(c) + after@ =~= read + rest@);
                     read = read.push(c);
                 }
@@ -2405,9 +2356,11 @@ fn names(ns: &[&str]) -> Vec<Vec<char>> {
 }
 
 impl Default for Policy {
-    /// The default policy (spec 4.7.7, `defaultPolicy`).
+    /// The fixed rules (spec 4.7.7), with nothing forbidden in addition.
     fn default() -> Policy {
         Policy {
+            extra_attrs: Vec::new(),
+            extra_prefixes: Vec::new(),
             forbidden_attrs: names(&["srcdoc", "to", "from", "values", "by"]),
             forbidden_prefixes: names(&["on"]),
             forbidden_elem_attrs: [("script", "src"), ("script", "href"), ("base", "href")]

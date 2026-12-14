@@ -72,7 +72,7 @@ def eachLoop (f : Env → Except Error String) (env : Env) (name : String) :
 
 /-- §4.4、§4.7.5：文字列化した値を、出力の文脈で検査してから、エスケープする。 -/
 def ctxCheck (P : Policy) (st : Html) (s : String) : Except Error String :=
-  if varPos st && varOk P st s then pure (escape s) else throw .context
+  if varAllowed P st && varOk st s then pure (escape s) else throw .context
 
 mutual
   def renderNodes (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) : List Node → Except Error String
@@ -131,20 +131,6 @@ def renderLevel (P : Policy) (partials : List (String × String)) :
   | 0, _, _, _, _ => throw .include
   | n + 1, stack, env, st, nodes =>
     renderNodes P (includeStep P partials (fun sk e ns => renderLevel P partials n sk e .data ns) stack) env st nodes
-
-/-- 方針の項目の 1 つから、名前を除き（`remove`）、足す（`add`）。名前は小文字にして比べる（§4.7.7）。 -/
-def editNames (add remove : List String) (xs : List (List Char)) : List (List Char) :=
-  let rm := remove.map fun s => lowerName s.toList
-  let ad := add.map fun s => lowerName s.toList
-  (xs.filter fun x => !rm.contains x) ++ ad.filter fun x => !xs.contains x
-
-/-- 要素名と属性名の組の項目を、`editNames` と同じように変える。 -/
-def editPairs (add remove : List (String × String)) (xs : List (List Char × List Char)) :
-    List (List Char × List Char) :=
-  let low := fun (p : String × String) => (lowerName p.1.toList, lowerName p.2.toList)
-  let rm := remove.map low
-  let ad := add.map low
-  (xs.filter fun x => !rm.contains x) ++ ad.filter fun x => !xs.contains x
 
 def render (source : String) (data : Value) (partials : List (String × String) := [])
     (P : Policy := defaultPolicy) : Outcome :=

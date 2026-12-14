@@ -27,12 +27,17 @@ module Natsuzora
     RAW_TAGS = %w[script style textarea title xmp iframe noembed noframes noscript].freeze
     HTML_WS = "\t\n\f\r "
     URL_TERMS = '/\\?#'
-    # Kinds of attributes that do not allow an interpolation (spec.md 4.7.5).
-    FORBIDDEN_KINDS = %i[forbidden forbidden_url].freeze
     # Kinds of attributes whose value place is followed (spec.md 4.7.4).
-    TRACKED_KINDS = %i[url forbidden_url].freeze
-    CSS_BAD = %r{[\0"'()/;@\[\\\]`{}<>]}
-    NEVER_SCHEMES = %w[javascript vbscript].freeze
+    TRACKED_KINDS = %i[url].freeze
+    # The characters data may have in a style value (spec.md 4.7.5).
+    CSS_VALUE = /\A[A-Za-z0-9 #%.,\-_]*\z/
+    SCHEMES = %w[http https mailto tel].freeze
+    # The fixed classification of attributes (spec.md 4.7.7).
+    JS_ATTRS = %w[srcdoc to from values by].freeze
+    JS_ELEMENT_ATTRS = [%w[script src], %w[script href], %w[base href]].freeze
+    URL_ATTRS = %w[action background cite classid codebase data dynsrc formaction href icon longdesc lowsrc
+                   manifest poster src].freeze
+    URL_PARTS = %w[src uri url].freeze
 
     module_function
 
@@ -51,14 +56,14 @@ module Natsuzora
 
     # The render-time check of an interpolated value (spec.md 4.7.4, 4.7.5),
     # on the stringified value before escaping. +check+ is the annotation.
-    def value_ok?(policy, check, str)
+    def value_ok?(check, str)
       return true if check.nil?
       return css_ok?(str) if check == :css
 
-      url_ok?(policy, check[1], str)
+      url_ok?(check[1], str)
     end
 
-    def url_ok?(policy, prefix, str)
+    def url_ok?(prefix, str)
       v = lower(str.delete("\t\n\r"))
       t = if prefix.nil? then v
           elsif prefix.empty? then v.sub(/\A[\x00-\x20]+/, '')
@@ -68,15 +73,11 @@ module Natsuzora
       return true if i.nil? || t[i] != ':'
       return false if prefix.nil?
 
-      scheme = t[0, i]
-      !NEVER_SCHEMES.include?(scheme) && policy.schemes.include?(scheme)
+      SCHEMES.include?(t[0, i])
     end
 
     def css_ok?(str)
-      return false if str.match?(CSS_BAD) || str.include?('--')
-
-      id = lower(str.delete('^A-Za-z0-9_\-'))
-      !id.include?('expression') && !id.include?('mozbinding')
+      str.match?(CSS_VALUE)
     end
 
     COMMENT = Array.new(6) { |stage| [:comment, stage].freeze }.freeze
@@ -174,6 +175,7 @@ module Natsuzora
 
       def variable(state, node)
         fail_at(node, 'Interpolation is not allowed in this output context') unless var_pos?(state)
+        fail_at(node, 'Interpolation is not allowed in this attribute (forbidden by the policy)') if extra_forbidden?(state)
         node.check = check_of(state)
         url_value?(state) && state[3][4][0] == :head ? url_after_data(state) : state
       end
@@ -187,8 +189,19 @@ module Natsuzora
         case state[0]
         when :data, :bogus, :plaintext then true
         when :raw then state[2].zero? && !%w[script style].include?(state[1])
-        when :tag then state[3][0] == :quoted && !FORBIDDEN_KINDS.include?(state[3][3])
+        when :tag then state[3][0] == :quoted && state[3][3] != :js
         else false
+        end
+      end
+
+      # An attribute the user forbids (spec.md 4.7.7). It does not change the
+      # classification of the attribute.
+      def extra_forbidden?(state)
+        return false unless state[0] == :tag && state[3][0] == :quoted
+
+        names = [state[3][1], compare_name(state[3][1])]
+        names.any? do |n|
+          @policy.forbidden_attrs.include?(n) || @policy.forbidden_prefixes.any? { |a| n.start_with?(a) }
         end
       end
 
@@ -411,26 +424,24 @@ module Natsuzora
         end
       end
 
-      # The kind of an attribute (spec.md 4.7.7): :forbidden, :forbidden_url,
-      # :css, :url or :plain.
+      # The kind of an attribute (spec.md 4.7.7): :js, :url, :css or :plain.
       def attr_kind(element, name)
         names = [name, compare_name(name)]
-        css = names.any? { |n| @policy.css_attrs.include?(n) }
-        url = !css && url?(names)
-        return(url ? :forbidden_url : :forbidden) if forbidden?(element, names)
-        return :css if css
+        return :js if js?(element, names)
+        return :url if url?(names)
+        return :css if names.include?('style')
 
-        url ? :url : :plain
+        :plain
       end
 
-      def forbidden?(element, names)
-        @policy.forbidden_element_attrs.any? { |e, a| e == element && names.include?(a) } ||
-          names.any? { |n| @policy.forbidden_attrs.include?(n) || @policy.forbidden_prefixes.any? { |a| n.start_with?(a) } }
+      def js?(element, names)
+        names.any? { |n| n.start_with?('on') || JS_ATTRS.include?(n) } ||
+          JS_ELEMENT_ATTRS.any? { |e, a| e == element && names.include?(a) }
       end
 
       def url?(names)
         name, compared = names
-        names.any? { |n| @policy.url_attrs.include?(n) } || @policy.url_parts.any? { |a| compared.include?(a) } ||
+        names.any? { |n| URL_ATTRS.include?(n) } || URL_PARTS.any? { |a| compared.include?(a) } ||
           name.start_with?('xmlns:')
       end
 

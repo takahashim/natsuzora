@@ -219,6 +219,14 @@
       "error": "ContextError"
     },
     {
+      "name": "script src, data- prefix",
+      "template": "<script data-src=\"{[ x ]}\"></script>",
+      "data": {
+        "x": "/a.js"
+      },
+      "error": "ContextError"
+    },
+    {
       "name": "svg animate to",
       "template": "<svg><animate attributeName=\"href\" to=\"{[ x ]}\"/></svg>",
       "data": {
@@ -581,20 +589,20 @@
       "error": "ContextError"
     },
     {
-      "name": "css double dash",
+      "name": "css hyphens",
       "template": "<p style=\"color: {[ c ]}\">",
       "data": {
         "c": "a--b"
       },
-      "error": "ContextError"
+      "expected": "<p style=\"color: a--b\">"
     },
     {
-      "name": "css expression",
+      "name": "css words",
       "template": "<p style=\"width: {[ c ]}\">",
       "data": {
         "c": "expression x"
       },
-      "error": "ContextError"
+      "expected": "<p style=\"width: expression x\">"
     },
     {
       "name": "css escape",
@@ -609,6 +617,38 @@
       "template": "<p style=\"font-family: {[ c ]}\">",
       "data": {
         "c": "'a'"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "css colon",
+      "template": "<p style=\"color: {[ c ]}\">",
+      "data": {
+        "c": "red:blue"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "css important",
+      "template": "<p style=\"color: {[ c ]}\">",
+      "data": {
+        "c": "red !important"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "css value with a semicolon in the template",
+      "template": "<p style=\"color: {[ c ]};\">",
+      "data": {
+        "c": "#aabbcc"
+      },
+      "expected": "<p style=\"color: #aabbcc;\">"
+    },
+    {
+      "name": "css non-ascii",
+      "template": "<p style=\"font-family: {[ c ]}\">",
+      "data": {
+        "c": "游ゴシック"
       },
       "error": "ContextError"
     },
@@ -797,19 +837,19 @@
       "error": "ContextError"
     },
     {
-      "name": "forbidden url attribute, template text",
+      "name": "js attribute, template text",
       "template": "<script src=\"x&amp;y\"></script>",
       "data": {},
-      "error": "ContextError"
+      "expected": "<script src=\"x&amp;y\"></script>"
     },
     {
-      "name": "forbidden url attribute, text after a slash",
+      "name": "js attribute, text after a slash",
       "template": "<script src=\"/a.js?x&amp;y\"></script>",
       "data": {},
       "expected": "<script src=\"/a.js?x&amp;y\"></script>"
     },
     {
-      "name": "forbidden url attribute, branch in the value",
+      "name": "js attribute, branch in the value",
       "template": "<base href=\"{[#if a]}a{[/if]}b\">",
       "data": {
         "a": true
@@ -817,205 +857,105 @@
       "expected": "<base href=\"ab\">"
     },
     {
-      "name": "forbidden url attribute, colon after a branch",
+      "name": "js attribute, colon after a branch",
       "template": "<base href=\"{[#if a]}a{[/if]}:b\">",
       "data": {
         "a": true
       },
-      "error": "ContextError"
+      "expected": "<base href=\"a:b\">"
     },
     {
-      "name": "policy: forbidding a url attribute keeps the rules for its text",
+      "name": "forbid: a url attribute keeps the rules for its text",
       "template": "<a href=\"x&amp;y\">",
       "data": {},
-      "policy": {
-        "forbidden_attrs": {
-          "add": [
-            "href"
-          ]
-        }
+      "forbid": {
+        "attrs": [
+          "href"
+        ]
       },
       "error": "ContextError"
     },
     {
-      "name": "forbidden attribute that is not a url, template text",
+      "name": "event handler, template text",
       "template": "<a onclick=\"a&amp;b\">",
       "data": {},
       "expected": "<a onclick=\"a&amp;b\">"
     },
     {
-      "name": "policy: style removed from css",
-      "template": "<p style=\"{[ c ]}\">",
-      "data": {
-        "c": "color: red; x: url(a)"
-      },
-      "policy": {
-        "css_attrs": {
-          "remove": [
-            "style"
-          ]
-        }
-      },
-      "expected": "<p style=\"color: red; x: url(a)\">"
-    },
-    {
-      "name": "policy: style forbidden",
+      "name": "forbid: style",
       "template": "<p style=\"color: {[ c ]}\">",
       "data": {
         "c": "red"
       },
-      "policy": {
-        "forbidden_attrs": {
-          "add": [
-            "style"
-          ]
-        }
+      "forbid": {
+        "attrs": [
+          "style"
+        ]
       },
       "error": "ContextError"
     },
     {
-      "name": "policy: framework prefix",
+      "name": "forbid: framework prefix",
       "template": "<a x-on:click=\"{[ x ]}\">",
       "data": {
         "x": "f"
       },
-      "policy": {
-        "forbidden_prefixes": {
-          "add": [
-            "x-on:"
-          ]
-        }
+      "forbid": {
+        "prefixes": [
+          "x-on:"
+        ]
       },
       "error": "ContextError"
     },
     {
-      "name": "policy: framework prefix, default",
-      "template": "<a x-on:click=\"{[ x ]}\">",
-      "data": {
-        "x": "f"
-      },
-      "expected": "<a x-on:click=\"f\">"
-    },
-    {
-      "name": "policy: srcdoc allowed",
-      "template": "<iframe srcdoc=\"{[ x ]}\"></iframe>",
-      "data": {
-        "x": "t"
-      },
-      "policy": {
-        "forbidden_attrs": {
-          "remove": [
-            "srcdoc"
-          ]
-        }
-      },
-      "expected": "<iframe srcdoc=\"t\"></iframe>"
-    },
-    {
-      "name": "policy: data scheme",
-      "template": "<img src=\"{[ x ]}\">",
-      "data": {
-        "x": "data:image/png,x"
-      },
-      "policy": {
-        "schemes": {
-          "add": [
-            "data"
-          ]
-        }
-      },
-      "expected": "<img src=\"data:image/png,x\">"
-    },
-    {
-      "name": "policy: https only",
-      "template": "<a href=\"{[ x ]}\">",
-      "data": {
-        "x": "http://example.com/"
-      },
-      "policy": {
-        "schemes": {
-          "remove": [
-            "http"
-          ]
-        }
-      },
-      "error": "ContextError"
-    },
-    {
-      "name": "policy: javascript scheme is never allowed",
-      "template": "<a href=\"{[ x ]}\">",
-      "data": {
-        "x": "javascript:x"
-      },
-      "policy": {
-        "schemes": {
-          "add": [
-            "javascript"
-          ]
-        }
-      },
-      "error": "ContextError"
-    },
-    {
-      "name": "policy: custom url attribute",
-      "template": "<a data-link=\"{[ x ]}\">",
-      "data": {
-        "x": "javascript:x"
-      },
-      "policy": {
-        "url_attrs": {
-          "add": [
-            "data-link"
-          ]
-        }
-      },
-      "error": "ContextError"
-    },
-    {
-      "name": "policy: script src allowed",
-      "template": "<script src=\"{[ x ]}\"></script>",
-      "data": {
-        "x": "/a.js"
-      },
-      "policy": {
-        "forbidden_element_attrs": {
-          "remove": [
-            [
-              "script",
-              "src"
-            ]
-          ]
-        }
-      },
-      "expected": "<script src=\"/a.js\"></script>"
-    },
-    {
-      "name": "policy: names are case-insensitive",
+      "name": "forbid: names are case-insensitive",
       "template": "<a hx-on=\"{[ x ]}\">",
       "data": {
         "x": "f"
       },
-      "policy": {
-        "forbidden_attrs": {
-          "add": [
-            "HX-ON"
-          ]
-        }
+      "forbid": {
+        "attrs": [
+          "HX-ON"
+        ]
       },
       "error": "ContextError"
     },
     {
-      "name": "policy: script content stays forbidden",
-      "template": "<script>{[ x ]}</script>",
+      "name": "forbid: other attributes are not affected",
+      "template": "<a title=\"{[ x ]}\">",
       "data": {
-        "x": "1"
+        "x": "t"
       },
-      "policy": {
-        "forbidden_attrs": {
-          "remove": [
-            "srcdoc"
-          ]
-        }
+      "forbid": {
+        "attrs": [
+          "href"
+        ]
+      },
+      "expected": "<a title=\"t\">"
+    },
+    {
+      "name": "forbid: compared after data-",
+      "template": "<a data-hx-get=\"{[ x ]}\">",
+      "data": {
+        "x": "/a"
+      },
+      "forbid": {
+        "prefixes": [
+          "hx-"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "forbid: a name compared after data-",
+      "template": "<a data-hx-get=\"{[ x ]}\">",
+      "data": {
+        "x": "/a"
+      },
+      "forbid": {
+        "attrs": [
+          "hx-get"
+        ]
       },
       "error": "ContextError"
     },

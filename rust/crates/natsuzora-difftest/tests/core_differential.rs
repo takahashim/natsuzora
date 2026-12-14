@@ -194,7 +194,7 @@ fn enumerate_against_lean(pieces: &[&str], max: u32) -> (u64, u64) {
                 data: data.clone(),
                 partials: Default::default(),
                 partials_hex: Default::default(),
-                policy: None,
+                forbid: None,
             };
             let Some(lean) = run_lean(&case) else {
                 eprintln!("no Lean worker (NATSUZORA_DIFFTEST_LEAN_CMD): nothing compared");

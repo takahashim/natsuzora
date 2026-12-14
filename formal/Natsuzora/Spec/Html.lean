@@ -7,8 +7,8 @@ import Natsuzora.Spec.Chars
 状態の遷移は、HTML の字句解析（WHATWG HTML の tokenization）を簡単にしたもので、`spec.md` §4.7.2 の表と
 1 対 1 に対応する。変数展開は状態を変えないので、文脈はテンプレートのテキストだけで決まる。
 
-評価の時点で値を検査するのは、URL に分類した属性の値の先頭（`urlOk`）と、CSS に分類した属性の値（`cssOk`）だけ
-である（`varOk`）。属性の分類は方針（`Policy`）で決まる（§4.7.7）。 -/
+評価の時点で値を検査するのは、URL の属性の値の先頭（`urlOk`）と、`style` 属性の値（`cssOk`）だけである（`varOk`）。
+属性の分類は固定で（`attrKind`、§4.7.7）、利用者は、変数展開を書けない属性を足すことだけができる（`Policy`）。 -/
 
 namespace Natsuzora
 
@@ -18,19 +18,17 @@ inductive Quote where
   | sq
   deriving Repr, DecidableEq
 
-/-- 属性の分類（§4.7.7）。`forbiddenUrl` は、禁止で、値を URL として読むもの。 -/
+/-- 属性の分類（§4.7.7）：JS の属性、URL の属性、`style` の属性、普通の属性。 -/
 inductive AttrKind where
-  | forbidden
-  | forbiddenUrl
-  | css
+  | js
   | url
+  | css
   | plain
   deriving Repr, DecidableEq
 
 /-- 値の中の位置（`UrlPos`）を追う分類。 -/
 def kindTracks : AttrKind → Bool
   | .url => true
-  | .forbiddenUrl => true
   | _ => false
 
 /-- URL の値の中の位置（§4.7.4）。 -/
@@ -81,29 +79,13 @@ inductive Html where
   | plaintext
   deriving Repr, DecidableEq
 
-/-- 方針（§4.7.7）。名前は、ASCII の大文字を小文字にして比べる。 -/
+/-- 利用者が追加で禁止する属性（§4.7.7）：名前の一覧と、接頭辞の一覧。ASCII の大文字を小文字にして比べる。 -/
 structure Policy where
   forbiddenAttrs : List (List Char)
   forbiddenPrefixes : List (List Char)
-  /-- 要素名と属性名の組。 -/
-  forbiddenElemAttrs : List (List Char × List Char)
-  cssAttrs : List (List Char)
-  urlAttrs : List (List Char)
-  /-- URL と推測する部分。 -/
-  urlParts : List (List Char)
-  schemes : List (List Char)
 
-/-- 既定の方針（§4.7.7 の表）。 -/
-def defaultPolicy : Policy where
-  forbiddenAttrs := ["srcdoc", "to", "from", "values", "by"].map String.toList
-  forbiddenPrefixes := ["on".toList]
-  forbiddenElemAttrs := [("script", "src"), ("script", "href"), ("base", "href")].map
-    fun (e, a) => (e.toList, a.toList)
-  cssAttrs := ["style".toList]
-  urlAttrs := ["action", "background", "cite", "classid", "codebase", "data", "dynsrc", "formaction",
-    "href", "icon", "longdesc", "lowsrc", "manifest", "poster", "src"].map String.toList
-  urlParts := ["src", "uri", "url"].map String.toList
-  schemes := ["http", "https", "mailto", "tel"].map String.toList
+/-- 追加の禁止なし。 -/
+def defaultPolicy : Policy := ⟨[], []⟩
 
 /-- HTML の空白：タブ、LF、FF、CR、空白。 -/
 def isHtmlWs (c : Char) : Bool :=
@@ -132,18 +114,27 @@ def compareName (n : List Char) : List Char :=
 def inNames (l : List (List Char)) (x : List Char) : Bool :=
   l.any fun a => lowerName a == x
 
-/-- 属性の分類（§4.7.7）。`e` は要素名、`n` は属性名（どちらも小文字）。 -/
-def attrKind (P : Policy) (e n : List Char) : AttrKind :=
+/-- JS の属性（§4.7.7 の 2）。`e` は要素名、`n` は属性名（どちらも小文字）。 -/
+def jsAttr (e n : List Char) : Bool :=
   let m := compareName n
-  let isCss := inNames P.cssAttrs n || inNames P.cssAttrs m
-  let isUrl := inNames P.urlAttrs n || inNames P.urlAttrs m || P.urlParts.any (fun a => hasInfix (lowerName a) m) ||
-    "xmlns:".toList.isPrefixOf n
-  if P.forbiddenElemAttrs.any (fun ab => lowerName ab.1 == e && (lowerName ab.2 == n || lowerName ab.2 == m)) ||
-      inNames P.forbiddenAttrs n || inNames P.forbiddenAttrs m ||
-      P.forbiddenPrefixes.any (fun a => (lowerName a).isPrefixOf n || (lowerName a).isPrefixOf m) then
-    (if isCss then .forbidden else if isUrl then .forbiddenUrl else .forbidden)
-  else if isCss then .css
-  else if isUrl then .url
+  "on".toList.isPrefixOf n || "on".toList.isPrefixOf m ||
+  (["srcdoc", "to", "from", "values", "by"].map String.toList).any (fun a => a == n || a == m) ||
+  ([("script", "src"), ("script", "href"), ("base", "href")].map fun (x, a) => (x.toList, a.toList)).any
+    (fun xa => xa.1 == e && (xa.2 == n || xa.2 == m))
+
+/-- URL の属性（§4.7.7 の 3）。 -/
+def urlAttr (n : List Char) : Bool :=
+  let m := compareName n
+  (["action", "background", "cite", "classid", "codebase", "data", "dynsrc", "formaction", "href", "icon",
+    "longdesc", "lowsrc", "manifest", "poster", "src"].map String.toList).any (fun a => a == n || a == m) ||
+  (["src", "uri", "url"].map String.toList).any (fun a => hasInfix a m) ||
+  "xmlns:".toList.isPrefixOf n
+
+/-- 属性の分類（§4.7.7）。 -/
+def attrKind (e n : List Char) : AttrKind :=
+  if jsAttr e n then .js
+  else if urlAttr n then .url
+  else if n == "style".toList || compareName n == "style".toList then .css
   else .plain
 
 /-- 中身を生テキストとして読む要素（終了タグまで、タグを認識しない）。 -/
@@ -193,7 +184,7 @@ def quoteChar : Quote → Char
   | .sq => '\''
 
 /-- タグの中で、1 文字を読む。`none` は文脈エラー（URL の値の先頭だけで起きる）。 -/
-def tagStep (P : Policy) (name : List Char) (isEnd : Bool) : TagPos → Char → Option Html
+def tagStep (name : List Char) (isEnd : Bool) : TagPos → Char → Option Html
   | .name, c =>
     if isHtmlWs c || c == '/' then some (.tag name isEnd .between)
     else if c == '>' then some (closeTag name isEnd)
@@ -213,8 +204,8 @@ def tagStep (P : Policy) (name : List Char) (isEnd : Bool) : TagPos → Char →
     else some (.tag name isEnd (.attrName [lowerAscii c]))
   | .beforeValue n, c =>
     if isHtmlWs c then some (.tag name isEnd (.beforeValue n))
-    else if c == '"' then some (.tag name isEnd (.quoted n .dq (attrKind P name n) (.head [])))
-    else if c == '\'' then some (.tag name isEnd (.quoted n .sq (attrKind P name n) (.head [])))
+    else if c == '"' then some (.tag name isEnd (.quoted n .dq (attrKind name n) (.head [])))
+    else if c == '\'' then some (.tag name isEnd (.quoted n .sq (attrKind name n) (.head [])))
     else if c == '>' then some (closeTag name isEnd)
     else some (.tag name isEnd .unquoted)
   | .quoted n q k u, c =>
@@ -250,7 +241,7 @@ def commentStep (k : Nat) (c : Char) : Html :=
   | _ => if c == '-' then .comment 3 else .comment 2
 
 /-- テンプレートのテキストの 1 文字を読んだあとの文脈（§4.7.2）。`none` は文脈エラー。 -/
-def htmlStep (P : Policy) : Html → Char → Option Html
+def htmlStep : Html → Char → Option Html
   | .data, c => some (if c == '<' then .tagOpen else .data)
   | .tagOpen, c => some <|
     if isAlpha c then .tag [lowerAscii c] false .name
@@ -269,17 +260,17 @@ def htmlStep (P : Policy) : Html → Char → Option Html
   | .comment k, c => some (commentStep k c)
   | .raw name k, c => some (rawStep name k c)
   | .plaintext, _ => some .plaintext
-  | .tag name isEnd pos, c => tagStep P name isEnd pos c
+  | .tag name isEnd pos, c => tagStep name isEnd pos c
 
 /-- テキストを読んだあとの文脈。 -/
-def htmlFeed (P : Policy) (st : Html) (s : String) : Option Html :=
-  s.toList.foldlM (htmlStep P) st
+def htmlFeed (st : Html) (s : String) : Option Html :=
+  s.toList.foldlM htmlStep st
 
 /-- 変数展開を書ける状態か（§4.7.5）。 -/
 def varPos : Html → Bool
   | .data | .bogus | .plaintext => true
   | .raw name k => k == 0 && name != "script".toList && name != "style".toList
-  | .tag _ _ (.quoted _ _ k _) => k != .forbidden && k != .forbiddenUrl
+  | .tag _ _ (.quoted _ _ k _) => k != .js
   | _ => false
 
 /-- 変数展開のあとの状態：URL の値の先頭なら、データのあと。それ以外は変わらない。 -/
@@ -287,9 +278,9 @@ def varNext : Html → Html
   | .tag e i (.quoted n q .url (.head _)) => .tag e i (.quoted n q .url .afterData)
   | st => st
 
-/-- 許すスキーム（§4.7.4）。`javascript` と `vbscript` は、方針にあっても許さない。 -/
-def schemeOk (P : Policy) (sch : List Char) : Bool :=
-  sch != "javascript".toList && sch != "vbscript".toList && inNames P.schemes sch
+/-- 許すスキーム（§4.7.4）。 -/
+def schemeOk (sch : List Char) : Bool :=
+  (["http", "https", "mailto", "tel"].map String.toList).contains sch
 
 /-- URL の区切りか `:`。 -/
 def isUrlStop (c : Char) : Bool :=
@@ -297,7 +288,7 @@ def isUrlStop (c : Char) : Bool :=
 
 /-- URL の値の先頭に置いた変数展開の、評価の時点の検査（§4.7.4）。`s` は文字列化した値（エスケープする前）。
 `pre` は、値の先頭なら接頭辞、データのあとなら `none`。 -/
-def urlOk (P : Policy) (pre : Option (List Char)) (s : String) : Bool :=
+def urlOk (pre : Option (List Char)) (s : String) : Bool :=
   let v := lowerName (s.toList.filter fun c => !isTabOrNewline c)
   let t := match pre with
     | some [] => v.dropWhile fun (c : Char) => decide (c.toNat ≤ 0x20)
@@ -306,32 +297,37 @@ def urlOk (P : Policy) (pre : Option (List Char)) (s : String) : Bool :=
   match t.find? isUrlStop with
   | some ':' =>
     match pre with
-    | some _ => schemeOk P (t.takeWhile fun c => !isUrlStop c)
+    | some _ => schemeOk (t.takeWhile fun c => !isUrlStop c)
     | none => false
   | _ => true
 
-/-- CSS の値で拒む文字（§4.7.5）。 -/
-def cssBad (c : Char) : Bool :=
-  "\x00\"'()/;@[\\]`{}<>".toList.contains c
+/-- `style` 属性の値に、データが使える文字（§4.7.5）：ASCII の英字と数字、空白、`#`、`%`、`.`、`,`、`-`、`_`。 -/
+def cssChar (c : Char) : Bool :=
+  isAlpha c || ('0' ≤ c && c ≤ '9') || " #%.,-_".toList.contains c
 
-/-- CSS の値の、名前の文字（ASCII の英数字、`-`、`_`）。 -/
-def cssNameChar (c : Char) : Bool :=
-  isIdChar c || c == '-'
-
-/-- CSS の値の属性の中の変数展開の、評価の時点の検査（§4.7.5）。 -/
+/-- `style` 属性の値の中の変数展開の、評価の時点の検査（§4.7.5）。 -/
 def cssOk (s : String) : Bool :=
-  let cs := s.toList
-  let id := lowerName (cs.filter cssNameChar)
-  !cs.any cssBad && !hasInfix "--".toList cs &&
-    !hasInfix "expression".toList id && !hasInfix "mozbinding".toList id
+  s.toList.all cssChar
 
 /-- 変数展開の、評価の時点の検査（§4.7.4、§4.7.5）。`s` は文字列化した値（エスケープする前）。 -/
-def varOk (P : Policy) (st : Html) (s : String) : Bool :=
+def varOk (st : Html) (s : String) : Bool :=
   match st with
-  | .tag _ _ (.quoted _ _ .url (.head p)) => urlOk P (some p) s
-  | .tag _ _ (.quoted _ _ .url .afterData) => urlOk P none s
+  | .tag _ _ (.quoted _ _ .url (.head p)) => urlOk (some p) s
+  | .tag _ _ (.quoted _ _ .url .afterData) => urlOk none s
   | .tag _ _ (.quoted _ _ .css _) => cssOk s
   | _ => true
+
+/-- 利用者が追加で禁止した属性の、引用符で囲んだ値の中か（§4.7.7）。分類は変えない。 -/
+def extraForbidden (P : Policy) : Html → Bool
+  | .tag _ _ (.quoted n _ _ _) =>
+    let m := compareName n
+    inNames P.forbiddenAttrs n || inNames P.forbiddenAttrs m ||
+      P.forbiddenPrefixes.any (fun a => (lowerName a).isPrefixOf n || (lowerName a).isPrefixOf m)
+  | _ => false
+
+/-- 変数展開を書ける（§4.7.5）：書ける位置で、追加で禁止した属性の値でない。 -/
+def varAllowed (P : Policy) (st : Html) : Bool :=
+  varPos st && !extraForbidden P st
 
 /-- 2 つの状態を合わせる（§4.7.3）。 -/
 def joinHtml (a b : Html) : Option Html :=
@@ -351,8 +347,8 @@ mutual
 
   /-- 節点 1 つを読んだあとの文脈（§4.7.1、§4.7.6）。 -/
   def analyzeNode (P : Policy) : Html → Node → Option Html
-    | st, .text s => htmlFeed P st s
-    | st, .var _ _ => if varPos st then some (varNext st) else none
+    | st, .text s => htmlFeed st s
+    | st, .var _ _ => if varAllowed P st then some (varNext st) else none
     | st, .unsecure _ => if st == .data then some .data else none
     | st, .ifN _ t e => do
       let a ← analyzeNodes P st t
@@ -392,14 +388,14 @@ def eraseUrl : Html → Html
   | st => st
 
 /-- 出力の 1 文字を読んだあとの状態。URL の値の位置は追わない。 -/
-def bStep (P : Policy) (st : Html) (c : Char) : Html :=
+def bStep (st : Html) (c : Char) : Html :=
   eraseUrl (match st with
     | .tag name isEnd (.quoted _ q _ _) => if c == quoteChar q then .tag name isEnd .between else st
-    | _ => (htmlStep P st c).getD st)
+    | _ => (htmlStep st c).getD st)
 
 /-- 出力の文字列を読んだあとの状態。 -/
-def bFeed (P : Policy) (st : Html) (s : String) : Html :=
-  s.toList.foldl (bStep P) st
+def bFeed (st : Html) (s : String) : Html :=
+  s.toList.foldl bStep st
 
 /-! ### ブラウザが URL の値から取り出すスキーム（URL の検査の主張用）
 

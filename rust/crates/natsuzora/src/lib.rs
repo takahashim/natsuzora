@@ -49,7 +49,7 @@ pub use error::{NatsuzoraError, Result};
 use error::decode_utf8;
 pub use checked::{render_checked, CheckedTemplate};
 pub use partials::Partials;
-pub use policy::{Policy, PolicyItem};
+pub use policy::Policy;
 
 use partials::Reached;
 

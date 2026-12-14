@@ -49,29 +49,15 @@ def jsonPairs (j : Json) (k : String) : List (String × String) := match j.getOb
     | _ => none
   | _ => []
 
-def editNamesJ (j : Json) (xs : List (List Char)) : List (List Char) :=
-  editNames (jsonNames j "add") (jsonNames j "remove") xs
-
-def editPairsJ (j : Json) (xs : List (List Char × List Char)) : List (List Char × List Char) :=
-  editPairs (jsonPairs j "add") (jsonPairs j "remove") xs
-
-/-- 要求の `policy`（`tests/README.md`）から、方針を作る。なければ既定の方針。 -/
+/-- 要求の `forbid`（`tests/README.md`）から、追加で禁止する属性を作る。なければ追加の禁止なし。 -/
 def decodePolicy (j : Json) : Policy :=
-  let d := defaultPolicy
-  let item (k : String) := j.getObjValD k
-  { forbiddenAttrs := editNamesJ (item "forbidden_attrs") d.forbiddenAttrs
-    forbiddenPrefixes := editNamesJ (item "forbidden_prefixes") d.forbiddenPrefixes
-    forbiddenElemAttrs := editPairsJ (item "forbidden_element_attrs") d.forbiddenElemAttrs
-    cssAttrs := editNamesJ (item "css_attrs") d.cssAttrs
-    urlAttrs := editNamesJ (item "url_attrs") d.urlAttrs
-    urlParts := editNamesJ (item "url_parts") d.urlParts
-    schemes := editNamesJ (item "schemes") d.schemes }
+  ⟨(jsonNames j "attrs").map String.toList, (jsonNames j "prefixes").map String.toList⟩
 
 def handle (line : String) : IO Json := do
   let req ← IO.ofExcept (Json.parse line)
   let id := req.getObjValD "id"
   let data := decode (req.getObjValD "data")
-  let P := decodePolicy (req.getObjValD "policy")
+  let P := decodePolicy (req.getObjValD "forbid")
   let strs (name : String) : List (String × String) := match req.getObjValD name with
     | .obj kvs => kvs.toList.filterMap fun (k, v) => (v.getStr?.toOption.map fun s => (k, s))
     | _ => []

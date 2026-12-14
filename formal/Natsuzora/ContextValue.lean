@@ -19,12 +19,12 @@ structure VS where
   seen : Bool
 
 /-- テンプレートのテキストの文字 1 つを読む。 -/
-def vChar (P : Policy) (v : VS) (c : Char) : VS :=
+def vChar (v : VS) (c : Char) : VS :=
   match v.st with
   | .tag _ _ (.quoted _ q .url _) =>
-    if c == quoteChar q then ⟨bStep P v.st c, [], [], false⟩
-    else ⟨bStep P v.st c, v.acc ++ [c], if v.seen then v.lead else v.lead ++ [c], v.seen⟩
-  | _ => ⟨bStep P v.st c, [], [], false⟩
+    if c == quoteChar q then ⟨bStep v.st c, [], [], false⟩
+    else ⟨bStep v.st c, v.acc ++ [c], if v.seen then v.lead else v.lead ++ [c], v.seen⟩
+  | _ => ⟨bStep v.st c, [], [], false⟩
 
 /-- エスケープしたデータ（元の文字列 `s`）を読む。状態は変わらない（`bFeed_escape`）。URL の値の中なら、値に足す。 -/
 def vData (v : VS) (s : String) : VS :=
@@ -33,26 +33,26 @@ def vData (v : VS) (s : String) : VS :=
   | _ => v
 
 /-- 値が、スキームについて安全：スキームは、方針の許すものか、テンプレートのテキスト `lead` だけで決まるもの。 -/
-def Gp (P : Policy) (acc lead : List Char) : Prop :=
-  ∀ sch, browserScheme acc = some sch → schemeOk P sch = true ∨ browserScheme lead = some sch
+def Gp (acc lead : List Char) : Prop :=
+  ∀ sch, browserScheme acc = some sch → schemeOk sch = true ∨ browserScheme lead = some sch
 
 /-- 文字 `c` を読む前の検査：URL の値を閉じる引用符なら、値がスキームについて安全。 -/
-def VChecks (P : Policy) (v : VS) (c : Char) : Prop :=
+def VChecks (v : VS) (c : Char) : Prop :=
   match v.st with
-  | .tag _ _ (.quoted _ q .url _) => (c == quoteChar q) = true → Gp P v.acc v.lead
+  | .tag _ _ (.quoted _ q .url _) => (c == quoteChar q) = true → Gp v.acc v.lead
   | _ => True
 
-def charsOk (P : Policy) : VS → List Char → Prop
+def charsOk : VS → List Char → Prop
   | _, [] => True
-  | v, c :: cs => VChecks P v c ∧ charsOk P (vChar P v c) cs
+  | v, c :: cs => VChecks v c ∧ charsOk (vChar v c) cs
 
 /-- 部品の列を読む。 -/
-def vSeg (P : Policy) (v : VS) : Seg → VS
-  | .text s => s.toList.foldl (vChar P) v
+def vSeg (v : VS) : Seg → VS
+  | .text s => s.toList.foldl (vChar) v
   | .esc s => vData v s
   | .raw _ => v
 
-def vRun (P : Policy) (v : VS) (segs : List Seg) : VS := segs.foldl (vSeg P) v
+def vRun (v : VS) (segs : List Seg) : VS := segs.foldl (vSeg) v
 
 /-- CSS の値の属性の中に入るデータは、CSS の値の検査（`cssOk`）に通る。 -/
 def CssData (st : Html) (s : String) : Prop :=
@@ -63,30 +63,30 @@ def CssData (st : Html) (s : String) : Prop :=
 /-- 部品の列を読んだとき、データは、変数展開を書ける位置に入り、閉じる URL の値は、どれもスキームについて安全。 -/
 def SegsOk (P : Policy) : VS → List Seg → Prop
   | _, [] => True
-  | v, .text s :: r => charsOk P v s.toList ∧ SegsOk P (s.toList.foldl (vChar P) v) r
-  | v, .esc s :: r => varPos v.st = true ∧ CssData v.st s ∧ SegsOk P (vData v s) r
+  | v, .text s :: r => charsOk v s.toList ∧ SegsOk P (s.toList.foldl vChar v) r
+  | v, .esc s :: r => varAllowed P v.st = true ∧ CssData v.st s ∧ SegsOk P (vData v s) r
   | _, .raw _ :: _ => False
 
 /-- URL の値の位置 `u` と、集めた値の対応。 -/
-def UrlInv (P : Policy) : UrlPos → VS → Prop
+def UrlInv : UrlPos → VS → Prop
   | .head p, v => p = urlNorm v.acc ∧ p.find? isUrlStop = none ∧ v.seen = false ∧ v.lead = v.acc
-  | .afterData, v => Gp P v.acc v.lead
-  | .done, v => Gp P v.acc v.lead ∧ v.acc.find? isUrlStop ≠ none
+  | .afterData, v => Gp v.acc v.lead
+  | .done, v => Gp v.acc v.lead ∧ v.acc.find? isUrlStop ≠ none
 
 /-- 解析の状態 `st` と、出力を読む状態 `v` の対応。 -/
-def Rel (P : Policy) (st : Html) (v : VS) : Prop :=
+def Rel (st : Html) (v : VS) : Prop :=
   v.st = eraseUrl st ∧
     (match st with
-      | .tag _ _ (.quoted _ _ .url u) => UrlInv P u v
+      | .tag _ _ (.quoted _ _ .url u) => UrlInv u v
       | _ => v.acc = [] ∧ v.lead = [] ∧ v.seen = false)
 
 /-! ### 値がスキームについて安全であることの、基本の性質 -/
 
-theorem Gp_of_lead {P : Policy} {acc lead : List Char} (h : lead = acc) : Gp P acc lead := by
+theorem Gp_of_lead {acc lead : List Char} (h : lead = acc) : Gp acc lead := by
   subst h; intro sch hb; exact Or.inr hb
 
-theorem Gp_append_acc {P : Policy} {V L X : List Char} (hV : Gp P V L)
-    (hX : V.find? isUrlStop = none → X.find? isUrlStop ≠ some ':') : Gp P (V ++ X) L := by
+theorem Gp_append_acc {V L X : List Char} (hV : Gp V L)
+    (hX : V.find? isUrlStop = none → X.find? isUrlStop ≠ some ':') : Gp (V ++ X) L := by
   cases hv : V.find? isUrlStop with
   | some x =>
     intro sch hsch
@@ -98,7 +98,7 @@ theorem Gp_append_acc {P : Policy} {V L X : List Char} (hV : Gp P V L)
     rw [List.find?_append, hv] at this
     exact absurd (by simpa using this) (hX hv)
 
-theorem Gp_lead_ext {P : Policy} {V L : List Char} (h : Gp P V L) (X : List Char) : Gp P V (L ++ X) := by
+theorem Gp_lead_ext {V L : List Char} (h : Gp V L) (X : List Char) : Gp V (L ++ X) := by
   intro sch hb
   rcases h sch hb with h | h
   · exact Or.inl h
@@ -107,7 +107,7 @@ theorem Gp_lead_ext {P : Policy} {V L : List Char} (h : Gp P V L) (X : List Char
     rw [bs_append_found (by simp [this]) X]
     exact h
 
-theorem UrlInv.gp {P : Policy} {u : UrlPos} {v : VS} (h : UrlInv P u v) : Gp P v.acc v.lead := by
+theorem UrlInv.gp {u : UrlPos} {v : VS} (h : UrlInv u v) : Gp v.acc v.lead := by
   cases u with
   | head p => exact Gp_of_lead h.2.2.2
   | afterData => exact h
@@ -120,8 +120,8 @@ theorem closeTag_ne_tag (name : List Char) (isEnd : Bool) (e : List Char) (i : B
   repeat' split at h
   all_goals simp at h
 
-theorem htmlStep_nontag {P : Policy} {st st' : Html} {c : Char}
-    (hn : ∀ name isEnd pos, st ≠ .tag name isEnd pos) (h : htmlStep P st c = some st') :
+theorem htmlStep_nontag {st st' : Html} {c : Char}
+    (hn : ∀ name isEnd pos, st ≠ .tag name isEnd pos) (h : htmlStep st c = some st') :
     ∀ e i pos, st' = .tag e i pos → pos = .name ∨ pos = .between := by
   intro e i pos he
   subst he
@@ -161,9 +161,9 @@ theorem betweenStep_ne_tagq (name : List Char) (isEnd : Bool) (c : Char) (e : Li
   all_goals simp [closeTag_ne_tag] at h
   all_goals exact absurd h (closeTag_ne_tag _ _ _ _ _)
 
-theorem tagStep_url_target {P : Policy} {name : List Char} {isEnd : Bool} {pos : TagPos} {c : Char}
+theorem tagStep_url_target {name : List Char} {isEnd : Bool} {pos : TagPos} {c : Char}
     {e : List Char} {i : Bool} {n : List Char} {q : Quote} {u1 : UrlPos}
-    (h : tagStep P name isEnd pos c = some (.tag e i (.quoted n q .url u1))) :
+    (h : tagStep name isEnd pos c = some (.tag e i (.quoted n q .url u1))) :
     (∃ u0, pos = .quoted n q .url u0 ∧ e = name ∧ i = isEnd) ∨ u1 = .head [] := by
   cases pos with
   | name =>
@@ -203,8 +203,8 @@ theorem tagStep_url_target {P : Policy} {name : List Char} {isEnd : Bool} {pos :
     all_goals exact absurd h (closeTag_ne_tag _ _ _ _ _)
 
 /-- URL の値の状態に入るのは、URL の値の中からか、値の開始（`.head []`）。 -/
-theorem htmlStep_url_target {P : Policy} {st : Html} {c : Char} {e : List Char} {i : Bool} {n : List Char}
-    {q : Quote} {u1 : UrlPos} (h : htmlStep P st c = some (.tag e i (.quoted n q .url u1))) :
+theorem htmlStep_url_target {st : Html} {c : Char} {e : List Char} {i : Bool} {n : List Char}
+    {q : Quote} {u1 : UrlPos} (h : htmlStep st c = some (.tag e i (.quoted n q .url u1))) :
     (∃ u0, st = .tag e i (.quoted n q .url u0)) ∨ u1 = .head [] := by
   by_cases hn : ∃ name isEnd pos, st = .tag name isEnd pos
   · obtain ⟨name, isEnd, pos, rfl⟩ := hn
@@ -215,15 +215,15 @@ theorem htmlStep_url_target {P : Policy} {st : Html} {c : Char} {e : List Char} 
   · have hn' : ∀ name isEnd pos, st ≠ .tag name isEnd pos := fun name isEnd pos he => hn ⟨name, isEnd, pos, he⟩
     rcases htmlStep_nontag hn' h e i _ rfl with h1 | h1 <;> cases h1
 
-theorem Rel_eq_st {P : Policy} {st : Html} {v : VS} (h : Rel P st v) : v.st = eraseUrl st := h.1
+theorem Rel_eq_st {st : Html} {v : VS} (h : Rel st v) : v.st = eraseUrl st := h.1
 
-theorem Rel_url {P : Policy} {e : List Char} {i : Bool} {n : List Char} {q : Quote} {u : UrlPos} {v : VS} :
-    Rel P (.tag e i (.quoted n q .url u)) v ↔
-      (v.st = .tag e i (.quoted n q .url .done) ∧ UrlInv P u v) := Iff.rfl
+theorem Rel_url {e : List Char} {i : Bool} {n : List Char} {q : Quote} {u : UrlPos} {v : VS} :
+    Rel (.tag e i (.quoted n q .url u)) v ↔
+      (v.st = .tag e i (.quoted n q .url .done) ∧ UrlInv u v) := Iff.rfl
 
-theorem Rel_nonurl {P : Policy} {st : Html} {v : VS}
+theorem Rel_nonurl {st : Html} {v : VS}
     (h : ¬ ∃ e i n q u, st = .tag e i (.quoted n q .url u)) :
-    Rel P st v ↔ (v.st = eraseUrl st ∧ v.acc = [] ∧ v.lead = [] ∧ v.seen = false) := by
+    Rel st v ↔ (v.st = eraseUrl st ∧ v.acc = [] ∧ v.lead = [] ∧ v.seen = false) := by
   unfold Rel
   cases st with
   | tag e i pos =>
@@ -247,20 +247,19 @@ theorem eraseUrl_not_urlq {st : Html} (h : ¬ ∃ e i n q u, st = .tag e i (.quo
     | _ => simp [eraseUrl] at he
   | _ => simp [eraseUrl] at he
 
-theorem Rel_join_quoted {P : Policy} {e : List Char} {i : Bool} {n : List Char} {q : Quote} {k : AttrKind}
-    {u0 : UrlPos} {v : VS} (ht : kindTracks k = true) (hr : Rel P (.tag e i (.quoted n q k u0)) v) :
-    Rel P (.tag e i (.quoted n q k .afterData)) v := by
+theorem Rel_join_quoted {e : List Char} {i : Bool} {n : List Char} {q : Quote} {k : AttrKind}
+    {u0 : UrlPos} {v : VS} (ht : kindTracks k = true) (hr : Rel (.tag e i (.quoted n q k u0)) v) :
+    Rel (.tag e i (.quoted n q k .afterData)) v := by
   cases k with
-  | forbidden => simp [kindTracks] at ht
-  | forbiddenUrl => exact ⟨by simpa [eraseUrl, kindTracks] using hr.1, hr.2⟩
+  | js => simp [kindTracks] at ht
   | css => simp [kindTracks] at ht
   | url =>
     obtain ⟨h1, h2⟩ := Rel_url.mp hr
     exact Rel_url.mpr ⟨h1, UrlInv.gp h2⟩
   | plain => simp [kindTracks] at ht
 
-theorem Rel_join_left {P : Policy} {a b c : Html} {v : VS} (hr : Rel P a v) (h : joinHtml a b = some c) :
-    Rel P c v := by
+theorem Rel_join_left {a b c : Html} {v : VS} (hr : Rel a v) (h : joinHtml a b = some c) :
+    Rel c v := by
   unfold joinHtml at h
   split at h
   · simp only [Option.some.injEq] at h; subst h; exact hr
@@ -275,8 +274,8 @@ theorem Rel_join_left {P : Policy} {a b c : Html} {v : VS} (hr : Rel P a v) (h :
       · simp at h
     · simp at h
 
-theorem Rel_join_right {P : Policy} {a b c : Html} {v : VS} (hr : Rel P b v) (h : joinHtml a b = some c) :
-    Rel P c v := by
+theorem Rel_join_right {a b c : Html} {v : VS} (hr : Rel b v) (h : joinHtml a b = some c) :
+    Rel c v := by
   unfold joinHtml at h
   split at h
   · rename_i hab
@@ -294,16 +293,16 @@ theorem Rel_join_right {P : Policy} {a b c : Html} {v : VS} (hr : Rel P b v) (h 
       · simp at h
     · simp at h
 
-theorem vChar_nonurl {P : Policy} {v : VS} (c : Char)
+theorem vChar_nonurl {v : VS} (c : Char)
     (h : ¬ ∃ e i n q u, v.st = .tag e i (.quoted n q .url u)) :
-    vChar P v c = ⟨bStep P v.st c, [], [], false⟩ := by
+    vChar v c = ⟨bStep v.st c, [], [], false⟩ := by
   unfold vChar
   split
   · rename_i e i n q u hv; exact absurd ⟨e, i, n, q, u, hv⟩ h
   · rfl
 
-theorem VChecks_nonurl {P : Policy} {v : VS} (c : Char)
-    (h : ¬ ∃ e i n q u, v.st = .tag e i (.quoted n q .url u)) : VChecks P v c := by
+theorem VChecks_nonurl {v : VS} (c : Char)
+    (h : ¬ ∃ e i n q u, v.st = .tag e i (.quoted n q .url u)) : VChecks v c := by
   unfold VChecks
   split
   · rename_i e i n q u hv; exact absurd ⟨e, i, n, q, u, hv⟩ h
@@ -334,15 +333,15 @@ theorem find_append_left {V X : List Char} (h : V.find? isUrlStop ≠ none) :
   | some x => simp
   | none => exact absurd hv h
 
-theorem Gp_ite {P : Policy} {V L : List Char} (h : Gp P V L) (seen : Bool) (X : List Char) :
-    Gp P V (if seen then L else L ++ X) := by
+theorem Gp_ite {V L : List Char} (h : Gp V L) (seen : Bool) (X : List Char) :
+    Gp V (if seen then L else L ++ X) := by
   cases seen
   · exact Gp_lead_ext h X
   · exact h
 
 /-- テンプレートのテキストの文字 1 つを読んでも、解析の状態と、出力を読む状態の対応は保たれる。 -/
-theorem vChar_rel {P : Policy} {st st' : Html} {v : VS} {c : Char} (hr : Rel P st v)
-    (h : htmlStep P st c = some st') : VChecks P v c ∧ Rel P st' (vChar P v c) := by
+theorem vChar_rel {st st' : Html} {v : VS} {c : Char} (hr : Rel st v)
+    (h : htmlStep st c = some st') : VChecks v c ∧ Rel st' (vChar v c) := by
   by_cases hq : ∃ e i n q u, st = .tag e i (.quoted n q .url u)
   · obtain ⟨e, i, n, q, u, rfl⟩ := hq
     obtain ⟨hvst, hinv⟩ := Rel_url.mp hr
@@ -353,22 +352,22 @@ theorem vChar_rel {P : Policy} {st st' : Html} {v : VS} {c : Char} (hr : Rel P s
       subst hst'
       refine ⟨?_, ?_⟩
       · simp only [VChecks, hvst]; exact fun _ => UrlInv.gp hinv
-      · have : vChar P v c = ⟨.tag e i .between, [], [], false⟩ := by
+      · have : vChar v c = ⟨.tag e i .between, [], [], false⟩ := by
           simp [vChar, hvst, hc, bStep, eraseUrl]
         rw [this]
         exact (Rel_nonurl (by simp)).mpr ⟨by simp [eraseUrl, kindTracks], rfl, rfl, rfl⟩
     · have hc' : (c == quoteChar q) = false := by simpa using hc
-      simp only [htmlStep_urlValue P e i n q u c hc'] at h
+      simp only [htmlStep_urlValue e i n q u c hc'] at h
       cases hu1 : urlStep u c with
       | none => rw [hu1] at h; simp at h
       | some u1 =>
         rw [hu1] at h
         simp only [Option.map_some, Option.some.injEq] at h
         subst h
-        have hvc : vChar P v c = ⟨bStep P v.st c, v.acc ++ [c],
+        have hvc : vChar v c = ⟨bStep v.st c, v.acc ++ [c],
             if v.seen then v.lead else v.lead ++ [c], v.seen⟩ := by
           simp [vChar, hvst, hc']
-        have hb : bStep P v.st c = .tag e i (.quoted n q .url .done) := by
+        have hb : bStep v.st c = .tag e i (.quoted n q .url .done) := by
           rw [hvst]; have := bStep_sim h0; simpa [eraseUrl, kindTracks] using this
         refine ⟨by simp only [VChecks, hvst]; exact fun hh => absurd hh hc, ?_⟩
         rw [hvc]
@@ -384,7 +383,7 @@ theorem vChar_rel {P : Policy} {st st' : Html} {v : VS} {c : Char} (hr : Rel P s
             exact Gp_of_lead (by simp [hl])
         | afterData =>
           obtain ⟨hne, hst⟩ := after_step hu1
-          have hinv' : Gp P v.acc v.lead := hinv
+          have hinv' : Gp v.acc v.lead := hinv
           have hg := Gp_ite (Gp_append_acc (X := [c]) hinv' (fun _ => hne)) v.seen [c]
           rcases hst with rfl | ⟨rfl, hfd⟩
           · exact hg
@@ -399,7 +398,7 @@ theorem vChar_rel {P : Policy} {st st' : Html} {v : VS} {c : Char} (hr : Rel P s
       rw [h1]; exact eraseUrl_not_urlq hq
     refine ⟨VChecks_nonurl c hvn, ?_⟩
     rw [vChar_nonurl c hvn]
-    have hbs : bStep P v.st c = eraseUrl st' := by rw [h1]; exact bStep_sim h
+    have hbs : bStep v.st c = eraseUrl st' := by rw [h1]; exact bStep_sim h
     by_cases hq' : ∃ e i n q u, st' = .tag e i (.quoted n q .url u)
     · obtain ⟨e, i, n, q, u1, rfl⟩ := hq'
       rcases htmlStep_url_target h with ⟨u0, hu0⟩ | hu1
@@ -409,15 +408,15 @@ theorem vChar_rel {P : Policy} {st st' : Html} {v : VS} {c : Char} (hr : Rel P s
         exact ⟨by simp [urlNorm, lowerName], rfl, rfl, rfl⟩
     · exact (Rel_nonurl hq').mpr ⟨hbs, rfl, rfl, rfl⟩
 
-theorem charsOk_feed {P : Policy} (l : List Char) : ∀ {st st' : Html} {v : VS},
-    l.foldlM (htmlStep P) st = some st' → Rel P st v →
-      charsOk P v l ∧ Rel P st' (l.foldl (vChar P) v) := by
+theorem charsOk_feed (l : List Char) : ∀ {st st' : Html} {v : VS},
+    l.foldlM htmlStep st = some st' → Rel st v →
+      charsOk v l ∧ Rel st' (l.foldl (vChar) v) := by
   induction l with
   | nil => intro st st' v h hr; simp at h; subst h; exact ⟨trivial, hr⟩
   | cons c l ih =>
     intro st st' v h hr
     simp only [List.foldlM_cons] at h
-    cases h1 : htmlStep P st c with
+    cases h1 : htmlStep st c with
     | none => simp [h1] at h
     | some s1 =>
       simp only [h1, Option.bind_some] at h
@@ -433,8 +432,8 @@ theorem vData_nonurl {v : VS} (s : String) (h : ¬ ∃ e i n q u, v.st = .tag e 
   · rfl
 
 /-- データを読んでも、解析の状態と、出力を読む状態の対応は保たれる。 -/
-theorem vData_rel {P : Policy} {st : Html} {v : VS} {s : String} (hr : Rel P st v)
-    (hc : varOk P st s = true) : Rel P (varNext st) (vData v s) := by
+theorem vData_rel {st : Html} {v : VS} {s : String} (hr : Rel st v)
+    (hc : varOk st s = true) : Rel (varNext st) (vData v s) := by
   by_cases hq : ∃ e i n q u, st = .tag e i (.quoted n q .url u)
   · obtain ⟨e, i, n, q, u, rfl⟩ := hq
     obtain ⟨hvst, hinv⟩ := Rel_url.mp hr
@@ -444,13 +443,13 @@ theorem vData_rel {P : Policy} {st : Html} {v : VS} {s : String} (hr : Rel P st 
     | head p =>
       simp only [varNext]
       refine Rel_url.mpr ⟨hvst, ?_⟩
-      have hok : urlOk P (some p) s = true := hc
+      have hok : urlOk (some p) s = true := hc
       exact fun sch hb => Or.inl (head_data hinv.1 hok sch hb)
     | afterData =>
       simp only [varNext]
       refine Rel_url.mpr ⟨hvst, ?_⟩
-      have hok : urlOk P none s = true := hc
-      have hinv' : Gp P v.acc v.lead := hinv
+      have hok : urlOk none s = true := hc
+      have hinv' : Gp v.acc v.lead := hinv
       exact Gp_append_acc hinv' (fun _ => urlOk_none_find hok)
     | done =>
       simp only [varNext]
@@ -473,7 +472,18 @@ theorem vData_rel {P : Policy} {st : Html} {v : VS} {s : String} (hr : Rel P st 
       | _ => rfl
     rw [this]; exact hr
 
-theorem cssData_of_varOk {P : Policy} {st : Html} {s : String} (h : varOk P st s = true) :
+theorem extraForbidden_eraseUrl (P : Policy) (st : Html) : extraForbidden P (eraseUrl st) = extraForbidden P st := by
+  cases st with
+  | tag e i pos =>
+    cases pos with
+    | quoted n q k u => cases k <;> simp [eraseUrl, kindTracks, extraForbidden]
+    | _ => rfl
+  | _ => rfl
+
+theorem varAllowed_eraseUrl {P : Policy} (st : Html) : varAllowed P (eraseUrl st) = varAllowed P st := by
+  simp [varAllowed, varPos_eraseUrl, extraForbidden_eraseUrl]
+
+theorem cssData_of_varOk {st : Html} {s : String} (h : varOk st s = true) :
     CssData (eraseUrl st) s := by
   cases st with
   | tag e i pos =>
@@ -485,7 +495,7 @@ theorem cssData_of_varOk {P : Policy} {st : Html} {s : String} (h : varOk P st s
   | _ => simp [eraseUrl, CssData]
 
 theorem SegsOk_append {P : Policy} : ∀ {s1 s2 : List Seg} {v : VS}, SegsOk P v s1 →
-    SegsOk P (vRun P v s1) s2 → SegsOk P v (s1 ++ s2) := by
+    SegsOk P (vRun v s1) s2 → SegsOk P v (s1 ++ s2) := by
   intro s1
   induction s1 with
   | nil => intro s2 v _ h2; simpa [vRun] using h2
@@ -502,8 +512,8 @@ theorem SegsOk_append {P : Policy} : ∀ {s1 s2 : List Seg} {v : VS}, SegsOk P v
       simpa [vRun, vSeg] using h2
     | raw t => exact absurd h1 (by simp [SegsOk])
 
-theorem vRun_append (P : Policy) (v : VS) (s1 s2 : List Seg) :
-    vRun P v (s1 ++ s2) = vRun P (vRun P v s1) s2 := by
+theorem vRun_append (v : VS) (s1 s2 : List Seg) :
+    vRun v (s1 ++ s2) = vRun (vRun v s1) s2 := by
   simp [vRun, List.foldl_append]
 
 /-! ### 解析の結果の分解（合わせ方を含む） -/
@@ -561,16 +571,16 @@ def EndsV (P : Policy) (st : Html) : Judge → Html → Prop
 theorem output_values (ps : List (String × String)) (hps : PartialsSafe ps)
     {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
     (h : EvalF P ps stack env st j r) :
-    ∀ e, EndsV P st j e → JSafe j → ∀ v, Rel P st v → ∀ out, r = .ok out →
+    ∀ e, EndsV P st j e → JSafe j → ∀ v, Rel st v → ∀ out, r = .ok out →
       ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
         (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧
-        SegsOk P v segs ∧ Rel P e (vRun P v segs) := by
+        SegsOk P v segs ∧ Rel e (vRun v segs) := by
   induction h with
   | @text _ _ st s =>
     intro e he _ v hv out hr
     cases hr
     have hf := analyzeNode_text (show analyzeNode P st (.text s) = some e from he)
-    obtain ⟨h1, h2⟩ := charsOk_feed s.toList (show s.toList.foldlM (htmlStep P) st = some e from hf) hv
+    obtain ⟨h1, h2⟩ := charsOk_feed s.toList (show s.toList.foldlM htmlStep st = some e from hf) hv
     exact ⟨[.text s], by simp [Seg.out], by simp, by simp [SegsOk, h1], by simpa [vRun, vSeg] using h2⟩
   | var_unresolved => intro e he hj v hv out hr; cases hr
   | @var_ok _ _ st _ _ _ s _ _ hp hc =>
@@ -579,7 +589,7 @@ theorem output_values (ps : List (String × String)) (hps : PartialsSafe ps)
     obtain ⟨hvp, rfl⟩ := analyzeNode_var (show analyzeNode P st (.var _ _) = some e from he)
     refine ⟨[.esc s], by simp [Seg.out], by simp, ?_, ?_⟩
     · simp only [SegsOk, and_true]
-      rw [(Rel_eq_st hv)]; exact ⟨(varPos_eraseUrl st).trans hvp, cssData_of_varOk hc⟩
+      rw [(Rel_eq_st hv)]; exact ⟨(varAllowed_eraseUrl st).trans hvp, cssData_of_varOk hc⟩
     · simpa [vRun, vSeg] using vData_rel hv hc
   | var_context => intro e he hj v hv out hr; cases hr
   | var_stringify_error => intro e he hj v hv out hr; cases hr
@@ -624,7 +634,7 @@ theorem output_values (ps : List (String × String)) (hps : PartialsSafe ps)
     intro e he hj w hw out hr
     obtain ⟨a, a1, ha, hja, ha1, hja1, hee⟩ :=
       analyzeNode_eachN' (show analyzeNode P st (.eachN p name body) = some e from he)
-    have hw1 : Rel P (eachEntry P st body) w := Rel_join_left hw hja
+    have hw1 : Rel (eachEntry P st body) w := Rel_join_left hw hja
     obtain ⟨segs, ho, hs, hk, hrel⟩ := ih (eachEntry P st body) ⟨⟨a1, ha1, hja1⟩, rfl⟩
       (by simpa [JSafe, NoUnsecureNode] using hj) w hw1 out hr
     exact ⟨segs, ho, hs, hk, by rw [hee]; exact hrel⟩
@@ -653,7 +663,7 @@ theorem output_values (ps : List (String × String)) (hps : PartialsSafe ps)
     have hj' : JSafe (.node n) ∧ JSafe (.nodes ns) := by simpa only [JSafe, NoUnsecureNodes] using hj
     obtain ⟨s1, o1, t1, k1, r1⟩ := ih1 m hm hj'.1 w hw a rfl
     rw [afterNode_eq hm] at ih2
-    obtain ⟨s2, o2, t2, k2, r2⟩ := ih2 e hrest hj'.2 (vRun P w s1) r1 b rfl
+    obtain ⟨s2, o2, t2, k2, r2⟩ := ih2 e hrest hj'.2 (vRun w s1) r1 b rfl
     refine ⟨s1 ++ s2, by rw [join_segs_append, ← o1, ← o2], ?_, SegsOk_append k1 k2, ?_⟩
     · intro seg hseg
       rcases List.mem_append.mp hseg with hs | hs
@@ -673,8 +683,8 @@ theorem output_values (ps : List (String × String)) (hps : PartialsSafe ps)
     obtain ⟨⟨a1, ha1, hja1⟩, hee⟩ := he
     have hj' : JSafe (.nodes body) := by simpa [JSafe] using hj
     obtain ⟨s1, o1, t1, k1, r1⟩ := ih1 a1 ha1 hj' w hw a rfl
-    have r1' : Rel P st (vRun P w s1) := Rel_join_right r1 hja1
-    obtain ⟨s2, o2, t2, k2, r2⟩ := ih2 e ⟨⟨a1, ha1, hja1⟩, hee⟩ hj (vRun P w s1) r1' b rfl
+    have r1' : Rel st (vRun w s1) := Rel_join_right r1 hja1
+    obtain ⟨s2, o2, t2, k2, r2⟩ := ih2 e ⟨⟨a1, ha1, hja1⟩, hee⟩ hj (vRun w s1) r1' b rfl
     refine ⟨s1 ++ s2, by rw [join_segs_append, ← o1, ← o2], ?_, SegsOk_append k1 k2, ?_⟩
     · intro seg hseg
       rcases List.mem_append.mp hseg with hs | hs

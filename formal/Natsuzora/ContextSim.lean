@@ -19,8 +19,8 @@ theorem eraseUrl_of_not_quoted {st : Html}
     | _ => rfl
   | _ => rfl
 
-theorem bStep_sim {P : Policy} {st st' : Html} {c : Char} (h : htmlStep P st c = some st') :
-    bStep P (eraseUrl st) c = eraseUrl st' := by
+theorem bStep_sim {st st' : Html} {c : Char} (h : htmlStep st c = some st') :
+    bStep (eraseUrl st) c = eraseUrl st' := by
   by_cases hq : ∃ name isEnd n q k u, st = .tag name isEnd (.quoted n q k u)
   · obtain ⟨name, isEnd, n, q, k, u, rfl⟩ := hq
     simp only [htmlStep, tagStep] at h
@@ -43,7 +43,7 @@ theorem bStep_sim {P : Policy} {st st' : Html} {c : Char} (h : htmlStep P st c =
   · have hn : ∀ name isEnd n q k u, st ≠ .tag name isEnd (.quoted n q k u) := by
       intro name isEnd n q k u he; exact hq ⟨name, isEnd, n, q, k, u, he⟩
     rw [eraseUrl_of_not_quoted hn]
-    have : bStep P st c = eraseUrl st' := by
+    have : bStep st c = eraseUrl st' := by
       cases st with
       | tag name isEnd pos =>
         cases pos with
@@ -52,14 +52,14 @@ theorem bStep_sim {P : Policy} {st st' : Html} {c : Char} (h : htmlStep P st c =
       | _ => simp only [bStep, h, Option.getD_some]
     exact this
 
-theorem foldlM_sim {P : Policy} (l : List Char) : ∀ {st st' : Html},
-    l.foldlM (htmlStep P) st = some st' → l.foldl (bStep P) (eraseUrl st) = eraseUrl st' := by
+theorem foldlM_sim (l : List Char) : ∀ {st st' : Html},
+    l.foldlM htmlStep st = some st' → l.foldl bStep (eraseUrl st) = eraseUrl st' := by
   induction l with
   | nil => intro st st' h; simp at h; subst h; rfl
   | cons c l ih =>
     intro st st' h
     simp only [List.foldlM_cons] at h
-    cases hs : htmlStep P st c with
+    cases hs : htmlStep st c with
     | none => simp [hs] at h
     | some s' =>
       simp only [hs, Option.bind_some] at h
@@ -68,8 +68,8 @@ theorem foldlM_sim {P : Policy} (l : List Char) : ∀ {st st' : Html},
 
 /-- テンプレートのテキストを `htmlFeed` で読んだ状態は、出力としてそのテキストを `bFeed` で読んだ状態に一致する
 （URL の値の位置を除く）。 -/
-theorem bFeed_sim {P : Policy} {st st' : Html} {s : String} (h : htmlFeed P st s = some st') :
-    bFeed P (eraseUrl st) s = eraseUrl st' :=
+theorem bFeed_sim {st st' : Html} {s : String} (h : htmlFeed st s = some st') :
+    bFeed (eraseUrl st) s = eraseUrl st' :=
   foldlM_sim _ h
 
 theorem ofNat_lower_ne_lt (c : Char) (h1 : 'A' ≤ c) (h2 : c ≤ 'Z') : Char.ofNat (c.toNat + 32) ≠ '<' := by
@@ -93,9 +93,9 @@ theorem lowerAscii_eq_lt {c : Char} (h : lowerAscii c = '<') : c = '<' := by
   · exact h
 
 /-- 変数展開を書ける状態で、エスケープした文字を 1 つ読んでも、状態は変わらない。 -/
-theorem bStep_fixed {P : Policy} {st : Html} (hv : varPos st = true) {c : Char}
+theorem bStep_fixed {st : Html} (hv : varPos st = true) {c : Char}
     (h1 : c ≠ '<') (h2 : c ≠ '>') (h3 : c ≠ '"') (h4 : c ≠ '\'') :
-    bStep P (eraseUrl st) c = eraseUrl st := by
+    bStep (eraseUrl st) c = eraseUrl st := by
   cases st with
   | data => simp [bStep, eraseUrl, htmlStep, h1]
   | bogus => simp [bStep, eraseUrl, htmlStep, h2]
@@ -117,8 +117,8 @@ theorem bStep_fixed {P : Policy} {st : Html} (hv : varPos st = true) {c : Char}
   | markup _ => simp [varPos] at hv
   | comment _ => simp [varPos] at hv
 
-theorem foldl_fixed {P : Policy} (b : Html) (l : List Char) (h : ∀ c ∈ l, bStep P b c = b) :
-    l.foldl (bStep P) b = b := by
+theorem foldl_fixed (b : Html) (l : List Char) (h : ∀ c ∈ l, bStep b c = b) :
+    l.foldl bStep b = b := by
   induction l with
   | nil => rfl
   | cons c l ih =>
@@ -126,16 +126,16 @@ theorem foldl_fixed {P : Policy} (b : Html) (l : List Char) (h : ∀ c ∈ l, bS
     exact ih (fun d hd => h d (List.mem_cons_of_mem _ hd))
 
 /-- 変数展開を書ける状態では、エスケープしたデータを出力しても、状態は変わらない。 -/
-theorem bFeed_escape {P : Policy} {st : Html} (hv : varPos st = true) (s : String) :
-    bFeed P (eraseUrl st) (escape s) = eraseUrl st := by
+theorem bFeed_escape {st : Html} (hv : varPos st = true) (s : String) :
+    bFeed (eraseUrl st) (escape s) = eraseUrl st := by
   unfold bFeed
   apply foldl_fixed
   intro c hc
   obtain ⟨h1, h2, h3, h4⟩ := escape_no_special s c hc
   exact bStep_fixed hv h1 h2 h3 h4
 
-theorem bFeed_append (P : Policy) (b : Html) (x y : String) :
-    bFeed P b (x ++ y) = bFeed P (bFeed P b x) y := by
+theorem bFeed_append (b : Html) (x y : String) :
+    bFeed b (x ++ y) = bFeed (bFeed b x) y := by
   simp [bFeed, String.toList_append, List.foldl_append]
 
 theorem varPos_eraseUrl (st : Html) : varPos (eraseUrl st) = varPos st := by
@@ -190,14 +190,17 @@ theorem afterNode_eq {P : Policy} {st m : Html} {n : Node} (h : analyzeNode P st
   simp [afterNode, h]
 
 theorem analyzeNode_var {P : Policy} {st e : Html} {p : Path} {m : Modifier}
-    (h : analyzeNode P st (.var p m) = some e) : varPos st = true ∧ e = varNext st := by
+    (h : analyzeNode P st (.var p m) = some e) : varAllowed P st = true ∧ e = varNext st := by
   simp only [analyzeNode] at h
   split at h
   · rename_i hv; simp only [Option.some.injEq] at h; exact ⟨hv, h.symm⟩
   · simp at h
 
+theorem varPos_of_allowed {P : Policy} {st : Html} (h : varAllowed P st = true) : varPos st = true := by
+  simp only [varAllowed, Bool.and_eq_true] at h; exact h.1
+
 theorem analyzeNode_text {P : Policy} {st e : Html} {s : String}
-    (h : analyzeNode P st (.text s) = some e) : htmlFeed P st s = some e := by
+    (h : analyzeNode P st (.text s) = some e) : htmlFeed st s = some e := by
   simpa [analyzeNode] using h
 
 theorem analyzeNode_ifN {P : Policy} {st e : Html} {p : Path} {t : List Node} {b : Option (List Node)}
@@ -261,10 +264,10 @@ def EscPositions (P : Policy) : Html → List Seg → Prop
   | b, seg :: rest =>
     (match seg with
       | .esc _ => varPos b = true
-      | _ => True) ∧ EscPositions P (bFeed P b seg.out) rest
+      | _ => True) ∧ EscPositions P (bFeed b seg.out) rest
 
 theorem EscPositions.append {P : Policy} {b : Html} {s1 s2 : List Seg}
-    (h1 : EscPositions P b s1) (h2 : EscPositions P (bFeed P b (String.join (s1.map Seg.out))) s2) :
+    (h1 : EscPositions P b s1) (h2 : EscPositions P (bFeed b (String.join (s1.map Seg.out))) s2) :
     EscPositions P b (s1 ++ s2) := by
   induction s1 generalizing b with
   | nil => simpa [bFeed] using h2
@@ -278,7 +281,7 @@ def Ends (P : Policy) (st : Html) : Judge → Html → Prop
   | .nodes ns, e => analyzeNodes P st ns = some e
   | .each _ body _, e => analyzeNodes P st body = some e ∧ eraseUrl e = eraseUrl st
 
-theorem bFeed_empty (P : Policy) (b : Html) : bFeed P b "" = b := by simp [bFeed]
+theorem bFeed_empty (b : Html) : bFeed b "" = b := by simp [bFeed]
 
 /-- 解析が決めた文脈は、実際の出力の文脈に一致し（URL の値の位置を除く）、データ（エスケープした部品）は、変数展開を
 書ける位置にだけ入る。`unsecure` を使わないときに成り立つ。 -/
@@ -288,7 +291,7 @@ theorem output_positions (ps : List (String × String)) (hps : PartialsSafe ps)
     ∀ e, Ends P st j e → JSafe j → ∀ out, r = .ok out →
       ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
         (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧
-        EscPositions P (eraseUrl st) segs ∧ bFeed P (eraseUrl st) out = eraseUrl e := by
+        EscPositions P (eraseUrl st) segs ∧ bFeed (eraseUrl st) out = eraseUrl e := by
   induction h with
   | @text _ _ st s =>
     intro e he _ out hr
@@ -301,6 +304,7 @@ theorem output_positions (ps : List (String × String)) (hps : PartialsSafe ps)
     intro e he _ out hr
     cases hr
     obtain ⟨hv, rfl⟩ := analyzeNode_var (show analyzeNode P st (.var _ _) = some e from he)
+    replace hv := varPos_of_allowed hv
     refine ⟨[.esc s], by simp [Seg.out], by simp, ?_, ?_⟩
     · simp only [EscPositions, and_true]; exact (varPos_eraseUrl st).trans hv
     · rw [bFeed_escape hv, eraseUrl_varNext]

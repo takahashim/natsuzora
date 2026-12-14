@@ -81,7 +81,7 @@ theorem encText_id : ∀ l : List Char, (∀ p q, l ≠ p ++ '{' :: '[' :: q) �
 
 /-- タグも `{[` もないテンプレートの出力は、そのテキストそのものである。 -/
 theorem render_plain (s : String) (hne : s ≠ "") (hno : ∀ p q, s.toList ≠ p ++ '{' :: '[' :: q)
-    (data : Value) (ps : List (String × String)) (P : Policy) (hk : (htmlFeed P .data s).isSome)
+    (data : Value) (ps : List (String × String)) (P : Policy) (hk : (htmlFeed .data s).isSome)
     (hv : data.validRoot = true) :
     render s data ps P = .ok s := by
   have hwf : WFToksF [Tok.text s] := by

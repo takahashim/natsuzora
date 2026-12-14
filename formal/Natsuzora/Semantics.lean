@@ -45,13 +45,13 @@ inductive EvalF (P : Policy) (ps : List (String × String)) :
       (h : env.resolve p = .error e) : EvalF P ps stack env st (.node (.var p m)) (.error e)
   /-- §4.4：文字列化に成功すれば、HTML エスケープして出力する。 -/
   | var_ok {stack : List String} {env : Env} {st : Html} {p : Path} {m : Modifier} {v : Value} {s : String}
-      (h : env.resolve p = .ok v) (hs : stringifyWith m v = .ok s) (hp : varPos st = true)
-      (hc : varOk P st s = true) :
+      (h : env.resolve p = .ok v) (hs : stringifyWith m v = .ok s) (hp : varAllowed P st = true)
+      (hc : varOk st s = true) :
       EvalF P ps stack env st (.node (.var p m)) (.ok (escape s))
   /-- §4.7.4、§4.7.5：出力の文脈が、変数展開を許さないか、値が検査に通らなければ、文脈エラー。 -/
   | var_context {stack : List String} {env : Env} {st : Html} {p : Path} {m : Modifier} {v : Value}
       {s : String} (h : env.resolve p = .ok v) (hs : stringifyWith m v = .ok s)
-      (hc : varPos st = false ∨ varOk P st s = false) :
+      (hc : varAllowed P st = false ∨ varOk st s = false) :
       EvalF P ps stack env st (.node (.var p m)) (.error .context)
   /-- §4.4：文字列化に失敗すれば、そのエラー（修飾子の表）。 -/
   | var_stringify_error {stack : List String} {env : Env} {st : Html} {p : Path} {m : Modifier} {v : Value}

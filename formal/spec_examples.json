@@ -336,12 +336,6 @@
       "error": "ContextError"
     },
     {
-      "name": "§4.7 forbidden url text",
-      "template": "<script src=\"x&amp;y\"></script>",
-      "data": {},
-      "error": "ContextError"
-    },
-    {
       "name": "§4.7 javascript url",
       "template": "<a href=\"{[ x ]}\">",
       "data": {
@@ -443,15 +437,15 @@
       "error": "ContextError"
     },
     {
-      "name": "§4.7 css value",
-      "template": "<div style=\"width: {[ x ]}%\">",
+      "name": "§4.7 style value",
+      "template": "<div style=\"color: {[ x ]};\">",
       "data": {
-        "x": "50"
+        "x": "#aabbcc"
       },
-      "expected": "<div style=\"width: 50%\">"
+      "expected": "<div style=\"color: #aabbcc;\">"
     },
     {
-      "name": "§4.7 css declaration",
+      "name": "§4.7 style declaration",
       "template": "<div style=\"color: {[ x ]}\">",
       "data": {
         "x": "red; position: fixed"
@@ -459,12 +453,20 @@
       "error": "ContextError"
     },
     {
-      "name": "§4.7 css function",
+      "name": "§4.7 style function",
       "template": "<div style=\"background: {[ x ]}\">",
       "data": {
         "x": "url(https://example.com/)"
       },
       "error": "ContextError"
+    },
+    {
+      "name": "§4.7 data attribute for a script",
+      "template": "<button data-id=\"{[ x ]}\">",
+      "data": {
+        "x": "a\"b"
+      },
+      "expected": "<button data-id=\"a&quot;b\">"
     },
     {
       "name": "§4.7 data attribute as url",

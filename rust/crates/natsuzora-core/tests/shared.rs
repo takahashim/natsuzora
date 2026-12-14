@@ -27,45 +27,21 @@ fn lower(s: &str) -> Vec<char> {
 }
 
 /// `editNames`: remove, then add the names that are not there yet.
-fn edit<T: PartialEq + Clone>(list: &mut Vec<T>, add: Vec<T>, remove: Vec<T>) {
-    list.retain(|x| !remove.contains(x));
-    for a in add {
-        if !list.contains(&a) {
-            list.push(a);
-        }
-    }
-}
-
-/// The policy of a case (`tests/README.md`): the default, edited.
+/// The policy of a case (`forbid`, `tests/README.md`): the attributes forbidden in addition.
 fn policy_of(case: &Json) -> Policy {
     let mut p = Policy::default();
-    let Some(Json::Object(edits)) = case.get("policy") else {
+    let Some(forbid) = case.get("forbid") else {
         return p;
     };
-    for (item, e) in edits {
-        let names = |key: &str| -> Vec<&Json> {
-            e.get(key).and_then(|v| v.as_array()).map(|a| a.iter().collect()).unwrap_or_default()
-        };
-        if item == "forbidden_element_attrs" {
-            let pair = |v: &Json| (lower(v[0].as_str().unwrap()), lower(v[1].as_str().unwrap()));
-            let add = names("add").into_iter().map(pair).collect();
-            let remove = names("remove").into_iter().map(pair).collect();
-            edit(&mut p.forbidden_elem_attrs, add, remove);
-            continue;
-        }
-        let add = names("add").into_iter().map(|v| lower(v.as_str().unwrap())).collect();
-        let remove = names("remove").into_iter().map(|v| lower(v.as_str().unwrap())).collect();
-        let list = match item.as_str() {
-            "forbidden_attrs" => &mut p.forbidden_attrs,
-            "forbidden_prefixes" => &mut p.forbidden_prefixes,
-            "css_attrs" => &mut p.css_attrs,
-            "url_attrs" => &mut p.url_attrs,
-            "url_parts" => &mut p.url_parts,
-            "schemes" => &mut p.schemes,
-            other => panic!("unknown policy item {other}"),
-        };
-        edit(list, add, remove);
-    }
+    let names = |key: &str| -> Vec<Vec<char>> {
+        forbid
+            .get(key)
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().map(|v| lower(v.as_str().unwrap())).collect())
+            .unwrap_or_default()
+    };
+    p.extra_attrs = names("attrs");
+    p.extra_prefixes = names("prefixes");
     p
 }
 

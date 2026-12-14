@@ -9,11 +9,11 @@
   `script src`, `base href`, `script` and `style` contents and HTML comments,
   and `unsecure` or `include` outside text, it is an error whatever the data.
   A value at the head of a URL attribute must be relative or use `http`,
-  `https`, `mailto` or `tel`; a value in `style` is checked as a CSS value.
+  `https`, `mailto` or `tel`; a value in `style` may hold only ASCII letters
+  and digits, space and `# % . , - _`. The rules are fixed.
 - `Natsuzora::Policy` and the `policy:` keyword of `Natsuzora.render` and
-  `Natsuzora.parse` (spec 4.7.7): tighten or loosen the default lists of
-  attributes and schemes. `javascript`, `vbscript`, and `script` and `style`
-  contents stay forbidden.
+  `Natsuzora.parse` (spec 4.7.7): forbid interpolation in more attributes, by
+  name (`forbidden_attrs:`) or by prefix (`forbidden_prefixes:`).
 
 ### Fixed
 - The parser no longer uses the Ruby stack for nested blocks: a template nested

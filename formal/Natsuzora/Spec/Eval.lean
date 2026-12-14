@@ -30,9 +30,9 @@ inductive Eval (P : Policy) (ps : List (String × String)) :
       Eval P ps stack env st (.node (.text s)) (.ok s)
   | var_unresolved {stack : List String} {env : Env} {st : Html} {p : Path} {m : Modifier} {e : Error} (h : ResolveSpec env p (.error e)) :
       Eval P ps stack env st (.node (.var p m)) (.error e)
-  | var_ok {stack : List String} {env : Env} {st : Html} {p : Path} {m : Modifier} {v : Value} {s : String} (h : ResolveSpec env p (.ok v)) (hs : StringifySpec m v (.ok s)) {t : String} (he : EscapeSpec s t) (hp : varPos st = true) (hc : varOk P st s = true) :
+  | var_ok {stack : List String} {env : Env} {st : Html} {p : Path} {m : Modifier} {v : Value} {s : String} (h : ResolveSpec env p (.ok v)) (hs : StringifySpec m v (.ok s)) {t : String} (he : EscapeSpec s t) (hp : varAllowed P st = true) (hc : varOk st s = true) :
       Eval P ps stack env st (.node (.var p m)) (.ok t)
-  | var_context {stack : List String} {env : Env} {st : Html} {p : Path} {m : Modifier} {v : Value} {s : String} (h : ResolveSpec env p (.ok v)) (hs : StringifySpec m v (.ok s)) (hc : varPos st = false ∨ varOk P st s = false) :
+  | var_context {stack : List String} {env : Env} {st : Html} {p : Path} {m : Modifier} {v : Value} {s : String} (h : ResolveSpec env p (.ok v)) (hs : StringifySpec m v (.ok s)) (hc : varAllowed P st = false ∨ varOk st s = false) :
       Eval P ps stack env st (.node (.var p m)) (.error .context)
   | var_stringify_error {stack : List String} {env : Env} {st : Html} {p : Path} {m : Modifier} {v : Value} {e : Error} (h : ResolveSpec env p (.ok v)) (hs : StringifySpec m v (.error e)) :
       Eval P ps stack env st (.node (.var p m)) (.error e)

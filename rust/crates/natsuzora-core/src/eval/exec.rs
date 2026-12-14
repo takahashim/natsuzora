@@ -455,7 +455,7 @@ pub fn eval_node_exec<'a>(
                     if matches!(*m, Modifier::Required) && s.is_empty() {
                         return Err(Error::Type);
                     }
-                    proof { lemma_check_of(pol, st, s@); }
+                    proof { lemma_check_of_allowed(pol, st, s@); }
                     emit_var(cx.policy, c, s, out)
                 }
                 Value::Int(i) => {
@@ -464,7 +464,7 @@ pub fn eval_node_exec<'a>(
                         push_dec_int(out, *i);
                         proof {
                             escape_dec_int(*i as int);
-                            lemma_check_of(pol, st, dec_int(*i as int));
+                            lemma_check_of_allowed(pol, st, dec_int(*i as int));
                         }
                         return Ok(());
                     }
@@ -472,7 +472,7 @@ pub fn eval_node_exec<'a>(
                     push_dec_int(&mut t, *i);
                     proof {
                         assert(t@ =~= dec_int(*i as int));
-                        lemma_check_of(pol, st, t@);
+                        lemma_check_of_allowed(pol, st, t@);
                     }
                     emit_var(cx.policy, c, t.as_str(), out)
                 }
@@ -481,7 +481,7 @@ pub fn eval_node_exec<'a>(
                         let t = String::new();
                         proof {
                             assert(t@ =~= Seq::<char>::empty());
-                            lemma_check_of(pol, st, t@);
+                            lemma_check_of_allowed(pol, st, t@);
                         }
                         emit_var(cx.policy, c, t.as_str(), out)
                     } else {
