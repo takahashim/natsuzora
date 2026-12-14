@@ -270,7 +270,7 @@ def htmlFeed (P : Policy) (st : Html) (s : String) : Option Html :=
 /-- 変数展開を書ける状態か（§4.7.5）。 -/
 def varPos : Html → Bool
   | .data | .bogus | .plaintext => true
-  | .raw name _ => name != "script".toList && name != "style".toList
+  | .raw name k => k == 0 && name != "script".toList && name != "style".toList
   | .tag _ _ (.quoted _ _ k _) => k != .forbidden
   | _ => false
 

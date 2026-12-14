@@ -455,7 +455,7 @@ pub proof fn lemma_html_feed_append(p: SPolicy, st: SHtml, a: Seq<char>, b: Seq<
 pub open spec fn var_pos(st: SHtml) -> bool {
     match st {
         SHtml::Data | SHtml::Bogus | SHtml::Plaintext => true,
-        SHtml::Raw(name, _) => !(name =~= seq!['s', 'c', 'r', 'i', 'p', 't']) && !(name =~= seq!['s', 't', 'y', 'l', 'e']),
+        SHtml::Raw(name, k) => k == 0 && !(name =~= seq!['s', 'c', 'r', 'i', 'p', 't']) && !(name =~= seq!['s', 't', 'y', 'l', 'e']),
         SHtml::Tag(_, _, SPos::Quoted(_, _, k, _)) => k != AttrKind::Forbidden,
         _ => false,
     }
@@ -1768,9 +1768,9 @@ fn var_pos_exec(h: &Html) -> (r: bool)
 {
     match h {
         Html::Data | Html::Bogus | Html::Plaintext => true,
-        Html::Raw(name, _) => {
+        Html::Raw(name, k) => {
             let n = name.len();
-            let r = !eq_lit(name, 0, n, &['s', 'c', 'r', 'i', 'p', 't']) && !eq_lit(name, 0, n, &['s', 't', 'y', 'l', 'e']);
+            let r = *k == 0 && !eq_lit(name, 0, n, &['s', 'c', 'r', 'i', 'p', 't']) && !eq_lit(name, 0, n, &['s', 't', 'y', 'l', 'e']);
             proof { assert(name@.subrange(0, n as int) =~= name@); }
             r
         }

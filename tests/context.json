@@ -989,6 +989,31 @@
       "error": "ContextError"
     },
     {
+      "name": "interpolation inside a raw text end tag",
+      "template": "<textarea></te{[ x ]}xtarea><a title=\"</textarea><img src=x onerror={[ y ]} \">",
+      "data": {
+        "x": "z",
+        "y": "alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "interpolation after a lone < in raw text",
+      "template": "<title>a<{[ x ]}/title>",
+      "data": {
+        "x": ""
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "interpolation after a broken end tag in raw text",
+      "template": "<textarea></tex {[ x ]}</textarea>",
+      "data": {
+        "x": "a"
+      },
+      "expected": "<textarea></tex a</textarea>"
+    },
+    {
       "name": "branch inside a url, after a slash or at the head",
       "template": "<a href=\"{[#if c]}/{[/if]}{[ x ]}\">",
       "data": {

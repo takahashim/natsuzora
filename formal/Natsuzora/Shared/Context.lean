@@ -448,6 +448,18 @@ example : render "<!DOCTYPE html><a href=\"{[ x ]}\">" (.obj [("x", .str "javasc
 example : render "<textarea></TEXTAREA><a href=\"{[ x ]}\">" (.obj [("x", .str "javascript:x")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<textarea></TEXTAREA><a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
+/-- interpolation inside a raw text end tag -/
+example : render "<textarea></te{[ x ]}xtarea><a title=\"</textarea><img src=x onerror={[ y ]} \">" (.obj [("x", .str "z"), ("y", .str "alert(1)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<textarea></te", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "xtarea><a title=\"</textarea><img src=x onerror=", Natsuzora.Node.var ["y"] (Natsuzora.Modifier.none), Natsuzora.Node.text " \">"]
+
+/-- interpolation after a lone < in raw text -/
+example : render "<title>a<{[ x ]}/title>" (.obj [("x", .str "")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<title>a<", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "/title>"]
+
+/-- interpolation after a broken end tag in raw text -/
+example : render "<textarea></tex {[ x ]}</textarea>" (.obj [("x", .str "a")]) [] = .ok "<textarea></tex a</textarea>" := by
+  render_stage [Natsuzora.Node.text "<textarea></tex ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</textarea>"]
+
 /-- branch inside a url, after a slash or at the head -/
 example : render "<a href=\"{[#if c]}/{[/if]}{[ x ]}\">" (.obj [("c", .bool false), ("x", .str "http://x")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.ifN ["c"] [Natsuzora.Node.text "/"] none, Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]

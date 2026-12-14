@@ -14,7 +14,8 @@ error, `ContextError` (Rust: `NatsuzoraError::ContextError`, Ruby:
 an interpolation inside a tag but not in a quoted attribute value, in an
 attribute that runs script (`on...`, also after `data-`), `srcdoc`, an SVG
 animation value, `script src`, `base href`, the contents of `script` and
-`style`, or an HTML comment; `unsecure` and `include` anywhere but in text; a
+`style`, in the middle of a raw-text end tag (`</te{[ x ]}xtarea>`),
+or an HTML comment; `unsecure` and `include` anywhere but in text; a
 partial that does not end in text; branches of `if`/`unless` and the body of
 `each` that end in different places. At evaluation, a value at the head of a
 URL attribute (`href`, `src`, names with `url`, `uri`, `src`, ...) must be a

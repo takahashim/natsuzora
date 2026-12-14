@@ -200,8 +200,10 @@ mut 'context.url', 'Natsuzora/Spec/Html.lean', "  let v := lowerName (s.toList.f
     "  let v := lowerName s.toList", '値のタブと改行を除かない'
 mut 'context.var', 'Natsuzora/Eval.lean', "| .var p m => do ctxCheck P st (← stringifyWith m (← env.resolve p))",
     "| .var p m => do pure (escape (← stringifyWith m (← env.resolve p)))", '変数展開を検査しない'
-mut 'context.var', 'Natsuzora/Spec/Html.lean', "  | .raw name _ => name != \"script\".toList && name != \"style\".toList",
-    "  | .raw name _ => name != \"style\".toList", '`script` の中身に変数展開を許す'
+mut 'context.var', 'Natsuzora/Spec/Html.lean', "  | .raw name k => k == 0 && name != \"script\".toList && name != \"style\".toList",
+    "  | .raw name k => k == 0 && name != \"style\".toList", '`script` の中身に変数展開を許す'
+mut 'context.var', 'Natsuzora/Spec/Html.lean', "  | .raw name k => k == 0 && name != \"script\".toList",
+    "  | .raw name k => name != \"script\".toList", '生テキストの終了タグの途中に変数展開を許す'
 mut 'context.css', 'Natsuzora/Spec/Html.lean', "  !cs.any cssBad && !hasInfix \"--\".toList cs &&",
     "  !hasInfix \"--\".toList cs &&", 'CSS の値で、宣言や関数を作る文字を許す'
 mut 'context.css', 'Natsuzora/Spec/Html.lean', "    !hasInfix \"expression\".toList id && !hasInfix \"mozbinding\".toList id",

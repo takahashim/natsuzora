@@ -182,7 +182,7 @@ module Natsuzora
       def var_pos?(state)
         case state[0]
         when :data, :bogus, :plaintext then true
-        when :raw then !%w[script style].include?(state[1])
+        when :raw then state[2].zero? && !%w[script style].include?(state[1])
         when :tag then state[3][0] == :quoted && state[3][3] != :forbidden
         else false
         end
