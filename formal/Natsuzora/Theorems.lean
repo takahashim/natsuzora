@@ -5,6 +5,7 @@ import Natsuzora.BnfForward
 import Natsuzora.ContextFloor
 import Natsuzora.ContextSim
 import Natsuzora.ContextUrl
+import Natsuzora.ContextMono
 
 /-! 実装と参照仕様（`Spec/`）の一致と、参照仕様の上の主な性質を、主張だけ並べる。
 
@@ -131,6 +132,15 @@ theorem url_scheme_not_script (P : Policy) (ps : List UPiece) (u' : UrlPos)
   rcases url_scheme_sound P ps u' h sch hb with h1 | h1
   · exact Or.inl (policy_floor_scheme P h1)
   · exact Or.inr h1
+
+/-- 方針の単調性（§4.7.7）：属性の分類を変えずに、許すスキームを減らした方針 `P'` で、描画が成功すれば、元の方針 `P` でも、
+同じ出力で成功する。許すスキームを足しても、成功していた描画は、失敗しない。属性の分類の一覧を締めた場合は、成り立たない：
+URL に分類した属性を禁止すると、その値の中のテンプレートのテキスト（`href="x&amp;y"`）は、URL の値として追われなく
+なり、かえって通る（変数展開は、どちらでも拒まれる）。 -/
+theorem policy_narrow_schemes {P' P : Policy} (hn : NarrowSchemes P' P) {src : String} {data : Value}
+    {ps : List (String × String)} {out : String} (h : render src data ps P' = .ok out) :
+    render src data ps P = .ok out :=
+  render_narrow hn h
 
 /-- `unsecure` を使わなければ、データがそのまま入る部品は存在しない。 -/
 theorem render_provenance_safe (ps : List (String × String)) (hps : PartialsSafe ps)
