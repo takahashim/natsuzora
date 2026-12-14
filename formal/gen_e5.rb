@@ -90,7 +90,7 @@ SECTIONS = [
      ['context::after the script ends', 'context::script content with upper-case tag']],
     ['context.join', '2 つの状態は、同じなら合わせられ、同じ URL の値の中なら、データのあとに合わせる', '§4.7.3', %w[joinHtml],
      ['context::branch inside a url', 'context::branch inside a url, both at the head']],
-    ['context.url-prefix', 'URL の値の先頭は、テンプレートのテキストの接頭辞を持ち、スキームが決まると確定する', '§4.7.4', %w[UrlPos urlStep isUrlTerm isTabOrNewline varNext],
+    ['context.url-prefix', 'URL の値の先頭は、テンプレートのテキストの接頭辞を持ち、スキームが決まると確定する', '§4.7.4', %w[UrlPos urlStep isUrlTerm isTabOrNewline varNext kindTracks],
      ['context::scheme after the data', 'context::character reference before the data', 'context::url after a fixed prefix']],
     ['context.url', '値の先頭に置いた変数展開は、許すスキームか相対 URL でなければ、文脈エラー', '§4.7.4', %w[urlOk schemeOk isUrlStop],
      ['context::javascript url', 'context::javascript url with a tab', 'context::relative url with a colon', 'context::scheme prefix in the template']],

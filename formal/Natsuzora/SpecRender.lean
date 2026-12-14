@@ -176,6 +176,10 @@ example : render "<!-- {[ x ]} -->" (.obj [("x", .str "1")]) [] = .error .contex
 example : render "<script src=\"{[ x ]}\"></script>" (.obj [("x", .str "/a.js")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<script src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></script>"]
 
+/-- §4.7 forbidden url text -/
+example : render "<script src=\"x&amp;y\"></script>" (.obj []) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<script src=\"x&amp;y\"></script>"]
+
 /-- §4.7 javascript url -/
 example : render "<a href=\"{[ x ]}\">" (.obj [("x", .str " JavaScript:alert(1)")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]

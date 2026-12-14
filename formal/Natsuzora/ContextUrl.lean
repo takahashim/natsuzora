@@ -655,6 +655,6 @@ theorem htmlStep_urlValue (P : Policy) (e : List Char) (i : Bool) (n : List Char
     (c : Char) (hc : (c == quoteChar q) = false) :
     htmlStep P (.tag e i (.quoted n q .url u)) c =
       (urlStep u c).map fun u' => .tag e i (.quoted n q .url u') := by
-  simp [htmlStep, tagStep, hc]
+  simp [htmlStep, tagStep, hc, kindTracks]
 
 end Natsuzora

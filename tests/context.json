@@ -797,6 +797,53 @@
       "error": "ContextError"
     },
     {
+      "name": "forbidden url attribute, template text",
+      "template": "<script src=\"x&amp;y\"></script>",
+      "data": {},
+      "error": "ContextError"
+    },
+    {
+      "name": "forbidden url attribute, text after a slash",
+      "template": "<script src=\"/a.js?x&amp;y\"></script>",
+      "data": {},
+      "expected": "<script src=\"/a.js?x&amp;y\"></script>"
+    },
+    {
+      "name": "forbidden url attribute, branch in the value",
+      "template": "<base href=\"{[#if a]}a{[/if]}b\">",
+      "data": {
+        "a": true
+      },
+      "expected": "<base href=\"ab\">"
+    },
+    {
+      "name": "forbidden url attribute, colon after a branch",
+      "template": "<base href=\"{[#if a]}a{[/if]}:b\">",
+      "data": {
+        "a": true
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "policy: forbidding a url attribute keeps the rules for its text",
+      "template": "<a href=\"x&amp;y\">",
+      "data": {},
+      "policy": {
+        "forbidden_attrs": {
+          "add": [
+            "href"
+          ]
+        }
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "forbidden attribute that is not a url, template text",
+      "template": "<a onclick=\"a&amp;b\">",
+      "data": {},
+      "expected": "<a onclick=\"a&amp;b\">"
+    },
+    {
       "name": "policy: style removed from css",
       "template": "<p style=\"{[ c ]}\">",
       "data": {

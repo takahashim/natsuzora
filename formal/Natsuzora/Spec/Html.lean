@@ -18,13 +18,20 @@ inductive Quote where
   | sq
   deriving Repr, DecidableEq
 
-/-- 属性の分類（§4.7.7）。 -/
+/-- 属性の分類（§4.7.7）。`forbiddenUrl` は、禁止で、値を URL として読むもの。 -/
 inductive AttrKind where
   | forbidden
+  | forbiddenUrl
   | css
   | url
   | plain
   deriving Repr, DecidableEq
+
+/-- 値の中の位置（`UrlPos`）を追う分類。 -/
+def kindTracks : AttrKind → Bool
+  | .url => true
+  | .forbiddenUrl => true
+  | _ => false
 
 /-- URL の値の中の位置（§4.7.4）。 -/
 inductive UrlPos where
@@ -128,14 +135,15 @@ def inNames (l : List (List Char)) (x : List Char) : Bool :=
 /-- 属性の分類（§4.7.7）。`e` は要素名、`n` は属性名（どちらも小文字）。 -/
 def attrKind (P : Policy) (e n : List Char) : AttrKind :=
   let m := compareName n
+  let isCss := inNames P.cssAttrs n || inNames P.cssAttrs m
+  let isUrl := inNames P.urlAttrs n || inNames P.urlAttrs m || P.urlParts.any (fun a => hasInfix (lowerName a) m) ||
+    "xmlns:".toList.isPrefixOf n
   if P.forbiddenElemAttrs.any (fun ab => lowerName ab.1 == e && (lowerName ab.2 == n || lowerName ab.2 == m)) ||
       inNames P.forbiddenAttrs n || inNames P.forbiddenAttrs m ||
       P.forbiddenPrefixes.any (fun a => (lowerName a).isPrefixOf n || (lowerName a).isPrefixOf m) then
-    .forbidden
-  else if inNames P.cssAttrs n || inNames P.cssAttrs m then .css
-  else if inNames P.urlAttrs n || inNames P.urlAttrs m || P.urlParts.any (fun a => hasInfix (lowerName a) m) ||
-      "xmlns:".toList.isPrefixOf n then
-    .url
+    (if isCss then .forbidden else if isUrl then .forbiddenUrl else .forbidden)
+  else if isCss then .css
+  else if isUrl then .url
   else .plain
 
 /-- 中身を生テキストとして読む要素（終了タグまで、タグを認識しない）。 -/
@@ -211,7 +219,7 @@ def tagStep (P : Policy) (name : List Char) (isEnd : Bool) : TagPos → Char →
     else some (.tag name isEnd .unquoted)
   | .quoted n q k u, c =>
     if c == quoteChar q then some (.tag name isEnd .between)
-    else if k == .url then (urlStep u c).map fun u' => .tag name isEnd (.quoted n q k u')
+    else if kindTracks k then (urlStep u c).map fun u' => .tag name isEnd (.quoted n q k u')
     else some (.tag name isEnd (.quoted n q k u))
   | .unquoted, c =>
     if isHtmlWs c then some (.tag name isEnd .between)
@@ -271,7 +279,7 @@ def htmlFeed (P : Policy) (st : Html) (s : String) : Option Html :=
 def varPos : Html → Bool
   | .data | .bogus | .plaintext => true
   | .raw name k => k == 0 && name != "script".toList && name != "style".toList
-  | .tag _ _ (.quoted _ _ k _) => k != .forbidden
+  | .tag _ _ (.quoted _ _ k _) => k != .forbidden && k != .forbiddenUrl
   | _ => false
 
 /-- 変数展開のあとの状態：URL の値の先頭なら、データのあと。それ以外は変わらない。 -/
@@ -329,8 +337,9 @@ def varOk (P : Policy) (st : Html) (s : String) : Bool :=
 def joinHtml (a b : Html) : Option Html :=
   if a == b then some a
   else match a, b with
-    | .tag e i (.quoted n q .url _), .tag e' i' (.quoted n' q' .url _) =>
-      if e == e' && i == i' && n == n' && q == q' then some (.tag e i (.quoted n q .url .afterData))
+    | .tag e i (.quoted n q k _), .tag e' i' (.quoted n' q' k' _) =>
+      if kindTracks k && k == k' && e == e' && i == i' && n == n' && q == q' then
+        some (.tag e i (.quoted n q k .afterData))
       else none
     | _, _ => none
 
@@ -379,7 +388,7 @@ URL の値の位置（`UrlPos`）を追わず、エラーもない（データ�
 
 /-- URL の値の位置を忘れる。 -/
 def eraseUrl : Html → Html
-  | .tag e i (.quoted n q .url _) => .tag e i (.quoted n q .url .done)
+  | .tag e i (.quoted n q k u) => if kindTracks k then .tag e i (.quoted n q k .done) else .tag e i (.quoted n q k u)
   | st => st
 
 /-- 出力の 1 文字を読んだあとの状態。URL の値の位置は追わない。 -/

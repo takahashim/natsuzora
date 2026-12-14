@@ -32,6 +32,10 @@ Ruby: `Natsuzora::Policy`, the `policy:` keyword). The default is strict; a
 policy can tighten it (forbid `x-on:`, `hx-on`) or loosen it (allow `style`
 unchecked, the `data` scheme). The schemes `javascript` and `vbscript`, and
 interpolation in `script` and `style` contents, are never allowed.
+A forbidden attribute that is read as a URL (`script src`, `base href`, or any
+attribute you forbid whose name is a URL attribute) still has its template text
+read as a URL value, so forbidding an attribute never loosens the rules for the
+text in it: `<script src="x&amp;y">` is a `ContextError`.
 
 **Breaking: the minimum supported Rust version is 1.85 (it was 1.77)**, because
 `natsuzora` now builds on `natsuzora-core`, whose `vstd` needs it.

@@ -336,6 +336,12 @@
       "error": "ContextError"
     },
     {
+      "name": "§4.7 forbidden url text",
+      "template": "<script src=\"x&amp;y\"></script>",
+      "data": {},
+      "error": "ContextError"
+    },
+    {
       "name": "§4.7 javascript url",
       "template": "<a href=\"{[ x ]}\">",
       "data": {

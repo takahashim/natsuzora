@@ -31,6 +31,8 @@ pub enum Quote {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AttrKind {
     Forbidden,
+    /// Forbidden, and the value is read as a URL (`forbiddenUrl`).
+    ForbiddenUrl,
     Css,
     Url,
     Plain,
@@ -201,17 +203,24 @@ pub open spec fn xmlns_colon() -> Seq<char> {
 /// `attrKind`: `e` is the element's name, `n` the attribute's (lowercased).
 pub open spec fn attr_kind(p: SPolicy, e: Seq<char>, n: Seq<char>) -> AttrKind {
     let m = compare_name(n);
+    let is_css = in_names(p.css_attrs, n, 0) || in_names(p.css_attrs, m, 0);
+    let is_url = in_names(p.url_attrs, n, 0) || in_names(p.url_attrs, m, 0) || part_any(p.url_parts, m, 0)
+        || is_prefix(xmlns_colon(), n);
     if elem_any(p.forbidden_elem_attrs, e, n, m, 0) || in_names(p.forbidden_attrs, n, 0)
         || in_names(p.forbidden_attrs, m, 0) || prefix_any(p.forbidden_prefixes, n, m, 0) {
-        AttrKind::Forbidden
-    } else if in_names(p.css_attrs, n, 0) || in_names(p.css_attrs, m, 0) {
+        if !is_css && is_url { AttrKind::ForbiddenUrl } else { AttrKind::Forbidden }
+    } else if is_css {
         AttrKind::Css
-    } else if in_names(p.url_attrs, n, 0) || in_names(p.url_attrs, m, 0) || part_any(p.url_parts, m, 0)
-        || is_prefix(xmlns_colon(), n) {
+    } else if is_url {
         AttrKind::Url
     } else {
         AttrKind::Plain
     }
+}
+
+/// `kindTracks`: the kinds whose value place is followed.
+pub open spec fn kind_tracks(k: AttrKind) -> bool {
+    k == AttrKind::Url || k == AttrKind::ForbiddenUrl
 }
 
 /// The elements whose contents are raw text (`rawTags`).
@@ -330,7 +339,7 @@ pub open spec fn tag_step(p: SPolicy, name: Seq<char>, is_end: bool, pos: SPos, 
         SPos::Quoted(n, q, k, u) =>
             if c == quote_char(q) {
                 Some(SHtml::Tag(name, is_end, SPos::Between))
-            } else if k == AttrKind::Url {
+            } else if kind_tracks(k) {
                 match url_step(u, c) {
                     Some(u2) => Some(SHtml::Tag(name, is_end, SPos::Quoted(n, q, k, u2))),
                     None => None,
@@ -456,7 +465,7 @@ pub open spec fn var_pos(st: SHtml) -> bool {
     match st {
         SHtml::Data | SHtml::Bogus | SHtml::Plaintext => true,
         SHtml::Raw(name, k) => k == 0 && !(name =~= seq!['s', 'c', 'r', 'i', 'p', 't']) && !(name =~= seq!['s', 't', 'y', 'l', 'e']),
-        SHtml::Tag(_, _, SPos::Quoted(_, _, k, _)) => k != AttrKind::Forbidden,
+        SHtml::Tag(_, _, SPos::Quoted(_, _, k, _)) => k != AttrKind::Forbidden && k != AttrKind::ForbiddenUrl,
         _ => false,
     }
 }
@@ -612,9 +621,9 @@ pub open spec fn join_html(a: SHtml, b: SHtml) -> Option<SHtml> {
         Some(a)
     } else {
         match (a, b) {
-            (SHtml::Tag(e, i, SPos::Quoted(n, q, AttrKind::Url, _)), SHtml::Tag(e2, i2, SPos::Quoted(n2, q2, AttrKind::Url, _))) =>
-                if e == e2 && i == i2 && n == n2 && q == q2 {
-                    Some(SHtml::Tag(e, i, SPos::Quoted(n, q, AttrKind::Url, SUrl::AfterData)))
+            (SHtml::Tag(e, i, SPos::Quoted(n, q, k, _)), SHtml::Tag(e2, i2, SPos::Quoted(n2, q2, k2, _))) =>
+                if kind_tracks(k) && k == k2 && e == e2 && i == i2 && n == n2 && q == q2 {
+                    Some(SHtml::Tag(e, i, SPos::Quoted(n, q, k, SUrl::AfterData)))
                 } else {
                     None
                 },
@@ -1184,20 +1193,23 @@ pub fn attr_kind_exec(p: &Policy, e: &Vec<char>, n: &Vec<char>) -> (r: AttrKind)
     ensures r == attr_kind(policy_view(*p), e@, n@),
 {
     let m = compare_name_exec(n);
+    let is_css = in_names_exec(&p.css_attrs, n) || in_names_exec(&p.css_attrs, &m);
+    let xmlns = n.len() >= 6 && eq_lit(n, 0, 6, &['x', 'm', 'l', 'n', 's', ':']);
+    proof {
+        if is_prefix(xmlns_colon(), n@) {
+            assert(n@.subrange(0, 6) =~= xmlns_colon());
+        }
+    }
+    let is_url = in_names_exec(&p.url_attrs, n) || in_names_exec(&p.url_attrs, &m) || part_any_exec(&p.url_parts, &m)
+        || xmlns;
     if elem_any_exec(&p.forbidden_elem_attrs, e, n, &m) || in_names_exec(&p.forbidden_attrs, n)
         || in_names_exec(&p.forbidden_attrs, &m) || prefix_any_exec(&p.forbidden_prefixes, n, &m) {
-        AttrKind::Forbidden
-    } else if in_names_exec(&p.css_attrs, n) || in_names_exec(&p.css_attrs, &m) {
+        if !is_css && is_url { AttrKind::ForbiddenUrl } else { AttrKind::Forbidden }
+    } else if is_css {
         AttrKind::Css
-    } else if in_names_exec(&p.url_attrs, n) || in_names_exec(&p.url_attrs, &m) || part_any_exec(&p.url_parts, &m)
-        || (n.len() >= 6 && eq_lit(n, 0, 6, &['x', 'm', 'l', 'n', 's', ':'])) {
+    } else if is_url {
         AttrKind::Url
     } else {
-        proof {
-            if is_prefix(xmlns_colon(), n@) {
-                assert(n@.subrange(0, 6) =~= xmlns_colon());
-            }
-        }
         AttrKind::Plain
     }
 }
@@ -1292,9 +1304,9 @@ fn url_step_exec(u: EUrl, c: char) -> (r: Option<EUrl>)
 }
 
 fn is_url_kind(k: AttrKind) -> (r: bool)
-    ensures r == (k == AttrKind::Url),
+    ensures r == kind_tracks(k),
 {
-    matches!(k, AttrKind::Url)
+    matches!(k, AttrKind::Url | AttrKind::ForbiddenUrl)
 }
 
 fn kind_eq(a: AttrKind, b: AttrKind) -> (r: bool)
@@ -1302,6 +1314,7 @@ fn kind_eq(a: AttrKind, b: AttrKind) -> (r: bool)
 {
     match (a, b) {
         (AttrKind::Forbidden, AttrKind::Forbidden) => true,
+        (AttrKind::ForbiddenUrl, AttrKind::ForbiddenUrl) => true,
         (AttrKind::Css, AttrKind::Css) => true,
         (AttrKind::Url, AttrKind::Url) => true,
         (AttrKind::Plain, AttrKind::Plain) => true,
@@ -1537,7 +1550,7 @@ fn quiet_stop(_p: &Policy, h: &Html) -> (r: Option<u8>)
                     let qc = quote_char(*q);
                     assert forall|c: char| c != qc implies
                         #[trigger] html_step(policy_view(*_p), st, c) == Some(st) by {
-                        if *k == AttrKind::Url {
+                        if kind_tracks(*k) {
                             assert(url_view(*u) == SUrl::Done);
                         }
                     }
@@ -1752,9 +1765,9 @@ pub fn join_exec(a: Html, b: &Html) -> (r: Option<Html>)
         return Some(a);
     }
     match (a, b) {
-        (Html::Tag(e, i, EPos::Quoted(n, q, AttrKind::Url, _)), Html::Tag(e2, i2, EPos::Quoted(n2, q2, AttrKind::Url, _))) => {
-            if i == *i2 && quote_eq(q, *q2) && chars_eq(&e, e2) && chars_eq(&n, n2) {
-                Some(Html::Tag(e, i, EPos::Quoted(n, q, AttrKind::Url, EUrl::AfterData)))
+        (Html::Tag(e, i, EPos::Quoted(n, q, k, _)), Html::Tag(e2, i2, EPos::Quoted(n2, q2, k2, _))) => {
+            if is_url_kind(k) && kind_eq(k, *k2) && i == *i2 && quote_eq(q, *q2) && chars_eq(&e, e2) && chars_eq(&n, n2) {
+                Some(Html::Tag(e, i, EPos::Quoted(n, q, k, EUrl::AfterData)))
             } else {
                 None
             }
@@ -1774,7 +1787,7 @@ fn var_pos_exec(h: &Html) -> (r: bool)
             proof { assert(name@.subrange(0, n as int) =~= name@); }
             r
         }
-        Html::Tag(_, _, EPos::Quoted(_, _, k, _)) => !matches!(k, AttrKind::Forbidden),
+        Html::Tag(_, _, EPos::Quoted(_, _, k, _)) => !matches!(k, AttrKind::Forbidden | AttrKind::ForbiddenUrl),
         _ => false,
     }
 }

@@ -27,26 +27,19 @@ theorem bStep_sim {P : Policy} {st st' : Html} {c : Char} (h : htmlStep P st c =
     by_cases hc : (c == quoteChar q) = true
     · simp only [hc, ite_true, Option.some.injEq] at h
       subst h
-      cases k <;> simp [bStep, eraseUrl, hc]
+      cases k <;> simp [bStep, eraseUrl, hc, kindTracks]
     · simp only [hc, Bool.false_eq_true, ite_false] at h
-      cases k with
-      | url =>
-        simp only [beq_self_eq_true, ite_true] at h
+      by_cases ht : kindTracks k = true
+      · simp only [ht, ite_true] at h
         cases hu : urlStep u c with
         | none => simp [hu] at h
         | some u' =>
           simp only [hu, Option.map_some, Option.some.injEq] at h
           subst h
-          simp [bStep, eraseUrl, hc]
-      | forbidden =>
-        have h' : Html.tag name isEnd (TagPos.quoted n q AttrKind.forbidden u) = st' := by simpa using h
-        subst h'; simp [bStep, eraseUrl, hc]
-      | css =>
-        have h' : Html.tag name isEnd (TagPos.quoted n q AttrKind.css u) = st' := by simpa using h
-        subst h'; simp [bStep, eraseUrl, hc]
-      | plain =>
-        have h' : Html.tag name isEnd (TagPos.quoted n q AttrKind.plain u) = st' := by simpa using h
-        subst h'; simp [bStep, eraseUrl, hc]
+          simp [bStep, eraseUrl, hc, ht]
+      · simp only [ht, Bool.false_eq_true, ite_false, Option.some.injEq] at h
+        subst h
+        simp [bStep, eraseUrl, hc, ht]
   · have hn : ∀ name isEnd n q k u, st ≠ .tag name isEnd (.quoted n q k u) := by
       intro name isEnd n q k u he; exact hq ⟨name, isEnd, n, q, k, u, he⟩
     rw [eraseUrl_of_not_quoted hn]
@@ -117,7 +110,7 @@ theorem bStep_fixed {P : Policy} {st : Html} (hv : varPos st = true) {c : Char}
     | quoted n q k u =>
       have hq : (c == quoteChar q) = false := by
         cases q <;> simp [quoteChar, h3, h4]
-      cases k <;> simp [bStep, eraseUrl, hq]
+      cases k <;> simp [bStep, eraseUrl, hq, kindTracks]
     | _ => simp [varPos] at hv
   | tagOpen => simp [varPos] at hv
   | endTagOpen => simp [varPos] at hv
@@ -172,14 +165,14 @@ theorem joinHtml_erase {a b c : Html} (h : joinHtml a b = some c) :
     have : a = b := by simpa using hab
     subst this; exact ⟨rfl, rfl⟩
   · split at h
-    · rename_i e i n q u e' i' n' q' u'
+    · rename_i e i n q k u e' i' n' q' k' u'
       split at h
       · rename_i hc
         simp only [Bool.and_eq_true, beq_iff_eq] at hc
-        obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hc
+        obtain ⟨⟨⟨⟨⟨ht, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := hc
         simp only [Option.some.injEq] at h
         subst h
-        simp [eraseUrl]
+        simp [eraseUrl, ht]
       · simp at h
     · simp at h
 

@@ -27,6 +27,10 @@ module Natsuzora
     RAW_TAGS = %w[script style textarea title xmp iframe noembed noframes noscript].freeze
     HTML_WS = "\t\n\f\r "
     URL_TERMS = '/\\?#'
+    # Kinds of attributes that do not allow an interpolation (spec.md 4.7.5).
+    FORBIDDEN_KINDS = %i[forbidden forbidden_url].freeze
+    # Kinds of attributes whose value place is followed (spec.md 4.7.4).
+    TRACKED_KINDS = %i[url forbidden_url].freeze
     CSS_BAD = %r{[\0"'()/;@\[\\\]`{}<>]}
     NEVER_SCHEMES = %w[javascript vbscript].freeze
 
@@ -183,7 +187,7 @@ module Natsuzora
         case state[0]
         when :data, :bogus, :plaintext then true
         when :raw then state[2].zero? && !%w[script style].include?(state[1])
-        when :tag then state[3][0] == :quoted && state[3][3] != :forbidden
+        when :tag then state[3][0] == :quoted && !FORBIDDEN_KINDS.include?(state[3][3])
         else false
         end
       end
@@ -211,17 +215,19 @@ module Natsuzora
         fail_at(node, 'The branches end in different output contexts')
       end
 
+      # A quoted value whose place is followed: a URL attribute, or a
+      # forbidden URL attribute (spec.md 4.7.7).
       def url_value?(state)
-        state[0] == :tag && state[3][0] == :quoted && state[3][3] == :url
+        state[0] == :tag && state[3][0] == :quoted && TRACKED_KINDS.include?(state[3][3])
       end
 
       def same_url_value?(left, right)
-        url_value?(left) && url_value?(right) && left[1..2] == right[1..2] && left[3][1..2] == right[3][1..2]
+        url_value?(left) && url_value?(right) && left[1..2] == right[1..2] && left[3][1..3] == right[3][1..3]
       end
 
       def url_after_data(state)
         pos = state[3]
-        [:tag, state[1], state[2], [:quoted, pos[1], pos[2], :url, AFTER_DATA].freeze].freeze
+        [:tag, state[1], state[2], [:quoted, pos[1], pos[2], pos[3], AFTER_DATA].freeze].freeze
       end
 
       def fail_at(node, message)
@@ -253,7 +259,7 @@ module Natsuzora
         when :bogus then '>'
         when :raw then state[2].zero? ? '<' : nil
         when :comment then state[1] == 2 ? '-' : nil
-        when :tag then state[3][0] == :quoted && state[3][3] != :url ? state[3][2] : nil
+        when :tag then state[3][0] == :quoted && !TRACKED_KINDS.include?(state[3][3]) ? state[3][2] : nil
         end
       end
 
@@ -377,10 +383,10 @@ module Natsuzora
 
       def quoted(name, is_end, pos, char)
         return tag(name, is_end, BETWEEN) if char == pos[2]
-        return tag(name, is_end, pos) unless pos[3] == :url
+        return tag(name, is_end, pos) unless TRACKED_KINDS.include?(pos[3])
 
         u = url_step(pos[4], char) or return nil
-        tag(name, is_end, [:quoted, pos[1], pos[2], :url, u].freeze)
+        tag(name, is_end, [:quoted, pos[1], pos[2], pos[3], u].freeze)
       end
 
       # The place in a URL value after a character of the template (spec.md
@@ -405,14 +411,16 @@ module Natsuzora
         end
       end
 
-      # The kind of an attribute (spec.md 4.7.7): :forbidden, :css, :url or :plain.
+      # The kind of an attribute (spec.md 4.7.7): :forbidden, :forbidden_url,
+      # :css, :url or :plain.
       def attr_kind(element, name)
         names = [name, compare_name(name)]
-        return :forbidden if forbidden?(element, names)
-        return :css if names.any? { |n| @policy.css_attrs.include?(n) }
-        return :url if url?(names)
+        css = names.any? { |n| @policy.css_attrs.include?(n) }
+        url = !css && url?(names)
+        return(url ? :forbidden_url : :forbidden) if forbidden?(element, names)
+        return :css if css
 
-        :plain
+        url ? :url : :plain
       end
 
       def forbidden?(element, names)

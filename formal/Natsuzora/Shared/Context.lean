@@ -392,6 +392,30 @@ example : render "{[!include /p ]}" (.obj [("x", .str "f")]) [("/p", "<a onclick
 example : render "<a onclick=\"{[ x ]}\">" (.int (1)) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<a onclick=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
+/-- forbidden url attribute, template text -/
+example : render "<script src=\"x&amp;y\"></script>" (.obj []) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<script src=\"x&amp;y\"></script>"]
+
+/-- forbidden url attribute, text after a slash -/
+example : render "<script src=\"/a.js?x&amp;y\"></script>" (.obj []) [] = .ok "<script src=\"/a.js?x&amp;y\"></script>" := by
+  render_stage [Natsuzora.Node.text "<script src=\"/a.js?x&amp;y\"></script>"]
+
+/-- forbidden url attribute, branch in the value -/
+example : render "<base href=\"{[#if a]}a{[/if]}b\">" (.obj [("a", .bool true)]) [] = .ok "<base href=\"ab\">" := by
+  render_stage [Natsuzora.Node.text "<base href=\"", Natsuzora.Node.ifN ["a"] [Natsuzora.Node.text "a"] none, Natsuzora.Node.text "b\">"]
+
+/-- forbidden url attribute, colon after a branch -/
+example : render "<base href=\"{[#if a]}a{[/if]}:b\">" (.obj [("a", .bool true)]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<base href=\"", Natsuzora.Node.ifN ["a"] [Natsuzora.Node.text "a"] none, Natsuzora.Node.text ":b\">"]
+
+/-- policy: forbidding a url attribute keeps the rules for its text -/
+example : render "<a href=\"x&amp;y\">" (.obj []) [] { defaultPolicy with forbiddenAttrs := editNames ["href"] [] defaultPolicy.forbiddenAttrs } = .error .context := by
+  render_stage [Natsuzora.Node.text "<a href=\"x&amp;y\">"]
+
+/-- forbidden attribute that is not a url, template text -/
+example : render "<a onclick=\"a&amp;b\">" (.obj []) [] = .ok "<a onclick=\"a&amp;b\">" := by
+  render_stage [Natsuzora.Node.text "<a onclick=\"a&amp;b\">"]
+
 /-- policy: style removed from css -/
 example : render "<p style=\"{[ c ]}\">" (.obj [("c", .str "color: red; x: url(a)")]) [] { defaultPolicy with cssAttrs := editNames [] ["style"] defaultPolicy.cssAttrs } = .ok "<p style=\"color: red; x: url(a)\">" := by
   render_stage [Natsuzora.Node.text "<p style=\"", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]

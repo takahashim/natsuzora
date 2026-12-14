@@ -184,8 +184,8 @@ mut 'context.raw-text', 'Natsuzora/Spec/Html.lean', "[\"script\", \"style\", \"t
     "[\"style\", \"textarea\",", '`script` の中身をタグとして読む'
 mut 'context.raw-text', 'Natsuzora/Spec/Html.lean', "if lowerAscii c == pat.getD k ' '",
     "if c == pat.getD k ' '", '生テキストの終了タグの大文字と小文字を区別する'
-mut 'context.join', 'Natsuzora/Spec/Html.lean', "      if e == e' && i == i' && n == n' && q == q' then some (.tag e i (.quoted n q .url .afterData))",
-    "      if e == e' && i == i' && n == n' && q == q' then some a", 'URL の値の中の違う位置を、片方の位置に合わせる'
+mut 'context.join', 'Natsuzora/Spec/Html.lean', "        some (.tag e i (.quoted n q k .afterData))",
+    "        some a", 'URL の値の中の違う位置を、片方の位置に合わせる'
 mut 'context.url-prefix', 'Natsuzora/Spec/Html.lean', "      else if c == '&' then none\n      else some (.head (p ++ [lowerAscii c]))",
     "      else some (.head (p ++ [lowerAscii c]))", '値の先頭の `&` を許す'
 mut 'context.url-prefix', 'Natsuzora/Spec/Html.lean', "      else if c == ':' || c == '&' then none\n      else some .afterData",
@@ -208,8 +208,8 @@ mut 'context.css', 'Natsuzora/Spec/Html.lean', "  !cs.any cssBad && !hasInfix \"
     "  !hasInfix \"--\".toList cs &&", 'CSS の値で、宣言や関数を作る文字を許す'
 mut 'context.css', 'Natsuzora/Spec/Html.lean', "    !hasInfix \"expression\".toList id && !hasInfix \"mozbinding\".toList id",
     "    !hasInfix \"mozbinding\".toList id", 'CSS の値で `expression` を許す'
-mut 'context.in-tag', 'Natsuzora/Spec/Html.lean', "  | .tag _ _ (.quoted _ _ k _) => k != .forbidden\n  | _ => false",
-    "  | .tag _ _ (.quoted _ _ k _) => k != .forbidden\n  | _ => true", 'タグの中の、引用符の外の変数展開を許す'
+mut 'context.in-tag', 'Natsuzora/Spec/Html.lean', "  | .tag _ _ (.quoted _ _ k _) => k != .forbidden && k != .forbiddenUrl\n  | _ => false",
+    "  | .tag _ _ (.quoted _ _ k _) => k != .forbidden && k != .forbiddenUrl\n  | _ => true", 'タグの中の、引用符の外の変数展開を許す'
 mut 'context.unsecure', 'Natsuzora/Spec/Html.lean', "  | st, .unsecure _ => if st == .data then some .data else none",
     "  | st, .unsecure _ => some st", '属性の中の `unsecure` を許す'
 mut 'context.include', 'Natsuzora/Eval.lean', "  if !partialOk P body then throw .context",
@@ -218,10 +218,16 @@ mut 'context.include', 'Natsuzora/Spec/Html.lean', "  | st, .includeN _ _ => if 
     "  | st, .includeN _ _ => some st", '属性の中の `include` を許す'
 mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "  if \"data-\".toList.isPrefixOf n then n.drop 5",
     "  if false then n.drop 5", '`data-` を除いて比べない'
-mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "      \"xmlns:\".toList.isPrefixOf n then",
-    "      false then", '`xmlns:` を URL の属性としない'
+mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "    \"xmlns:\".toList.isPrefixOf n\n",
+    "    false\n", '`xmlns:` を URL の属性としない'
 mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "P.urlParts.any (fun a => hasInfix (lowerName a) m) ||",
     "false ||", '属性名の一部から URL と推測しない'
+mut 'context.var', 'Natsuzora/Spec/Html.lean', "  | .tag _ _ (.quoted _ _ k _) => k != .forbidden && k != .forbiddenUrl\n",
+    "  | .tag _ _ (.quoted _ _ k _) => k != .forbidden\n", '禁止の URL の属性の値に変数展開を許す'
+mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "    (if isCss then .forbidden else if isUrl then .forbiddenUrl else .forbidden)",
+    "    .forbidden", '禁止した URL の属性の値を、URL として読まない'
+mut 'context.url-prefix', 'Natsuzora/Spec/Html.lean', "    else if kindTracks k then (urlStep u c).map",
+    "    else if k == .url then (urlStep u c).map", '禁止の URL の属性の値の位置を追わない'
 mut 'context.policy', 'Natsuzora/Spec/Html.lean', "  forbiddenPrefixes := [\"on\".toList]",
     "  forbiddenPrefixes := []", '既定の方針で、イベントハンドラを禁止しない'
 mut 'context.policy', 'Natsuzora/Spec/Html.lean', "  cssAttrs := [\"style\".toList]",

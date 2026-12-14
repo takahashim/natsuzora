@@ -189,7 +189,7 @@ theorem tagStep_url_target {P : Policy} {name : List Char} {isEnd : Bool} {pos :
     all_goals simp at h
     all_goals first
       | (obtain ⟨_, _, h1, h2, h3, h4, h5, h6⟩ := h; subst h1 h2 h3 h4 h5; left; exact ⟨u, rfl, rfl, rfl⟩)
-      | (exfalso; rename_i hh; apply hh; simp [h.2.2.2.2.1])
+      | (exfalso; rename_i hh; apply hh; simp [h.2.2.2.2.1, kindTracks])
   | unquoted =>
     simp only [tagStep] at h
     repeat' split at h
@@ -229,17 +229,29 @@ theorem Rel_nonurl {P : Policy} {st : Html} {v : VS}
     | _ => exact Iff.rfl
   | _ => exact Iff.rfl
 
-theorem eraseUrl_nonurl {st : Html} (h : ¬ ∃ e i n q u, st = .tag e i (.quoted n q .url u)) :
-    eraseUrl st = st := by
+theorem eraseUrl_not_urlq {st : Html} (h : ¬ ∃ e i n q u, st = .tag e i (.quoted n q .url u)) :
+    ¬ ∃ e i n q u, eraseUrl st = .tag e i (.quoted n q .url u) := by
+  rintro ⟨e, i, n, q, u, he⟩
   cases st with
-  | tag e i pos =>
+  | tag e' i' pos =>
     cases pos with
-    | quoted n q k u =>
-      cases k with
-      | url => exact absurd ⟨e, i, n, q, u, rfl⟩ h
-      | _ => rfl
-    | _ => rfl
-  | _ => rfl
+    | quoted n' q' k u' =>
+      cases k <;> simp [eraseUrl, kindTracks] at he
+      all_goals exact h ⟨e', i', n', q', u', by simp_all⟩
+    | _ => simp [eraseUrl] at he
+  | _ => simp [eraseUrl] at he
+
+theorem Rel_join_quoted {P : Policy} {e : List Char} {i : Bool} {n : List Char} {q : Quote} {k : AttrKind}
+    {u0 : UrlPos} {v : VS} (ht : kindTracks k = true) (hr : Rel P (.tag e i (.quoted n q k u0)) v) :
+    Rel P (.tag e i (.quoted n q k .afterData)) v := by
+  cases k with
+  | forbidden => simp [kindTracks] at ht
+  | forbiddenUrl => exact ⟨by simpa [eraseUrl, kindTracks] using hr.1, hr.2⟩
+  | css => simp [kindTracks] at ht
+  | url =>
+    obtain ⟨h1, h2⟩ := Rel_url.mp hr
+    exact Rel_url.mpr ⟨h1, UrlInv.gp h2⟩
+  | plain => simp [kindTracks] at ht
 
 theorem Rel_join_left {P : Policy} {a b c : Html} {v : VS} (hr : Rel P a v) (h : joinHtml a b = some c) :
     Rel P c v := by
@@ -247,11 +259,13 @@ theorem Rel_join_left {P : Policy} {a b c : Html} {v : VS} (hr : Rel P a v) (h :
   split at h
   · simp only [Option.some.injEq] at h; subst h; exact hr
   · split at h
-    · rename_i e i n q u e' i' n' q' u'
+    · rename_i e i n q k u e' i' n' q' k' u'
       split at h
-      · simp only [Option.some.injEq] at h; subst h
-        obtain ⟨h1, h2⟩ := Rel_url.mp hr
-        exact Rel_url.mpr ⟨h1, UrlInv.gp h2⟩
+      · rename_i hc
+        simp only [Bool.and_eq_true, beq_iff_eq] at hc
+        obtain ⟨⟨⟨⟨⟨ht, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := hc
+        simp only [Option.some.injEq] at h; subst h
+        exact Rel_join_quoted ht hr
       · simp at h
     · simp at h
 
@@ -264,14 +278,13 @@ theorem Rel_join_right {P : Policy} {a b c : Html} {v : VS} (hr : Rel P b v) (h 
     have : a = b := by simpa using hab
     subst this; exact hr
   · split at h
-    · rename_i e i n q u e' i' n' q' u'
+    · rename_i e i n q k u e' i' n' q' k' u'
       split at h
       · rename_i hc
         simp only [Bool.and_eq_true, beq_iff_eq] at hc
-        obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hc
+        obtain ⟨⟨⟨⟨⟨ht, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := hc
         simp only [Option.some.injEq] at h; subst h
-        obtain ⟨h1, h2⟩ := Rel_url.mp hr
-        exact Rel_url.mpr ⟨h1, UrlInv.gp h2⟩
+        exact Rel_join_quoted ht hr
       · simp at h
     · simp at h
 
@@ -337,7 +350,7 @@ theorem vChar_rel {P : Policy} {st st' : Html} {v : VS} {c : Char} (hr : Rel P s
       · have : vChar P v c = ⟨.tag e i .between, [], [], false⟩ := by
           simp [vChar, hvst, hc, bStep, eraseUrl]
         rw [this]
-        exact (Rel_nonurl (by simp)).mpr ⟨by simp [eraseUrl], rfl, rfl, rfl⟩
+        exact (Rel_nonurl (by simp)).mpr ⟨by simp [eraseUrl, kindTracks], rfl, rfl, rfl⟩
     · have hc' : (c == quoteChar q) = false := by simpa using hc
       simp only [htmlStep_urlValue P e i n q u c hc'] at h
       cases hu1 : urlStep u c with
@@ -350,7 +363,7 @@ theorem vChar_rel {P : Policy} {st st' : Html} {v : VS} {c : Char} (hr : Rel P s
             if v.seen then v.lead else v.lead ++ [c], v.seen⟩ := by
           simp [vChar, hvst, hc']
         have hb : bStep P v.st c = .tag e i (.quoted n q .url .done) := by
-          rw [hvst]; have := bStep_sim h0; simpa [eraseUrl] using this
+          rw [hvst]; have := bStep_sim h0; simpa [eraseUrl, kindTracks] using this
         refine ⟨by simp only [VChecks, hvst]; exact fun hh => absurd hh hc, ?_⟩
         rw [hvc]
         refine Rel_url.mpr ⟨hb, ?_⟩
@@ -377,7 +390,7 @@ theorem vChar_rel {P : Policy} {st st' : Html} {v : VS} {c : Char} (hr : Rel P s
           exact ⟨Gp_ite (Gp_append_acc (X := [c]) hg0 (fun hv => absurd hv hfd)) v.seen [c], find_append_left hfd⟩
   · obtain ⟨h1, _⟩ := (Rel_nonurl hq).mp hr
     have hvn : ¬ ∃ e i n q u, v.st = .tag e i (.quoted n q .url u) := by
-      rw [h1, eraseUrl_nonurl hq]; exact hq
+      rw [h1]; exact eraseUrl_not_urlq hq
     refine ⟨VChecks_nonurl c hvn, ?_⟩
     rw [vChar_nonurl c hvn]
     have hbs : bStep P v.st c = eraseUrl st' := by rw [h1]; exact bStep_sim h
@@ -386,7 +399,7 @@ theorem vChar_rel {P : Policy} {st st' : Html} {v : VS} {c : Char} (hr : Rel P s
       rcases htmlStep_url_target h with ⟨u0, hu0⟩ | hu1
       · exact absurd ⟨e, i, n, q, u0, hu0⟩ hq
       · subst hu1
-        refine Rel_url.mpr ⟨by simpa [eraseUrl] using hbs, ?_⟩
+        refine Rel_url.mpr ⟨by simpa [eraseUrl, kindTracks] using hbs, ?_⟩
         exact ⟨by simp [urlNorm, lowerName], rfl, rfl, rfl⟩
     · exact (Rel_nonurl hq').mpr ⟨hbs, rfl, rfl, rfl⟩
 
@@ -440,7 +453,7 @@ theorem vData_rel {P : Policy} {st : Html} {v : VS} {s : String} (hr : Rel P st 
       exact ⟨Gp_append_acc hg0 (fun hv => absurd hv hfd), find_append_left hfd⟩
   · obtain ⟨h1, _⟩ := (Rel_nonurl hq).mp hr
     have hvn : ¬ ∃ e i n q u, v.st = .tag e i (.quoted n q .url u) := by
-      rw [h1, eraseUrl_nonurl hq]; exact hq
+      rw [h1]; exact eraseUrl_not_urlq hq
     rw [vData_nonurl s hvn]
     have : varNext st = st := by
       cases st with
