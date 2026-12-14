@@ -50,6 +50,7 @@ open Natsuzora
 #print axioms render_total
 #print axioms render_xss_safe
 #print axioms render_context_data_independent
+#print axioms render_data_positions
 #print axioms policy_floor_raw_text
 #print axioms policy_floor_scheme
 #print axioms policy_floor_url

@@ -371,4 +371,25 @@ def eachEntry (P : Policy) (st : Html) (body : List Node) : Html :=
 def partialOk (P : Policy) (body : List Node) : Bool :=
   analyzeNodes P .data body == some .data
 
+/-! ### 出力を読む字句解析（データの位置の安全性の主張用）
+
+解析（§4.7.1）は、テンプレートのテキストだけから、変数展開の位置の状態を決める。実際の出力には、エスケープした
+データが入る。次の `bStep`、`bFeed` は、出力の文字を 1 つずつ読む字句解析で、`htmlStep` と同じ遷移を持つが、
+URL の値の位置（`UrlPos`）を追わず、エラーもない（データの文字は、URL の値の先頭でも読める）。 -/
+
+/-- URL の値の位置を忘れる。 -/
+def eraseUrl : Html → Html
+  | .tag e i (.quoted n q .url _) => .tag e i (.quoted n q .url .done)
+  | st => st
+
+/-- 出力の 1 文字を読んだあとの状態。URL の値の位置は追わない。 -/
+def bStep (P : Policy) (st : Html) (c : Char) : Html :=
+  eraseUrl (match st with
+    | .tag name isEnd (.quoted _ q _ _) => if c == quoteChar q then .tag name isEnd .between else st
+    | _ => (htmlStep P st c).getD st)
+
+/-- 出力の文字列を読んだあとの状態。 -/
+def bFeed (P : Policy) (st : Html) (s : String) : Html :=
+  s.toList.foldl (bStep P) st
+
 end Natsuzora

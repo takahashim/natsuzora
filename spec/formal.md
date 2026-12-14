@@ -544,12 +544,13 @@ Natsuzora/Spec/
   Render.lean   render の関係（RenderSpec）と、バイト列の入口（RenderBytesSpec）
 Natsuzora/Theorems.lean   実装との一致と、主な性質の主張
 Natsuzora/ContextFloor.lean  出力の文脈の「床」（方針でも越えられない性質）の証明
+Natsuzora/ContextSim.lean    解析が決めた文脈と実際の出力の対応、データの位置の安全性の証明
 ```
 
 - `Spec/` は、定義だけを置く。定理も、実装の関数も使わず、import は `Natsuzora.Spec.*` だけである（`check_spec.rb` が検査し、`check.sh` が実行する。`Spec/` は単独でビルドできる）。
 - 実装（`Lexer.lean`、`Parser.lean`、`Eval.lean` など）と証明は `Spec/` を import する。逆向きの import はない。
 - `Spec/` の `Eval`、`Loads`、`RenderSpec`、`WFToks`、`TokOk` が、実装の関数を使わない形の正本である。実装の関数を使う旧い形は、証明の途中で使うために `F` を付けて残してある（`EvalF`、`LoadsF`、`RenderSpecF`、`WFToksF`、`TokOkF`）。`eval_iff` などで正本と同値である。
-- `Theorems.lean` が、実装の `render`、`renderBytes`、`tokenize`、`applyTrim`、`parse` と、`Spec/` の関係の一致（`render_correct`、`render_bytes_correct`、`tokenize_correct`、`trim_correct`、`parse_correct`）と、決定性、全域性、エスケープの安全性、出力の出自、リテラルの出力、出力の文脈（§4.7）の性質（文脈エラーがデータによらないこと `render_context_data_independent`、方針でも越えられない床 `policy_floor_raw_text`、`policy_floor_scheme`、`policy_floor_url`）を、主張として並べる。`Audit.lean` が、これらの公理を調べる。
+- `Theorems.lean` が、実装の `render`、`renderBytes`、`tokenize`、`applyTrim`、`parse` と、`Spec/` の関係の一致（`render_correct`、`render_bytes_correct`、`tokenize_correct`、`trim_correct`、`parse_correct`）と、決定性、全域性、エスケープの安全性、出力の出自、リテラルの出力、出力の文脈（§4.7）の性質（文脈エラーがデータによらないこと `render_context_data_independent`、方針でも越えられない床 `policy_floor_raw_text`、`policy_floor_scheme`、`policy_floor_url`、データの位置の安全性 `render_data_positions`）を、主張として並べる。`Audit.lean` が、これらの公理を調べる。
 - 空白制御の仕様（`TrimRel`）は、削る部分の関係（`RightTrimSpec`、`LeftTrimSpec`）と 2 つの走査の関係（`RightScan`、`LeftScan`）で書く。実装の関数 `trimSpec` との一致は `trimRel_iff`。
 - `Outcome` は `unsupported` を持たない。ワーカーが「対象外」と答える入力は、もうない。
 

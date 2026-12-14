@@ -3,6 +3,7 @@ import Natsuzora.Literal
 import Natsuzora.BnfDocProofs
 import Natsuzora.BnfForward
 import Natsuzora.ContextFloor
+import Natsuzora.ContextSim
 
 /-! 実装と参照仕様（`Spec/`）の一致と、参照仕様の上の主な性質を、主張だけ並べる。
 
@@ -98,6 +99,18 @@ theorem policy_floor_url (P : Policy) (p : List Char) (s : String) (t : List Cha
     (sch r : List Char) (hs : sch = "javascript".toList ∨ sch = "vbscript".toList)
     (htr : t = sch ++ ':' :: r) : urlOk P (some p) s = false :=
   urlOk_script_scheme P p s t ht sch r hs htr
+
+/-- データの位置の安全性（§4.7.5）：`unsecure` を使わないテンプレートの描画が成功したとき、出力は、テキストの部品と
+エスケープしたデータの部品の連結で、データの部品は、どれも、変数展開を書ける位置（`varPos`）に入っている。
+位置は、出力を先頭から `bFeed`（`htmlStep` と同じ遷移で、URL の値の位置を追わない）で読んだ状態で測る。つまり、
+データは、`script` と `style` の中身、HTML コメント、タグの中の引用符の外、方針が禁止した属性の値には入らない。
+解析（`analyzeNodes`）が決めた文脈と、実際の出力の文脈が食い違えば、この定理は成り立たない。 -/
+theorem render_data_positions {src : String} {data : Value} {ps : List (String × String)} {out : String}
+    (hps : PartialsSafe ps) (hj : ∀ nodes, Loads src nodes → NoUnsecureNodes nodes)
+    (h : render src data ps P = .ok out) :
+    ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
+      (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧ EscPositions P .data segs :=
+  renderPositions hps hj h
 
 /-- `unsecure` を使わなければ、データがそのまま入る部品は存在しない。 -/
 theorem render_provenance_safe (ps : List (String × String)) (hps : PartialsSafe ps)

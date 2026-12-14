@@ -234,7 +234,7 @@ end
 # - `spec.md` と `bnf.md` の `<!-- rule: ID -->` と、表の規則 ID が、過不足なく対応する
 # - `Spec/` のすべての定義（型と文字の分類を除く）が、どれかの規則の行に現れる。`Eval` は、構成子ごとに現れる
 META_IDS = %w[trim.impl-eq-spec meta.render-eq-spec meta.bnf-grammar].freeze # 仕様の文ではなく、実装と仕様の一致の定理
-AUX_DECLS = %w[Tok.isText RTok t r s a].freeze # 他の定義の補助（トークンの判定、走査の途中結果の型）
+AUX_DECLS = %w[Tok.isText RTok t r s a eraseUrl bStep bFeed].freeze # 他の定義の補助（トークンの判定、走査の途中結果の型）と、データの位置の安全性（`render_data_positions`）の主張のための、出力を読む字句解析
 
 # `spec.md` §2〜§6 の箇条書き、表、段落（正例・誤例、注、設計意図、§4.1 の例の表を除く）は、導入の行か、その群の
 # どれかの行に、印を持つ。印は、規則 ID（`<!-- rule: ID -->`）か、範囲の印（`<!-- scope: intro -->` 見出しの導入、
