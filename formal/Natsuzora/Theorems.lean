@@ -110,8 +110,8 @@ theorem bnf_language_eq (src : String) : BnfValid src ↔ ∃ nodes, Loads src n
 - データは、テキスト、不正なコメント、`plaintext`、`script` と `style` 以外の生テキストの先頭、既定で禁止していない属性
   （`defaultForbidden`：`on` で始まる属性、`srcdoc` など、`script` の `src`、`base` の `href`）の引用符で囲んだ値にだけ
   入る（`dataSpots`：出力を先頭から読んで、データの直前の状態）。
-- 閉じた URL の属性の値（`urlValues`）のスキームは、`http`、`https`、`mailto`、`tel` のどれかか、その値の最初のデータより
-  前のテンプレートのテキストだけで決まるもの。
+- 閉じた URL の属性の値（`urlRuns`：テンプレートのテキストとデータの列。値の文字列は `flat r`）のスキームは、`http`、
+  `https`、`mailto`、`tel` のどれかか、その値の最初のデータより前のテンプレートのテキスト（`leadText r`）だけで決まるもの。
 - `style` 属性の値に入ったデータ（`styleData`）は、CSS の値の検査（`cssOk`）に通る。 -/
 theorem default_output_safe {src : String} {data : Value} {ps : List (String × String)} {out : String}
     (hps : PartialsSafe ps) (hj : ∀ nodes, Loads src nodes → NoUnsecureNodes nodes)
@@ -124,8 +124,8 @@ theorem default_output_safe {src : String} {data : Value} {ps : List (String × 
         (∃ name, st = .raw name 0 ∧ name ≠ "script".toList ∧ name ≠ "style".toList) ∨
         (∃ e i n q k u, st = .tag e i (.quoted n q k u) ∧ defaultForbidden e n = false)) ∧
       -- (2) URL の属性の値のスキーム
-      (∀ v l, (v, l) ∈ urlValues segs → ∀ sch, browserScheme v = some sch →
-        sch ∈ ["http", "https", "mailto", "tel"].map String.toList ∨ browserScheme l = some sch) ∧
+      (∀ r ∈ urlRuns segs, ∀ sch, browserScheme (flat r) = some sch →
+        sch ∈ ["http", "https", "mailto", "tel"].map String.toList ∨ browserScheme (leadText r) = some sch) ∧
       -- (3) `style` 属性の値に入るデータ
       (∀ s, s ∈ styleData segs → cssOk s = true) :=
   defaultOutputSafe hps hj h
@@ -144,11 +144,21 @@ theorem render_output_safe {src : String} {data : Value} {ps : List (String × S
     ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧
       (∀ st s, (st, s) ∈ dataSpotsOf P segs → varPos st = true) ∧
-      (∀ v l, (v, l) ∈ urlValuesOf P segs → ∀ sch, browserScheme v = some sch →
-        schemeOk P sch = true ∨ browserScheme l = some sch) ∧
+      (∀ r ∈ urlRunsOf P segs, ∀ sch, browserScheme (flat r) = some sch →
+        schemeOk P sch = true ∨ browserScheme (leadText r) = some sch) ∧
       (∀ s, s ∈ cssDataOf P segs → cssOk s = true) := by
   obtain ⟨segs, ho, ht, h1, h2, h3⟩ := renderOutputSafeP (P := P) hps hj h
   exact ⟨segs, ho, ht, fun st s hp => (h1 (st, s) hp).1, h3, h2⟩
+
+/-- URL の検査の健全性（§4.7.4）：URL の属性の値を、テンプレートのテキスト（`txt`）とデータ（`dat`）の列として、先頭から
+文脈エラーなく読めたとき（`urlRun`。テキストは `urlStep`、データは `varOk` と同じ検査 `urlOk`）、ブラウザがその値から
+取り出すスキームは、方針の許すものか、最初のデータより前のテンプレートのテキストだけで決まるもの。`render_output_safe` の
+URL の部分を、`render` から切り離して、検査だけについて述べたもの。 -/
+theorem url_scheme_sound (P : Policy) (ps : List UPiece) (u' : UrlPos)
+    (h : urlRun P (.head []) ps = some u') (sch : List Char)
+    (hb : browserScheme (flat ps) = some sch) :
+    schemeOk P sch = true ∨ browserScheme (leadText ps) = some sch :=
+  url_scheme_sound_core P ps u' h sch hb
 
 /-- 方針の単調性（§4.7.7）：`P'` が `P` より厳しい（`Tighter`：どの要素と属性でも、分類が厳しく、許すスキームが部分集合）とき、
 `P'` で描画が成功すれば、`P` でも、同じ出力で成功する。方針を締めても、通るものは増えない。禁止にした URL の属性は、禁止の
