@@ -54,11 +54,17 @@ def vSeg (P : Policy) (v : VS) : Seg → VS
 
 def vRun (P : Policy) (v : VS) (segs : List Seg) : VS := segs.foldl (vSeg P) v
 
+/-- CSS の値の属性の中に入るデータは、CSS の値の検査（`cssOk`）に通る。 -/
+def CssData (st : Html) (s : String) : Prop :=
+  match st with
+  | .tag _ _ (.quoted _ _ .css _) => cssOk s = true
+  | _ => True
+
 /-- 部品の列を読んだとき、データは、変数展開を書ける位置に入り、閉じる URL の値は、どれもスキームについて安全。 -/
 def SegsOk (P : Policy) : VS → List Seg → Prop
   | _, [] => True
   | v, .text s :: r => charsOk P v s.toList ∧ SegsOk P (s.toList.foldl (vChar P) v) r
-  | v, .esc s :: r => varPos v.st = true ∧ SegsOk P (vData v s) r
+  | v, .esc s :: r => varPos v.st = true ∧ CssData v.st s ∧ SegsOk P (vData v s) r
   | _, .raw _ :: _ => False
 
 /-- URL の値の位置 `u` と、集めた値の対応。 -/
@@ -467,6 +473,17 @@ theorem vData_rel {P : Policy} {st : Html} {v : VS} {s : String} (hr : Rel P st 
       | _ => rfl
     rw [this]; exact hr
 
+theorem cssData_of_varOk {P : Policy} {st : Html} {s : String} (h : varOk P st s = true) :
+    CssData (eraseUrl st) s := by
+  cases st with
+  | tag e i pos =>
+    cases pos with
+    | quoted n q k u =>
+      cases k <;> simp [eraseUrl, kindTracks, CssData] at h ⊢
+      simpa [varOk] using h
+    | _ => simp [eraseUrl, CssData]
+  | _ => simp [eraseUrl, CssData]
+
 theorem SegsOk_append {P : Policy} : ∀ {s1 s2 : List Seg} {v : VS}, SegsOk P v s1 →
     SegsOk P (vRun P v s1) s2 → SegsOk P v (s1 ++ s2) := by
   intro s1
@@ -481,7 +498,7 @@ theorem SegsOk_append {P : Policy} : ∀ {s1 s2 : List Seg} {v : VS}, SegsOk P v
       simpa [vRun, vSeg] using h2
     | esc t =>
       simp only [SegsOk] at h1
-      refine ⟨h1.1, ih h1.2 ?_⟩
+      refine ⟨h1.1, h1.2.1, ih h1.2.2 ?_⟩
       simpa [vRun, vSeg] using h2
     | raw t => exact absurd h1 (by simp [SegsOk])
 
@@ -562,7 +579,7 @@ theorem output_values (ps : List (String × String)) (hps : PartialsSafe ps)
     obtain ⟨hvp, rfl⟩ := analyzeNode_var (show analyzeNode P st (.var _ _) = some e from he)
     refine ⟨[.esc s], by simp [Seg.out], by simp, ?_, ?_⟩
     · simp only [SegsOk, and_true]
-      rw [(Rel_eq_st hv)]; exact (varPos_eraseUrl st).trans hvp
+      rw [(Rel_eq_st hv)]; exact ⟨(varPos_eraseUrl st).trans hvp, cssData_of_varOk hc⟩
     · simpa [vRun, vSeg] using vData_rel hv hc
   | var_context => intro e he hj v hv out hr; cases hr
   | var_stringify_error => intro e he hj v hv out hr; cases hr
