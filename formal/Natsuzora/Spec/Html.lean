@@ -392,4 +392,29 @@ def bStep (P : Policy) (st : Html) (c : Char) : Html :=
 def bFeed (P : Policy) (st : Html) (s : String) : Html :=
   s.toList.foldl (bStep P) st
 
+/-! ### ブラウザが URL の値から取り出すスキーム（URL の検査の主張用）
+
+WHATWG URL の基本のパーサの、スキームを取り出す部分だけ：値の先頭の C0 制御文字と空白を除き、タブと改行を除く。
+最初の文字が英字で、英数字と `+` `-` `.` が続き、`:` で終われば、そこまでがスキーム（小文字）。そうでなければ、
+スキームはない（相対 URL）。 -/
+
+/-- スキームに使える文字。 -/
+def isSchemeChar (c : Char) : Bool :=
+  isAlpha c || ('0' ≤ c && c ≤ '9') || c == '+' || c == '-' || c == '.'
+
+/-- 先頭の C0 制御文字と空白を除き、タブと改行を除き、小文字にする。 -/
+def urlNorm (v : List Char) : List Char :=
+  lowerName ((v.dropWhile fun (c : Char) => decide (c.toNat ≤ 0x20)).filter fun c => !isTabOrNewline c)
+
+/-- スキームを走査する。`acc` はここまでのスキーム。 -/
+def schemeScan (acc : List Char) : List Char → Option (List Char)
+  | [] => none
+  | c :: r => if c == ':' then some acc else if isSchemeChar c then schemeScan (acc ++ [c]) r else none
+
+/-- ブラウザが URL の値 `v` から取り出すスキーム（小文字）。スキームがなければ `none`。 -/
+def browserScheme (v : List Char) : Option (List Char) :=
+  match urlNorm v with
+  | c :: r => if isAlpha c then schemeScan [c] r else none
+  | [] => none
+
 end Natsuzora

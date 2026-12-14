@@ -4,6 +4,7 @@ import Natsuzora.BnfDocProofs
 import Natsuzora.BnfForward
 import Natsuzora.ContextFloor
 import Natsuzora.ContextSim
+import Natsuzora.ContextUrl
 
 /-! 実装と参照仕様（`Spec/`）の一致と、参照仕様の上の主な性質を、主張だけ並べる。
 
@@ -111,6 +112,25 @@ theorem render_data_positions {src : String} {data : Value} {ps : List (String �
     ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
       (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧ EscPositions P .data segs :=
   renderPositions hps hj h
+
+/-- URL の検査の健全性（§4.7.4）：URL 属性の値を、テンプレートのテキスト（`txt`）とデータ（`dat`）の列として、先頭から
+文脈エラーなく読めたとき（`urlRun`。データは `varOk` と同じ検査に通る）、ブラウザがその値から取り出すスキーム
+（`browserScheme`。先頭の制御文字と空白、タブと改行を除く）は、方針の許すスキームか、最初のデータより前の
+テンプレートのテキストだけで決まるスキームである。データがスキームを作ることはない。 -/
+theorem url_scheme_sound (P : Policy) (ps : List UPiece) (u' : UrlPos)
+    (h : urlRun P (.head []) ps = some u') (sch : List Char)
+    (hb : browserScheme (flat ps) = some sch) :
+    schemeOk P sch = true ∨ browserScheme (leadText ps) = some sch :=
+  url_scheme_sound_core P ps u' h sch hb
+
+/-- 系：データが関わるスキームは、どんな方針でも、`javascript` でも `vbscript` でもない。 -/
+theorem url_scheme_not_script (P : Policy) (ps : List UPiece) (u' : UrlPos)
+    (h : urlRun P (.head []) ps = some u') (sch : List Char)
+    (hb : browserScheme (flat ps) = some sch) :
+    (sch ≠ "javascript".toList ∧ sch ≠ "vbscript".toList) ∨ browserScheme (leadText ps) = some sch := by
+  rcases url_scheme_sound P ps u' h sch hb with h1 | h1
+  · exact Or.inl (policy_floor_scheme P h1)
+  · exact Or.inr h1
 
 /-- `unsecure` を使わなければ、データがそのまま入る部品は存在しない。 -/
 theorem render_provenance_safe (ps : List (String × String)) (hps : PartialsSafe ps)
