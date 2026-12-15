@@ -202,8 +202,8 @@ mut 'context.var', 'Natsuzora/Spec/Html.lean', "  | .raw name k => k == 0 && nam
     "  | .raw name k => k == 0 && name != \"style\".toList", '`script` の中身に変数展開を許す'
 mut 'context.var', 'Natsuzora/Spec/Html.lean', "  | .raw name k => k == 0 && name != \"script\".toList",
     "  | .raw name k => name != \"script\".toList", '生テキストの終了タグの途中に変数展開を許す'
-mut 'context.in-tag', 'Natsuzora/Spec/Html.lean', "  | .tag _ _ (.quoted _ _ k _) => k != .js\n  | _ => false",
-    "  | .tag _ _ (.quoted _ _ k _) => k != .js\n  | _ => true", 'タグの中の、引用符の外の変数展開を許す'
+mut 'context.in-tag', 'Natsuzora/Spec/Html.lean', "  | .tag _ _ (.quoted _ _ _ _) => true\n  | _ => false",
+    "  | .tag _ _ (.quoted _ _ _ _) => true\n  | _ => true", 'タグの中の、引用符の外の変数展開を許す'
 mut 'context.unsecure', 'Natsuzora/Spec/Html.lean', "  | st, .unsecure _ => if st == .data then some .data else none",
     "  | st, .unsecure _ => some st", '属性の中の `unsecure` を許す'
 mut 'context.include', 'Natsuzora/Eval.lean', "  if !partialOk P body then throw .context",
@@ -222,8 +222,14 @@ mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "(fun xa => xa.1 == e && (x
     "(fun xa => xa.2 == n && xa.1 == e)", '要素の属性を、比べる名前で比べない'
 mut 'context.policy', 'Natsuzora/Spec/Html.lean', "    inNames P.forbiddenAttrs n || inNames P.forbiddenAttrs m ||",
     "    inNames P.forbiddenAttrs n ||", '追加で禁止する属性を、比べる名前で比べない'
-mut 'context.policy', 'Natsuzora/Spec/Html.lean', "  varPos st && !extraForbidden P st",
-    "  varPos st", '追加で禁止した属性に、変数展開を許す'
+mut 'context.policy', 'Natsuzora/Spec/Html.lean', "  varPos st && !jsBlocked P st && !extraForbidden P st",
+    "  varPos st && !jsBlocked P st", '追加で禁止した属性に、変数展開を許す'
+mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  varPos st && !jsBlocked P st && !extraForbidden P st",
+    "  varPos st && !extraForbidden P st", 'JS の属性に、変数展開を許す'
+mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  \"data-\".toList.isPrefixOf n && inNames P.allowedData n",
+    "  inNames P.allowedData n", '`data-` で始まらない名前も、許す'
+mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  \"data-\".toList.isPrefixOf n && inNames P.allowedData n",
+    "  \"data-\".toList.isPrefixOf n", '`data-` の属性を、すべて許す'
 mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "  if \"data-\".toList.isPrefixOf n then n.drop 5",
     "  if false then n.drop 5", '`data-` を除いて比べない'
 mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "  \"xmlns:\".toList.isPrefixOf n\n",

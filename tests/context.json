@@ -1,5 +1,5 @@
 {
-  "description": "Output context tests (spec.md 4.7): the context of each interpolation is decided from the template text before evaluation; interpolation in tags, comments, script and style contents, unquoted values and forbidden attributes is a ContextError, and URL and CSS values are checked. The optional policy field edits the default policy (4.7.7).",
+  "description": "Output context tests (spec.md 4.7): the context of each interpolation is decided from the template text before evaluation; interpolation in tags, comments, script and style contents, unquoted values and script attributes is a ContextError, and URL and CSS values are checked. The optional forbid field forbids more attributes and the optional allow field reads named data- attributes as plain ones (4.7.7).",
   "tests": [
     {
       "name": "text content",
@@ -1026,6 +1026,137 @@
         "x": "ht\ttp://x"
       },
       "expected": "<a href=\"ht\ttp://x\">"
+    },
+    {
+      "name": "allow: data-to is a script attribute by default",
+      "template": "<a data-to=\"{[ x ]}\">",
+      "data": {
+        "x": "t"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "allow: data-to named",
+      "template": "<a data-to=\"{[ x ]}\">",
+      "data": {
+        "x": "t"
+      },
+      "allow": {
+        "data": [
+          "data-to"
+        ]
+      },
+      "expected": "<a data-to=\"t\">"
+    },
+    {
+      "name": "allow: names are case-insensitive",
+      "template": "<a DATA-From=\"{[ x ]}\">",
+      "data": {
+        "x": "t"
+      },
+      "allow": {
+        "data": [
+          "Data-FROM"
+        ]
+      },
+      "expected": "<a DATA-From=\"t\">"
+    },
+    {
+      "name": "allow: only the named attribute",
+      "template": "<a data-by=\"{[ x ]}\">",
+      "data": {
+        "x": "t"
+      },
+      "allow": {
+        "data": [
+          "data-to"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "allow: data-onclick named",
+      "template": "<a data-onclick=\"{[ x ]}\">",
+      "data": {
+        "x": "f()"
+      },
+      "allow": {
+        "data": [
+          "data-onclick"
+        ]
+      },
+      "expected": "<a data-onclick=\"f()\">"
+    },
+    {
+      "name": "allow: onclick cannot be named",
+      "template": "<a onclick=\"{[ x ]}\">",
+      "data": {
+        "x": "f()"
+      },
+      "allow": {
+        "data": [
+          "onclick"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "allow: srcdoc cannot be named",
+      "template": "<iframe srcdoc=\"{[ x ]}\">",
+      "data": {
+        "x": "<b>"
+      },
+      "allow": {
+        "data": [
+          "srcdoc"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "allow: script src cannot be named",
+      "template": "<script src=\"{[ x ]}\"></script>",
+      "data": {
+        "x": "/a.js"
+      },
+      "allow": {
+        "data": [
+          "src",
+          "data-src-x"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "allow: a named data- attribute still takes the URL rules",
+      "template": "<a data-href=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "allow": {
+        "data": [
+          "data-href"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "allow: a forbidden attribute stays forbidden",
+      "template": "<a data-to=\"{[ x ]}\">",
+      "data": {
+        "x": "t"
+      },
+      "forbid": {
+        "attrs": [
+          "data-to"
+        ]
+      },
+      "allow": {
+        "data": [
+          "data-to"
+        ]
+      },
+      "error": "ContextError"
     }
   ]
 }

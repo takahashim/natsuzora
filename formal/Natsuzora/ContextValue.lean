@@ -480,8 +480,16 @@ theorem extraForbidden_eraseUrl (P : Policy) (st : Html) : extraForbidden P (era
     | _ => rfl
   | _ => rfl
 
+theorem jsBlocked_eraseUrl (P : Policy) (st : Html) : jsBlocked P (eraseUrl st) = jsBlocked P st := by
+  cases st with
+  | tag e i pos =>
+    cases pos with
+    | quoted n q k u => cases k <;> simp [eraseUrl, kindTracks, jsBlocked]
+    | _ => rfl
+  | _ => rfl
+
 theorem varAllowed_eraseUrl {P : Policy} (st : Html) : varAllowed P (eraseUrl st) = varAllowed P st := by
-  simp [varAllowed, varPos_eraseUrl, extraForbidden_eraseUrl]
+  simp [varAllowed, varPos_eraseUrl, extraForbidden_eraseUrl, jsBlocked_eraseUrl]
 
 theorem cssData_of_varOk {st : Html} {s : String} (h : varOk st s = true) :
     CssData (eraseUrl st) s := by

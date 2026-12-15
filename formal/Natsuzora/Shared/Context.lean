@@ -429,7 +429,7 @@ example : render "<base href=\"{[#if a]}a{[/if]}:b\">" (.obj [("a", .bool true)]
   render_stage [Natsuzora.Node.text "<base href=\"", Natsuzora.Node.ifN ["a"] [Natsuzora.Node.text "a"] none, Natsuzora.Node.text ":b\">"]
 
 /-- forbid: a url attribute keeps the rules for its text -/
-example : render "<a href=\"x&amp;y\">" (.obj []) [] ⟨["href".toList], []⟩ = .error .context := by
+example : render "<a href=\"x&amp;y\">" (.obj []) [] ⟨["href".toList], [], []⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<a href=\"x&amp;y\">"]
 
 /-- event handler, template text -/
@@ -437,27 +437,27 @@ example : render "<a onclick=\"a&amp;b\">" (.obj []) [] = .ok "<a onclick=\"a&am
   render_stage [Natsuzora.Node.text "<a onclick=\"a&amp;b\">"]
 
 /-- forbid: style -/
-example : render "<p style=\"color: {[ c ]}\">" (.obj [("c", .str "red")]) [] ⟨["style".toList], []⟩ = .error .context := by
+example : render "<p style=\"color: {[ c ]}\">" (.obj [("c", .str "red")]) [] ⟨["style".toList], [], []⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<p style=\"color: ", Natsuzora.Node.var ["c"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- forbid: framework prefix -/
-example : render "<a x-on:click=\"{[ x ]}\">" (.obj [("x", .str "f")]) [] ⟨[], ["x-on:".toList]⟩ = .error .context := by
+example : render "<a x-on:click=\"{[ x ]}\">" (.obj [("x", .str "f")]) [] ⟨[], ["x-on:".toList], []⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<a x-on:click=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- forbid: names are case-insensitive -/
-example : render "<a hx-on=\"{[ x ]}\">" (.obj [("x", .str "f")]) [] ⟨["HX-ON".toList], []⟩ = .error .context := by
+example : render "<a hx-on=\"{[ x ]}\">" (.obj [("x", .str "f")]) [] ⟨["HX-ON".toList], [], []⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<a hx-on=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- forbid: other attributes are not affected -/
-example : render "<a title=\"{[ x ]}\">" (.obj [("x", .str "t")]) [] ⟨["href".toList], []⟩ = .ok "<a title=\"t\">" := by
+example : render "<a title=\"{[ x ]}\">" (.obj [("x", .str "t")]) [] ⟨["href".toList], [], []⟩ = .ok "<a title=\"t\">" := by
   render_stage [Natsuzora.Node.text "<a title=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- forbid: compared after data- -/
-example : render "<a data-hx-get=\"{[ x ]}\">" (.obj [("x", .str "/a")]) [] ⟨[], ["hx-".toList]⟩ = .error .context := by
+example : render "<a data-hx-get=\"{[ x ]}\">" (.obj [("x", .str "/a")]) [] ⟨[], ["hx-".toList], []⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<a data-hx-get=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- forbid: a name compared after data- -/
-example : render "<a data-hx-get=\"{[ x ]}\">" (.obj [("x", .str "/a")]) [] ⟨["hx-get".toList], []⟩ = .error .context := by
+example : render "<a data-hx-get=\"{[ x ]}\">" (.obj [("x", .str "/a")]) [] ⟨["hx-get".toList], [], []⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<a data-hx-get=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 /-- doctype then url -/
@@ -491,5 +491,45 @@ example : render "<a href=\"{[#each xs as x]}{[ x ]}{[/each]}\">" (.obj [("xs", 
 /-- https url with a tab -/
 example : render "<a href=\"{[ x ]}\">" (.obj [("x", .str "ht\ttp://x")]) [] = .ok "<a href=\"ht\ttp://x\">" := by
   render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: data-to is a script attribute by default -/
+example : render "<a data-to=\"{[ x ]}\">" (.obj [("x", .str "t")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-to=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: data-to named -/
+example : render "<a data-to=\"{[ x ]}\">" (.obj [("x", .str "t")]) [] ⟨[], [], ["data-to".toList]⟩ = .ok "<a data-to=\"t\">" := by
+  render_stage [Natsuzora.Node.text "<a data-to=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: names are case-insensitive -/
+example : render "<a DATA-From=\"{[ x ]}\">" (.obj [("x", .str "t")]) [] ⟨[], [], ["Data-FROM".toList]⟩ = .ok "<a DATA-From=\"t\">" := by
+  render_stage [Natsuzora.Node.text "<a DATA-From=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: only the named attribute -/
+example : render "<a data-by=\"{[ x ]}\">" (.obj [("x", .str "t")]) [] ⟨[], [], ["data-to".toList]⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-by=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: data-onclick named -/
+example : render "<a data-onclick=\"{[ x ]}\">" (.obj [("x", .str "f()")]) [] ⟨[], [], ["data-onclick".toList]⟩ = .ok "<a data-onclick=\"f()\">" := by
+  render_stage [Natsuzora.Node.text "<a data-onclick=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: onclick cannot be named -/
+example : render "<a onclick=\"{[ x ]}\">" (.obj [("x", .str "f()")]) [] ⟨[], [], ["onclick".toList]⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<a onclick=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: srcdoc cannot be named -/
+example : render "<iframe srcdoc=\"{[ x ]}\">" (.obj [("x", .str "<b>")]) [] ⟨[], [], ["srcdoc".toList]⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<iframe srcdoc=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: script src cannot be named -/
+example : render "<script src=\"{[ x ]}\"></script>" (.obj [("x", .str "/a.js")]) [] ⟨[], [], ["src".toList, "data-src-x".toList]⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<script src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></script>"]
+
+/-- allow: a named data- attribute still takes the URL rules -/
+example : render "<a data-href=\"{[ x ]}\">" (.obj [("x", .str "javascript:alert(1)")]) [] ⟨[], [], ["data-href".toList]⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: a forbidden attribute stays forbidden -/
+example : render "<a data-to=\"{[ x ]}\">" (.obj [("x", .str "t")]) [] ⟨["data-to".toList], [], ["data-to".toList]⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-to=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
 end Natsuzora

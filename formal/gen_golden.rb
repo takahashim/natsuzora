@@ -117,13 +117,15 @@ def front_run(sources, err: false)
   out.lines.map(&:chomp)
 end
 
-# 事例の `forbid`（tests/README.md）を、Lean の方針（追加で禁止する属性）の式にする。なければ空（追加の禁止なし）。
+# 事例の `forbid` と `allow`（tests/README.md）を、Lean の方針（追加で禁止する属性、JS の属性として扱わない `data-` 属性）の式にする。
+# どちらもなければ空（指定なし）。
 def lean_policy(testcase)
   forbid = testcase['forbid']
-  return '' if forbid.nil?
+  allow = testcase['allow']
+  return '' if forbid.nil? && allow.nil?
 
-  list = ->(k) { "[#{(forbid[k] || []).map { |v| "#{lean_string(v)}.toList" }.join(', ')}]" }
-  " ⟨#{list.call('attrs')}, #{list.call('prefixes')}⟩"
+  list = ->(h, k) { "[#{((h || {})[k] || []).map { |v| "#{lean_string(v)}.toList" }.join(', ')}]" }
+  " ⟨#{list.call(forbid, 'attrs')}, #{list.call(forbid, 'prefixes')}, #{list.call(allow, 'data')}⟩"
 end
 
 def example_text(testcase, nodes, parsed_partials)

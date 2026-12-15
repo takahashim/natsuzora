@@ -66,7 +66,7 @@ module DifftestWorker
     template = template_of(request)
     data = request.fetch('data')
     partials = partials_of(request)
-    policy = Natsuzora::Policy.from_forbid(request['forbid'])
+    policy = Natsuzora::Policy.from_forbid(request['forbid'], request['allow'])
 
     return Natsuzora.render(template, data, policy: policy) if partials.empty?
 

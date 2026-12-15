@@ -12,6 +12,15 @@ module Natsuzora
 
     module_function
 
+    # The reason for an interpolation in a script attribute, +what+ being the start of the message.
+    def js_hint(what, attr)
+      if attr.start_with?('data-')
+        "#{what} (its name makes it a script attribute; if it holds only data, allow it with the policy)"
+      else
+        "#{what} (its value runs as script or names a script; put the data in a data- attribute and read it from the script)"
+      end
+    end
+
     # Where a state is, in words that follow "is not allowed" (for messages).
     def place(state)
       case state[0]

@@ -121,7 +121,7 @@ theorem render_output_safe {src : String} {data : Value} {ps : List (String × S
       (∀ st s, (st, s) ∈ dataSpots segs →
         st = .data ∨ st = .bogus ∨ st = .plaintext ∨
         (∃ name, st = .raw name 0 ∧ name ≠ "script".toList ∧ name ≠ "style".toList) ∨
-        (∃ e i n q k u, st = .tag e i (.quoted n q k u) ∧ jsAttr e n = false ∧ extraForbidden P st = false)) ∧
+        (∃ e i n q k u, st = .tag e i (.quoted n q k u) ∧ (jsAttr e n = false ∨ dataAllowed P n = true) ∧ extraForbidden P st = false)) ∧
       -- (2) URL の属性の値のスキーム
       (∀ r ∈ urlRuns segs, ∀ sch, browserScheme (flat r) = some sch →
         sch ∈ ["http", "https", "mailto", "tel"].map String.toList ∨ browserScheme (leadText r) = some sch) ∧

@@ -26,12 +26,25 @@ are fixed; data for a script goes in a `data-` attribute, read by the script.
 Rendering costs about the same as before; the analysis is part of the parse,
 which takes about twice as long (`rust/docs/engine-design.md`).
 
-**Forbidding more attributes (spec 4.7.7).** The rules above cannot be
-loosened. A policy only forbids interpolation in more attributes, by name or
-by prefix (Rust: `natsuzora::Policy::default().forbid_prefix("x-on:")` with
+**Forbidding more attributes, and naming `data-` attributes (spec 4.7.7).** The
+rules above cannot be loosened, except in one place. A policy can forbid
+interpolation in more attributes, by name or by prefix (Rust:
+`natsuzora::Policy::default().forbid_prefix("x-on:")` with
 `Template::parse_with_policy`; Ruby: `Natsuzora::Policy.new(forbidden_prefixes:
 ['x-on:'])` with the `policy:` keyword), for attributes a client-side framework
-evaluates. It does not change how a value is read.
+evaluates. It does not change how a value is read. And it can name `data-`
+attributes that are not script attributes: `data-to`, `data-from`, `data-by`,
+`data-values` and `data-on...` are read as script attributes, because the name
+is compared without `data-`, unless the policy names them (Rust:
+`Policy::default().allow_data_attr("data-to")`; Ruby: `allowed_data:
+['data-to']`). Only `data-` names have an effect, so `onclick`, `srcdoc` and
+`script src` cannot be named, and a forbidden attribute stays forbidden.
+
+**A context error says why.** The message names the attribute or the place
+(inside `<script>`, a comment, an unquoted value, the branches of a block that
+end in different places, ...), and for a refused value only the scheme (at
+most 16 characters) or the one rejected character of a `style` value; the
+data itself is not printed.
 
 **Breaking: the minimum supported Rust version is 1.85 (it was 1.77)**, because
 `natsuzora` now builds on `natsuzora-core`, whose `vstd` needs it.

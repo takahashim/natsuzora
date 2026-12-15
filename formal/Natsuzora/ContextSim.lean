@@ -197,7 +197,7 @@ theorem analyzeNode_var {P : Policy} {st e : Html} {p : Path} {m : Modifier}
   · simp at h
 
 theorem varPos_of_allowed {P : Policy} {st : Html} (h : varAllowed P st = true) : varPos st = true := by
-  simp only [varAllowed, Bool.and_eq_true] at h; exact h.1
+  simp only [varAllowed, Bool.and_eq_true] at h; exact h.1.1
 
 theorem analyzeNode_text {P : Policy} {st e : Html} {s : String}
     (h : analyzeNode P st (.text s) = some e) : htmlFeed st s = some e := by

@@ -25,6 +25,9 @@ pub struct TestCase {
     /// The attributes forbidden in addition (`forbid`, `tests/README.md`), as in the shared tests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forbid: Option<serde_json::Value>,
+    /// The `data-` attributes not read as script attributes (`allow`, `tests/README.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow: Option<serde_json::Value>,
 }
 
 /// Decodes a hex string (two digits per byte).

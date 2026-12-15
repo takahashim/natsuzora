@@ -30,4 +30,13 @@ RSpec.describe Natsuzora::Policy do
     policy = described_class.new(forbidden_attrs: ['href'])
     expect { Natsuzora.render('<a href="x&amp;y">', {}, policy: policy) }.to raise_error(Natsuzora::ContextError)
   end
+
+  it 'names data- attributes that are not script attributes' do
+    policy = Natsuzora::Policy.new(allowed_data: %w[Data-To onclick])
+    expect(policy.allowed_data).to eq(%w[data-to onclick])
+    expect(Natsuzora.render('<a data-to="{[ f ]}">', { 'f' => 'g' }, policy: policy)).to eq('<a data-to="g">')
+    expect { Natsuzora.render('<a data-to="{[ f ]}">', { 'f' => 'g' }) }.to raise_error(Natsuzora::ContextError)
+    expect { Natsuzora.render('<a onclick="{[ f ]}">', { 'f' => 'g' }, policy: policy) }
+      .to raise_error(Natsuzora::ContextError)
+  end
 end

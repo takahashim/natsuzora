@@ -113,8 +113,9 @@ impl Template {
     /// ```
     ///
     /// The template is read with the default policy of output contexts
-    /// (spec 4.7): an interpolation where the context forbids it is a
-    /// context error, reported here.
+    /// (spec 4.7), which forbids and allows nothing in addition: an
+    /// interpolation where the context forbids it is a context error,
+    /// reported here, with the reason.
     pub fn parse(source: &str) -> Result<Self> {
         Self::parse_with_policy(source, &Policy::default())
     }

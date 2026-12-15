@@ -81,6 +81,8 @@ pub ghost struct SPolicy {
     /// The names and prefixes the user forbids, in addition (`Policy`).
     pub extra_attrs: Seq<Seq<char>>,
     pub extra_prefixes: Seq<Seq<char>>,
+    /// The `data-` attributes the user does not want read as script attributes.
+    pub allow_data: Seq<Seq<char>>,
     pub forbidden_attrs: Seq<Seq<char>>,
     pub forbidden_prefixes: Seq<Seq<char>>,
     pub forbidden_elem_attrs: Seq<(Seq<char>, Seq<char>)>,
@@ -461,12 +463,26 @@ pub proof fn lemma_html_feed_append(p: SPolicy, st: SHtml, a: Seq<char>, b: Seq<
     }
 }
 
-/// `varPos`: where an interpolation may stand.
+/// `varPos`: where escaped data leaves the state as it is: text, and a quoted
+/// attribute value of any kind.
 pub open spec fn var_pos(st: SHtml) -> bool {
     match st {
         SHtml::Data | SHtml::Bogus | SHtml::Plaintext => true,
         SHtml::Raw(name, k) => k == 0 && !(name =~= seq!['s', 'c', 'r', 'i', 'p', 't']) && !(name =~= seq!['s', 't', 'y', 'l', 'e']),
-        SHtml::Tag(_, _, SPos::Quoted(_, _, k, _)) => k != AttrKind::Forbidden,
+        SHtml::Tag(_, _, SPos::Quoted(_, _, _, _)) => true,
+        _ => false,
+    }
+}
+
+/// `dataAllowed`: a `data-` attribute the user does not want read as a script attribute.
+pub open spec fn data_allowed(p: SPolicy, n: Seq<char>) -> bool {
+    is_prefix(data_dash(), n) && in_names(p.allow_data, n, 0)
+}
+
+/// `jsBlocked`: in the value of a script attribute that the user has not allowed.
+pub open spec fn js_blocked(p: SPolicy, st: SHtml) -> bool {
+    match st {
+        SHtml::Tag(_, _, SPos::Quoted(n, _, AttrKind::Forbidden, _)) => !data_allowed(p, n),
         _ => false,
     }
 }
@@ -483,7 +499,7 @@ pub open spec fn extra_forbidden(p: SPolicy, st: SHtml) -> bool {
 
 /// `varAllowed`.
 pub open spec fn var_allowed(p: SPolicy, st: SHtml) -> bool {
-    var_pos(st) && !extra_forbidden(p, st)
+    var_pos(st) && !js_blocked(p, st) && !extra_forbidden(p, st)
 }
 
 /// `varNext`: after an interpolation at a URL value's start, the value has data.
@@ -739,7 +755,7 @@ pub proof fn lemma_check_of(p: SPolicy, st: SHtml, s: Seq<char>)
 }
 
 pub proof fn lemma_check_of_allowed(p: SPolicy, st: SHtml, s: Seq<char>)
-    requires !extra_forbidden(p, st),
+    requires !extra_forbidden(p, st), !js_blocked(p, st),
     ensures check_ok(p, check_of(st), s) == (var_allowed(p, st) && var_ok(p, st, s)),
 {
 }
@@ -801,6 +817,7 @@ pub enum Ann {
 pub struct Policy {
     pub extra_attrs: Vec<Vec<char>>,
     pub extra_prefixes: Vec<Vec<char>>,
+    pub allow_data: Vec<Vec<char>>,
     pub forbidden_attrs: Vec<Vec<char>>,
     pub forbidden_prefixes: Vec<Vec<char>>,
     pub forbidden_elem_attrs: Vec<(Vec<char>, Vec<char>)>,
@@ -822,6 +839,7 @@ pub open spec fn policy_view(p: Policy) -> SPolicy {
     SPolicy {
         extra_attrs: names_view(p.extra_attrs@),
         extra_prefixes: names_view(p.extra_prefixes@),
+        allow_data: names_view(p.allow_data@),
         forbidden_attrs: names_view(p.forbidden_attrs@),
         forbidden_prefixes: names_view(p.forbidden_prefixes@),
         forbidden_elem_attrs: pairs_view(p.forbidden_elem_attrs@),
@@ -908,7 +926,7 @@ pub open spec fn ann_node_ok(p: SPolicy, st: SHtml, n: SNode, a: Ann) -> bool
 {
     match n {
         SNode::Var(_, _) => match a {
-            Ann::Var(c) => check_view(c) == check_of(st) && !extra_forbidden(p, st),
+            Ann::Var(c) => check_view(c) == check_of(st) && !extra_forbidden(p, st) && !js_blocked(p, st),
             _ => false,
         },
         SNode::If(_, t, e) => match a {
@@ -1787,7 +1805,35 @@ fn var_pos_exec(h: &Html) -> (r: bool)
             proof { assert(name@.subrange(0, n as int) =~= name@); }
             r
         }
-        Html::Tag(_, _, EPos::Quoted(_, _, k, _)) => !matches!(k, AttrKind::Forbidden),
+        Html::Tag(_, _, EPos::Quoted(_, _, _, _)) => true,
+        _ => false,
+    }
+}
+
+/// `is_prefix(data_dash(), n)`.
+fn has_data_dash_exec(n: &Vec<char>) -> (r: bool)
+    ensures r == is_prefix(data_dash(), n@),
+{
+    if n.len() >= 5 && eq_lit(n, 0, 5, &['d', 'a', 't', 'a', '-']) {
+        proof { assert(n@.subrange(0, 5) =~= data_dash()); }
+        true
+    } else {
+        proof {
+            if is_prefix(data_dash(), n@) {
+                assert(n@.subrange(0, 5) =~= data_dash());
+            }
+        }
+        false
+    }
+}
+
+fn js_blocked_exec(p: &Policy, h: &Html) -> (r: bool)
+    ensures r == js_blocked(policy_view(*p), hview(*h)),
+{
+    match h {
+        Html::Tag(_, _, EPos::Quoted(n, _, AttrKind::Forbidden, _)) => {
+            !(has_data_dash_exec(n) && in_names_exec(&p.allow_data, n))
+        }
         _ => false,
     }
 }
@@ -1808,7 +1854,7 @@ fn extra_forbidden_exec(p: &Policy, h: &Html) -> (r: bool)
 fn var_allowed_exec(p: &Policy, h: &Html) -> (r: bool)
     ensures r == var_allowed(policy_view(*p), hview(*h)),
 {
-    var_pos_exec(h) && !extra_forbidden_exec(p, h)
+    var_pos_exec(h) && !js_blocked_exec(p, h) && !extra_forbidden_exec(p, h)
 }
 
 /// The check of an interpolation standing in `h` (`check_of`).
@@ -2361,6 +2407,7 @@ impl Default for Policy {
         Policy {
             extra_attrs: Vec::new(),
             extra_prefixes: Vec::new(),
+            allow_data: Vec::new(),
             forbidden_attrs: names(&["srcdoc", "to", "from", "values", "by"]),
             forbidden_prefixes: names(&["on"]),
             forbidden_elem_attrs: [("script", "src"), ("script", "href"), ("base", "href")]

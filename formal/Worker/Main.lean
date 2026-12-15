@@ -49,15 +49,16 @@ def jsonPairs (j : Json) (k : String) : List (String × String) := match j.getOb
     | _ => none
   | _ => []
 
-/-- 要求の `forbid`（`tests/README.md`）から、追加で禁止する属性を作る。なければ追加の禁止なし。 -/
-def decodePolicy (j : Json) : Policy :=
-  ⟨(jsonNames j "attrs").map String.toList, (jsonNames j "prefixes").map String.toList⟩
+/-- 要求の `forbid` と `allow`（`tests/README.md`）から、利用者の指定を作る。なければ指定なし。 -/
+def decodePolicy (forbid allow : Json) : Policy :=
+  ⟨(jsonNames forbid "attrs").map String.toList, (jsonNames forbid "prefixes").map String.toList,
+    (jsonNames allow "data").map String.toList⟩
 
 def handle (line : String) : IO Json := do
   let req ← IO.ofExcept (Json.parse line)
   let id := req.getObjValD "id"
   let data := decode (req.getObjValD "data")
-  let P := decodePolicy (req.getObjValD "forbid")
+  let P := decodePolicy (req.getObjValD "forbid") (req.getObjValD "allow")
   let strs (name : String) : List (String × String) := match req.getObjValD name with
     | .obj kvs => kvs.toList.filterMap fun (k, v) => (v.getStr?.toOption.map fun s => (k, s))
     | _ => []

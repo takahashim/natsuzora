@@ -1,5 +1,6 @@
-//! The attributes the user forbids interpolation in, in addition to the fixed
-//! rules of spec 4.7.7.
+//! The attributes the user forbids interpolation in, and the `data-`
+//! attributes the user names as not being script attributes, in addition to
+//! the fixed rules of spec 4.7.7.
 
 /// The attributes where an interpolation is not allowed, in addition to the
 /// fixed rules of spec 4.7.7 (event handlers, `srcdoc`, `script src`, ...):
@@ -8,8 +9,10 @@
 /// (without `data-`, or after the first `:`); they are stored lowercased.
 ///
 /// Forbidding an attribute does not change how its value is read (a URL
-/// attribute still has its template text read as a URL), and a policy can
-/// only forbid more: the default forbids nothing in addition.
+/// attribute still has its template text read as a URL), and forbidding can
+/// only forbid more: the default forbids nothing in addition. Naming a
+/// `data-` attribute with [`Policy::allow_data_attr`] is the one way to
+/// loosen a rule; a forbidden attribute stays forbidden.
 ///
 /// ```rust
 /// use natsuzora::{Policy, Template};
@@ -24,6 +27,7 @@
 pub struct Policy {
     forbidden_attrs: Vec<String>,
     forbidden_prefixes: Vec<String>,
+    allowed_data: Vec<String>,
 }
 
 fn lower(name: &str) -> String {
@@ -50,6 +54,20 @@ impl Policy {
         self
     }
 
+    /// This policy with the `data-` attribute named `name` not read as a script
+    /// attribute (spec 4.7.7): `data-to`, `data-from`, `data-by`, `data-values`
+    /// and `data-on...` are read as script attributes unless they are named here.
+    /// A name that does not start with `data-` has no effect.
+    pub fn allow_data_attr(mut self, name: &str) -> Self {
+        push_new(&mut self.allowed_data, name);
+        self
+    }
+
+    /// The `data-` attributes not read as script attributes.
+    pub fn allowed_data(&self) -> &[String] {
+        &self.allowed_data
+    }
+
     /// The names forbidden in addition.
     pub fn forbidden_attrs(&self) -> &[String] {
         &self.forbidden_attrs
@@ -73,6 +91,7 @@ impl Policy {
         natsuzora_core::html::Policy {
             extra_attrs: chars(&self.forbidden_attrs),
             extra_prefixes: chars(&self.forbidden_prefixes),
+            allow_data: chars(&self.allowed_data),
             ..natsuzora_core::html::Policy::default()
         }
     }
@@ -87,5 +106,20 @@ mod tests {
         let p = Policy::default().forbid_attr("HX-ON").forbid_attr("hx-on").forbid_prefix("X-On:");
         assert_eq!(p.forbidden_attrs(), ["hx-on"]);
         assert_eq!(p.forbidden_prefixes(), ["x-on:"]);
+        let p = Policy::default().allow_data_attr("Data-To").allow_data_attr("data-to");
+        assert_eq!(p.allowed_data(), ["data-to"]);
+    }
+
+    #[test]
+    fn a_data_attribute_can_be_named_but_not_a_script_attribute() {
+        use serde_json::json;
+        let data = json!({"x": "t"});
+        let policy = Policy::default().allow_data_attr("data-to").allow_data_attr("onclick");
+        assert_eq!(
+            crate::Template::parse_with_policy("<a data-to=\"{[ x ]}\">", &policy).unwrap().render(&data).unwrap(),
+            "<a data-to=\"t\">"
+        );
+        assert!(crate::Template::parse("<a data-to=\"{[ x ]}\">").is_err());
+        assert!(crate::Template::parse_with_policy("<a onclick=\"{[ x ]}\">", &policy).is_err());
     }
 }

@@ -27,21 +27,18 @@ fn lower(s: &str) -> Vec<char> {
 }
 
 /// `editNames`: remove, then add the names that are not there yet.
-/// The policy of a case (`forbid`, `tests/README.md`): the attributes forbidden in addition.
+/// The policy of a case (`forbid` and `allow`, `tests/README.md`).
 fn policy_of(case: &Json) -> Policy {
     let mut p = Policy::default();
-    let Some(forbid) = case.get("forbid") else {
-        return p;
-    };
-    let names = |key: &str| -> Vec<Vec<char>> {
-        forbid
-            .get(key)
+    let names = |from: Option<&Json>, key: &str| -> Vec<Vec<char>> {
+        from.and_then(|f| f.get(key))
             .and_then(|v| v.as_array())
             .map(|a| a.iter().map(|v| lower(v.as_str().unwrap())).collect())
             .unwrap_or_default()
     };
-    p.extra_attrs = names("attrs");
-    p.extra_prefixes = names("prefixes");
+    p.extra_attrs = names(case.get("forbid"), "attrs");
+    p.extra_prefixes = names(case.get("forbid"), "prefixes");
+    p.allow_data = names(case.get("allow"), "data");
     p
 }
 

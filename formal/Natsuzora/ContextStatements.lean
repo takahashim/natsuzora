@@ -412,7 +412,7 @@ theorem renderOutputSafeT {P : Policy} {src : String} {data : Value} {ps : List 
       (∀ st s, (st, s) ∈ dataSpots segs →
         st = .data ∨ st = .bogus ∨ st = .plaintext ∨
         (∃ name, st = .raw name 0 ∧ name ≠ "script".toList ∧ name ≠ "style".toList) ∨
-        (∃ e i n q k u, st = .tag e i (.quoted n q k u) ∧ jsAttr e n = false ∧ extraForbidden P st = false)) ∧
+        (∃ e i n q k u, st = .tag e i (.quoted n q k u) ∧ (jsAttr e n = false ∨ dataAllowed P n = true) ∧ extraForbidden P st = false)) ∧
       (∀ r ∈ urlRuns segs, ∀ sch, browserScheme (flat r) = some sch →
         sch ∈ ["http", "https", "mailto", "tel"].map String.toList ∨ browserScheme (leadText r) = some sch) ∧
       (∀ s ∈ styleData segs, ∀ c ∈ s.toList, cssChar c = true) := by
@@ -424,7 +424,7 @@ theorem renderOutputSafeT {P : Policy} {src : String} {data : Value} {ps : List 
   · intro st s hp
     obtain ⟨hv, _, hk⟩ := h1 (st, s) hp
     simp only [varAllowed, Bool.and_eq_true, Bool.not_eq_true'] at hv
-    obtain ⟨hv, hx⟩ := hv
+    obtain ⟨⟨hv, hj⟩, hx⟩ := hv
     cases st with
     | data => exact Or.inl rfl
     | bogus => exact Or.inr (Or.inl rfl)
@@ -437,9 +437,14 @@ theorem renderOutputSafeT {P : Policy} {src : String} {data : Value} {ps : List 
       | quoted n q k u =>
         refine Or.inr (Or.inr (Or.inr (Or.inr ⟨e, i, n, q, k, u, rfl, ?_, hx⟩)))
         have hk' := hk e i n q k u rfl
-        apply attrKind_js
-        rw [← hk']
-        simpa [varPos] using hv
+        by_cases hkj : k = .js
+        · right
+          subst hkj
+          simpa [jsBlocked] using hj
+        · left
+          apply attrKind_js
+          rw [← hk']
+          exact hkj
       | _ => simp [varPos] at hv
     | _ => simp [varPos] at hv
   · intro r hr sch hb

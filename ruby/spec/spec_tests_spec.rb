@@ -49,7 +49,7 @@ RSpec.describe 'Spec Tests' do # rubocop:disable RSpec/DescribeClass
 
   # The optional forbid field adds forbidden attributes (tests/README.md).
   def policy_of(test_case)
-    Natsuzora::Policy.from_forbid(test_case['forbid'])
+    Natsuzora::Policy.from_forbid(test_case['forbid'], test_case['allow'])
   end
 
   def run_test_case(test_case)

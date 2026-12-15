@@ -174,7 +174,7 @@ module Natsuzora
       end
 
       def variable(state, node)
-        fail_at(node, var_reason(state)) unless var_pos?(state)
+        fail_at(node, var_reason(state)) unless var_pos?(state) && !js_blocked?(state)
         fail_at(node, var_reason(state, forbidden_by_policy: true)) if extra_forbidden?(state)
         node.check = check_of(state)
         node.place = [state[1], state[3][1]].freeze if node.check
@@ -194,7 +194,7 @@ module Natsuzora
           what = "an interpolation is not allowed in the \"#{state[3][1]}\" attribute of <#{state[1]}>"
           return "#{what} (forbidden by the policy)" if forbidden_by_policy
 
-          "#{what} (its value runs as script or names a script; put the data in a data- attribute and read it from the script)"
+          ContextReason.js_hint(what, state[3][1])
         else
           "an interpolation is not allowed #{ContextReason.place(state)}"
         end
@@ -204,9 +204,18 @@ module Natsuzora
         case state[0]
         when :data, :bogus, :plaintext then true
         when :raw then state[2].zero? && !%w[script style].include?(state[1])
-        when :tag then state[3][0] == :quoted && state[3][3] != :js
+        when :tag then state[3][0] == :quoted
         else false
         end
+      end
+
+      # In the value of a script attribute that the policy does not allow
+      # (spec.md 4.7.7): a `data-` attribute can be allowed by name.
+      def js_blocked?(state)
+        return false unless state[0] == :tag && state[3][0] == :quoted && state[3][3] == :js
+
+        name = state[3][1]
+        !(name.start_with?('data-') && @policy.allowed_data.include?(name))
       end
 
       # An attribute the user forbids (spec.md 4.7.7). It does not change the

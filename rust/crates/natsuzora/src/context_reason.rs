@@ -50,12 +50,15 @@ fn var_reason(policy: &Policy, st: &Html) -> String {
     match st {
         Html::Tag(e, _, EPos::Quoted(n, _, kind, _)) => {
             if *kind == AttrKind::Forbidden {
-                format!(
-                    "an interpolation is not allowed in the \"{}\" attribute of <{}> (its value runs as script or names a script; \
-                     put the data in a data- attribute and read it from the script)",
-                    s(n),
-                    s(e)
-                )
+                let what = format!("an interpolation is not allowed in the \"{}\" attribute of <{}>", s(n), s(e));
+                if s(n).starts_with("data-") {
+                    format!("{what} (its name makes it a script attribute; if it holds only data, allow it with the policy)")
+                } else {
+                    format!(
+                        "{what} (its value runs as script or names a script; \
+                         put the data in a data- attribute and read it from the script)"
+                    )
+                }
             } else {
                 let _ = policy;
                 format!("an interpolation is not allowed in the \"{}\" attribute of <{}> (forbidden by the policy)", s(n), s(e))

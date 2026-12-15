@@ -25,6 +25,9 @@ struct TestCase {
     /// The attributes forbidden in addition (`tests/README.md`).
     #[serde(default)]
     forbid: Option<serde_json::Value>,
+    /// The `data-` attributes not read as script attributes (`tests/README.md`).
+    #[serde(default)]
+    allow: Option<serde_json::Value>,
     #[serde(default)]
     expected: Option<String>,
     #[serde(default)]
@@ -116,15 +119,22 @@ fn names(forbid: &serde_json::Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The case's policy (`forbid`): the attributes forbidden in addition.
+/// The case's policy (`forbid` and `allow`): the attributes forbidden in addition, and the
+/// `data-` attributes not read as script attributes.
 fn policy_of(case: &TestCase) -> Policy {
     let mut p = Policy::default();
-    let Some(forbid) = &case.forbid else { return p };
-    for a in names(forbid, "attrs") {
-        p = p.forbid_attr(&a);
+    if let Some(forbid) = &case.forbid {
+        for a in names(forbid, "attrs") {
+            p = p.forbid_attr(&a);
+        }
+        for a in names(forbid, "prefixes") {
+            p = p.forbid_prefix(&a);
+        }
     }
-    for a in names(forbid, "prefixes") {
-        p = p.forbid_prefix(&a);
+    if let Some(allow) = &case.allow {
+        for a in names(allow, "data") {
+            p = p.allow_data_attr(&a);
+        }
     }
     p
 }

@@ -52,6 +52,7 @@ pub fn noise_case() -> impl Strategy<Value = crate::TestCase> {
             partials,
             partials_hex: Default::default(),
             forbid: None,
+            allow: None,
         }
     })
 }

@@ -8,7 +8,8 @@ import Natsuzora.Spec.Chars
 1 対 1 に対応する。変数展開は状態を変えないので、文脈はテンプレートのテキストだけで決まる。
 
 評価の時点で値を検査するのは、URL の属性の値の先頭（`urlOk`）と、`style` 属性の値（`cssOk`）だけである（`varOk`）。
-属性の分類は固定で（`attrKind`、§4.7.7）、利用者は、変数展開を書けない属性を足すことだけができる（`Policy`）。 -/
+属性の分類は固定で（`attrKind`、§4.7.7）、利用者は、変数展開を書けない属性を足すことと、`data-` で始まる属性を JS の属性として
+扱わないこと（`allowedData`）だけができる（`Policy`）。 -/
 
 namespace Natsuzora
 
@@ -79,13 +80,15 @@ inductive Html where
   | plaintext
   deriving Repr, DecidableEq
 
-/-- 利用者が追加で禁止する属性（§4.7.7）：名前の一覧と、接頭辞の一覧。ASCII の大文字を小文字にして比べる。 -/
+/-- 利用者の指定（§4.7.7）：追加で禁止する属性の名前の一覧と接頭辞の一覧、JS の属性として扱わない `data-` 属性の名前の一覧。
+ASCII の大文字を小文字にして比べる。 -/
 structure Policy where
   forbiddenAttrs : List (List Char)
   forbiddenPrefixes : List (List Char)
+  allowedData : List (List Char)
 
-/-- 追加の禁止なし。 -/
-def defaultPolicy : Policy := ⟨[], []⟩
+/-- 追加の禁止も許可もなし。 -/
+def defaultPolicy : Policy := ⟨[], [], []⟩
 
 /-- HTML の空白：タブ、LF、FF、CR、空白。 -/
 def isHtmlWs (c : Char) : Bool :=
@@ -266,11 +269,11 @@ def htmlStep : Html → Char → Option Html
 def htmlFeed (st : Html) (s : String) : Option Html :=
   s.toList.foldlM htmlStep st
 
-/-- 変数展開を書ける状態か（§4.7.5）。 -/
+/-- エスケープしたデータを、状態を変えずに置ける状態か（§4.7.5）。引用符で囲んだ属性値は、分類によらず、値の外へ出ない。 -/
 def varPos : Html → Bool
   | .data | .bogus | .plaintext => true
   | .raw name k => k == 0 && name != "script".toList && name != "style".toList
-  | .tag _ _ (.quoted _ _ k _) => k != .js
+  | .tag _ _ (.quoted _ _ _ _) => true
   | _ => false
 
 /-- 変数展開のあとの状態：URL の値の先頭なら、データのあと。それ以外は変わらない。 -/
@@ -325,9 +328,18 @@ def extraForbidden (P : Policy) : Html → Bool
       P.forbiddenPrefixes.any (fun a => (lowerName a).isPrefixOf n || (lowerName a).isPrefixOf m)
   | _ => false
 
-/-- 変数展開を書ける（§4.7.5）：書ける位置で、追加で禁止した属性の値でない。 -/
+/-- 利用者が JS の属性として扱わないと指定した `data-` 属性（§4.7.7）：名前が `data-` で始まり、`allowedData` にある。 -/
+def dataAllowed (P : Policy) (n : List Char) : Bool :=
+  "data-".toList.isPrefixOf n && inNames P.allowedData n
+
+/-- JS の属性の値の中で、指定で許されていないもの（§4.7.5）。 -/
+def jsBlocked (P : Policy) : Html → Bool
+  | .tag _ _ (.quoted n _ .js _) => !dataAllowed P n
+  | _ => false
+
+/-- 変数展開を書ける（§4.7.5）：書ける位置で、JS の属性（指定で許したものを除く）でも、追加で禁止した属性でもない。 -/
 def varAllowed (P : Policy) (st : Html) : Bool :=
-  varPos st && !extraForbidden P st
+  varPos st && !jsBlocked P st && !extraForbidden P st
 
 /-- 2 つの状態を合わせる（§4.7.3）。 -/
 def joinHtml (a b : Html) : Option Html :=

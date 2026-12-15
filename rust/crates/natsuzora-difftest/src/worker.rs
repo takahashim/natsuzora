@@ -143,6 +143,9 @@ impl ExternalWorker {
         if let Some(forbid) = &case.forbid {
             request["forbid"] = forbid.clone();
         }
+        if let Some(allow) = &case.allow {
+            request["allow"] = allow.clone();
+        }
         writeln!(self.stdin, "{request}")
             .unwrap_or_else(|e| panic!("failed to write to {label} worker: {e}"));
 
