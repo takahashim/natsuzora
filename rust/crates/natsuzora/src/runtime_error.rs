@@ -72,7 +72,13 @@ impl Template {
             },
             locals: &at.scopes,
         };
-        let error = self.describe_node(&node, kind, &seen, &at.stack, held)?;
+        // Where the node is output, to say why a value is refused there.
+        let tree = match at.stack.last() {
+            Some(name) => &held.iter().find(|(n, _)| n == name)?.1.as_ref()?.tree,
+            None => &self.nodes,
+        };
+        let state = crate::core_tree::state_before(&self.core_policy, tree, at.node);
+        let error = self.describe_node(&node, kind, &seen, &at.stack, held, state.as_ref())?;
         Some(match (&error, &self.partials) {
             (NatsuzoraError::WithIncludeTrace { .. }, _) | (_, None) => error,
             (_, Some(_)) if at.stack.is_empty() => error,
@@ -90,18 +96,22 @@ impl Template {
         seen: &Seen<'_, '_>,
         stack: &[&str],
         held: &[Reached],
+        state: Option<&natsuzora_core::html::Html>,
     ) -> Option<NatsuzoraError> {
         match node {
             AstNode::Variable(n) => {
                 let value = seen.resolve(&n.path, n.location);
-                match value.and_then(|v| stringify(v, n.modifier).map(drop)) {
+                match value.and_then(|v| stringify(v, n.modifier).map(|()| text_of(v))) {
                     Err(e) => Some(e),
                     // The value has text: it is where it is output that fails.
-                    Ok(()) if kind == Error::Context => Some(NatsuzoraError::ContextError {
-                        message: crate::error::CONTEXT_MESSAGE.to_string(),
+                    Ok(text) if kind == Error::Context => Some(NatsuzoraError::ContextError {
+                        message: match state {
+                            Some(st) => crate::context_reason::value_reason(st, &text),
+                            None => crate::error::CONTEXT_MESSAGE.to_string(),
+                        },
                         location: n.location,
                     }),
-                    Ok(()) => None,
+                    Ok(_) => None,
                 }
             }
             AstNode::Unsecure(n) => {
@@ -161,14 +171,17 @@ impl Template {
     /// The context error of the template (spec 4.7), at the node the
     /// analysis fails at.
     pub(crate) fn context_error(&self) -> NatsuzoraError {
-        let location = crate::core_tree::first_context_failure(&self.core_policy, &self.nodes)
-            .and_then(|node| locate(&self.nodes, self.ast_nodes().ok()?, node))
+        let failure = crate::core_tree::first_context_failure(&self.core_policy, &self.nodes);
+        let location = failure
+            .as_ref()
+            .and_then(|(node, _)| locate(&self.nodes, self.ast_nodes().ok()?, node))
             .map(|n| n.location())
             .unwrap_or(Location::new(1, 1, 0));
-        NatsuzoraError::ContextError {
-            message: crate::error::CONTEXT_MESSAGE.to_string(),
-            location,
-        }
+        let message = match &failure {
+            Some((node, st)) => crate::context_reason::static_reason(&self.core_policy, st, node),
+            None => "the template must end in text: it ends inside a tag, an attribute value or a comment".to_string(),
+        };
+        NatsuzoraError::ContextError { message, location }
     }
 
     /// The context error of the partial `name` (spec 4.7.6), in its own text.
@@ -176,16 +189,19 @@ impl Template {
         let partials = self.partials.as_ref()?;
         let (_, loaded) = held.iter().find(|(n, _)| n == name)?;
         let loaded = loaded.as_ref()?;
-        let location = crate::core_tree::first_context_failure(&self.core_policy, &loaded.tree)
-            .and_then(|node| locate(&loaded.tree, loaded.ast()?.nodes(), node))
+        let failure = crate::core_tree::first_context_failure(&self.core_policy, &loaded.tree);
+        let location = failure
+            .as_ref()
+            .and_then(|(node, _)| locate(&loaded.tree, loaded.ast()?.nodes(), node))
             .map(|n| n.location())
             .unwrap_or(Location::new(1, 1, 0));
+        let message = match &failure {
+            Some((node, st)) => crate::context_reason::static_reason(&self.core_policy, st, node),
+            None => crate::error::PARTIAL_CONTEXT_MESSAGE.to_string(),
+        };
         Some(NatsuzoraError::WithIncludeTrace {
             trace: partials.describe(name),
-            source: Box::new(NatsuzoraError::ContextError {
-                message: crate::error::PARTIAL_CONTEXT_MESSAGE.to_string(),
-                location,
-            }),
+            source: Box::new(NatsuzoraError::ContextError { message, location }),
         })
     }
 
@@ -308,6 +324,16 @@ fn stringify(value: &CoreValue<'_>, modifier: Modifier) -> Found {
         (CoreValue::Bool(_), _) => error("Cannot stringify boolean value"),
         (CoreValue::Arr(_), _) => error("Cannot stringify array"),
         (CoreValue::Obj(_), _) => error("Cannot stringify object"),
+    }
+}
+
+/// The text of a value that has one (a string or an integer), as it is
+/// output before escaping.
+fn text_of(value: &CoreValue<'_>) -> String {
+    match value {
+        CoreValue::Str(s) => s.to_string(),
+        CoreValue::Int(i) => i.to_string(),
+        _ => String::new(),
     }
 }
 

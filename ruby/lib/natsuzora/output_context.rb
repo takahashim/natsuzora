@@ -51,7 +51,7 @@ module Natsuzora
       final = Analyzer.new(policy).nodes(DATA, nodes)
       return unless partial && final != DATA
 
-      raise ContextError, 'A partial must start and end in text (spec.md 4.7.6)'
+      raise ContextError, 'a partial must start and end in text, with every interpolation allowed where it stands (spec.md 4.7.6)'
     end
 
     # The render-time check of an interpolated value (spec.md 4.7.4, 4.7.5),
@@ -169,20 +169,35 @@ module Natsuzora
         end
         stack.pop
         s1 = frame[3]
-        fail_at(node, 'The each body must end where it starts') unless join(s1, state, node) == s1
+        fail_at(node, ContextReason::EACH) unless join(s1, state, node) == s1
         s1
       end
 
       def variable(state, node)
-        fail_at(node, 'Interpolation is not allowed in this output context') unless var_pos?(state)
-        fail_at(node, 'Interpolation is not allowed in this attribute (forbidden by the policy)') if extra_forbidden?(state)
+        fail_at(node, var_reason(state)) unless var_pos?(state)
+        fail_at(node, var_reason(state, forbidden_by_policy: true)) if extra_forbidden?(state)
         node.check = check_of(state)
+        node.place = [state[1], state[3][1]].freeze if node.check
         url_value?(state) && state[3][4][0] == :head ? url_after_data(state) : state
       end
 
       def text_only(state, node)
-        fail_at(node, 'This tag is only allowed in text') unless state == DATA
+        unless state == DATA
+          what = node.is_a?(AST::Include) ? '`include`' : '`unsecure`'
+          fail_at(node, "#{what} is only allowed in text, not #{ContextReason.place(state)}")
+        end
         DATA
+      end
+
+      def var_reason(state, forbidden_by_policy: false)
+        if state[0] == :tag && state[3][0] == :quoted
+          what = "an interpolation is not allowed in the \"#{state[3][1]}\" attribute of <#{state[1]}>"
+          return "#{what} (forbidden by the policy)" if forbidden_by_policy
+
+          "#{what} (its value runs as script or names a script; put the data in a data- attribute and read it from the script)"
+        else
+          "an interpolation is not allowed #{ContextReason.place(state)}"
+        end
       end
 
       def var_pos?(state)
@@ -225,7 +240,10 @@ module Natsuzora
         return left if left == right
         return url_after_data(left) if same_url_value?(left, right)
 
-        fail_at(node, 'The branches end in different output contexts')
+        if node.is_a?(AST::EachBlock)
+          fail_at(node, ContextReason::EACH)
+        end
+        fail_at(node, ContextReason::BRANCHES)
       end
 
       # A quoted value whose place is followed: a URL attribute, or a
@@ -241,6 +259,19 @@ module Natsuzora
       def url_after_data(state)
         pos = state[3]
         [:tag, state[1], state[2], [:quoted, pos[1], pos[2], pos[3], AFTER_DATA].freeze].freeze
+      end
+
+      # The template text after an interpolation at the start of a URL value
+      # may not write a scheme (spec.md 4.7.4).
+      def text_reason(state)
+        attr = state[3][1]
+        if state[3][4][0] == :after_data
+          "after an interpolation at the start of the \"#{attr}\" attribute, the template text must not contain `:` or `&`: " \
+            'the scheme of the URL could not be checked'
+        else
+          "the template text at the start of the \"#{attr}\" attribute must not contain `&`: " \
+            'it could write a scheme as a character reference'
+        end
       end
 
       def fail_at(node, message)
@@ -259,7 +290,9 @@ module Natsuzora
             i = str.index(stop, i)
             return state unless i
           end
-          state = step(state, str[i]) or fail_at(node, 'The text is not allowed in this output context')
+          following = step(state, str[i])
+          fail_at(node, text_reason(state)) if following.nil?
+          state = following
           i += 1
         end
         state
