@@ -544,7 +544,7 @@ Natsuzora/Spec/
   Eval.lean     評価の関係（Eval）
   Render.lean   render の関係（RenderSpec）と、バイト列の入口（RenderBytesSpec）
 Natsuzora/Theorems.lean   実装との一致と、主な性質の主張
-Natsuzora/ContextSim.lean    解析が決めた文脈と実際の出力の対応、データの位置の安全性の証明
+Natsuzora/ContextSim.lean    解析が決めた文脈と実際の出力の対応の基本の補題（1 文字ごとの対応、エスケープしたデータ）
 Natsuzora/ContextUrl.lean    URL の検査の健全性（ブラウザが取り出すスキーム）の証明
 Natsuzora/ContextValue.lean  出力の URL 属性の値（集めた値と解析の状態の対応）の証明
 Natsuzora/ContextStatements.lean 出力の文脈の主張（render_output_safe）に使う定義と、その証明
