@@ -80,6 +80,8 @@ impl TestCase {
             data,
             partials,
             partials_hex: BTreeMap::new(),
+            forbid: None,
+            allow: None,
         }
     }
 }

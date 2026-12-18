@@ -28,9 +28,16 @@ pub enum NatsuzoraError {
     )]
     ShadowingError { name: String, origin: String },
 
+    /// An interpolation where the output, read as HTML, does not allow one
+    /// (spec 4.7): inside a tag but not in a quoted attribute value, in an
+    /// event handler attribute, or one that makes a URL attribute's value
+    /// start with a script scheme such as `javascript:`.
+    #[error("Context error: {message} at line {}, column {}", location.line, location.column)]
+    ContextError { message: String, location: Location },
+
     /// A checked template (`Template::parse_checked`), or a partial it reaches,
     /// has `unsecure` output. A refusal by the checked API, not an error of the
-    /// language: it is none of the five classes of spec 6, and the template is
+    /// language: it is none of the six classes of spec 6, and the template is
     /// well formed.
     #[error(
         "Unsecure output is not allowed in a checked template at line {}, column {}",
@@ -50,6 +57,12 @@ pub enum NatsuzoraError {
     },
 }
 
+/// The message of a context error.
+pub(crate) const CONTEXT_MESSAGE: &str = "interpolation is not allowed in this output context";
+/// The message of a context error of a partial (spec 4.7.6).
+pub(crate) const PARTIAL_CONTEXT_MESSAGE: &str =
+    "a partial must start and end in text, with every interpolation allowed where it stands";
+
 /// Result type alias for Natsuzora operations
 pub type Result<T> = std::result::Result<T, NatsuzoraError>;
 
@@ -65,6 +78,7 @@ impl NatsuzoraError {
             Self::UndefinedVariable { .. } => Error::UndefinedVariable,
             Self::TypeError { .. } => Error::Type,
             Self::ShadowingError { .. } => Error::Shadowing,
+            Self::ContextError { .. } => Error::Context,
             Self::IncludeError { .. } | Self::IoError(_) => Error::Include,
             Self::WithIncludeTrace { source, .. } => source.core_kind(),
         }
@@ -94,6 +108,10 @@ impl NatsuzoraError {
             },
             Error::Include => Self::IncludeError {
                 message: "Include error".to_string(),
+            },
+            Error::Context => Self::ContextError {
+                message: CONTEXT_MESSAGE.to_string(),
+                location: start,
             },
         }
     }

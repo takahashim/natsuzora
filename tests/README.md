@@ -32,6 +32,7 @@
 - `ReservedWordError` - 予約語を変数名として使用
 - `ParseError` - 構文エラー
 - `ShadowingError` - シャドーイング違反
+- `ContextError` - 出力の文脈（spec.md 4.7）が許さない位置での変数展開
 
 ### バイト列のケース（無効な UTF-8）
 
@@ -62,6 +63,37 @@ JSON の文字列は、無効な UTF-8 を持てないので、バイト列を16
 }
 ```
 
+### 追加で禁止する属性を指定するケース
+
+`forbid` があれば、追加で禁止する属性（spec.md 4.7.7）を指定して描画する。`attrs` は属性名の一覧、`prefixes` は
+接頭辞の一覧（どちらも省略できる）。名前は小文字にして比べる。`forbid` がなければ、追加の禁止なし。
+
+```json
+{
+  "name": "テスト名",
+  "template": "<a x-on:click=\"{[ x ]}\">",
+  "data": { "x": "f" },
+  "forbid": { "prefixes": ["x-on:"] },
+  "error": "ContextError"
+}
+```
+
+### JS の属性として扱わない `data-` 属性を指定するケース
+
+`allow` があれば、`data-` で始まる属性のうち名前を挙げたものを、JS の属性として扱わず、残りの規則（URL、`style`、普通）で分類して描画する（spec.md 4.7.7）。`data` は
+属性名の一覧（省略できる）。名前は小文字にして比べる。`data-` で始まらない名前は、効果がない。`forbid` と併せて指定すると、
+`forbid` が優先する。
+
+```json
+{
+  "name": "テスト名",
+  "template": "<a data-to=\"{[ x ]}\">",
+  "data": { "x": "t" },
+  "allow": { "data": ["data-to"] },
+  "expected": "<a data-to=\"t\">"
+}
+```
+
 ## テストファイル
 
 | ファイル | 内容 |
@@ -74,6 +106,7 @@ JSON の文字列は、無効な UTF-8 を持てないので、バイト列を16
 | `stringify.json` | 文字列化 |
 | `errors.json` | エラーケース |
 | `include.json` | インクルード |
+| `context.json` | 出力の文脈（spec.md 4.7）と方針 |
 
 ## 実装での使用例
 

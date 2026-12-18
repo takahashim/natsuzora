@@ -278,7 +278,7 @@
       "name": "partial sees the each variable of the caller",
       "template": "{[#each xs as v]}{[!include /a ]}{[/each]}",
       "partials": {
-        "/a": "<{[ v ]}>"
+        "/a": "[{[ v ]}]"
       },
       "data": {
         "xs": [
@@ -286,7 +286,7 @@
           "2"
         ]
       },
-      "expected": "<1><2>"
+      "expected": "[1][2]"
     },
     {
       "name": "each variable in a partial cannot shadow the caller's each variable",

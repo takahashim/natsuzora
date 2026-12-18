@@ -39,10 +39,26 @@ def fromHex (s : String) : Option (List Nat) :=
     | _ => none
   go s.toList
 
+def jsonNames (j : Json) (k : String) : List String := match j.getObjValD k with
+  | .arr a => a.toList.filterMap fun v => v.getStr?.toOption
+  | _ => []
+
+def jsonPairs (j : Json) (k : String) : List (String × String) := match j.getObjValD k with
+  | .arr a => a.toList.filterMap fun v => match v with
+    | .arr #[.str e, .str n] => some (e, n)
+    | _ => none
+  | _ => []
+
+/-- 要求の `forbid` と `allow`（`tests/README.md`）から、利用者の指定を作る。なければ指定なし。 -/
+def decodePolicy (forbid allow : Json) : Policy :=
+  ⟨(jsonNames forbid "attrs").map String.toList, (jsonNames forbid "prefixes").map String.toList,
+    (jsonNames allow "data").map String.toList⟩
+
 def handle (line : String) : IO Json := do
   let req ← IO.ofExcept (Json.parse line)
   let id := req.getObjValD "id"
   let data := decode (req.getObjValD "data")
+  let P := decodePolicy (req.getObjValD "forbid") (req.getObjValD "allow")
   let strs (name : String) : List (String × String) := match req.getObjValD name with
     | .obj kvs => kvs.toList.filterMap fun (k, v) => (v.getStr?.toOption.map fun s => (k, s))
     | _ => []
@@ -50,7 +66,7 @@ def handle (line : String) : IO Json := do
   let hexPartials := strs "partials_hex"
   if hexTemplate.isNone && hexPartials.isEmpty then
     let template ← IO.ofExcept (req.getObjValAs? String "template")
-    return respond id (render template data (strs "partials"))
+    return respond id (render template data (strs "partials") P)
   -- バイト列の入力（`spec/spec.md` 2.0）：テンプレートとパーシャルを、バイト列にそろえる
   let template ← IO.ofExcept (req.getObjValAs? String "template")
   let tbytes ← match hexTemplate with
@@ -64,7 +80,7 @@ def handle (line : String) : IO Json := do
     match fromHex h with
     | some bs => pbs := (k, bs) :: pbs.filter (·.1 != k)
     | none => throw (IO.userError "invalid partials_hex")
-  return respond id (renderBytes tbytes data pbs)
+  return respond id (renderBytes tbytes data pbs P)
 
 partial def loop (stdin stdout : IO.FS.Stream) : IO Unit := do
   let line ← stdin.getLine

@@ -2,6 +2,24 @@
 
 ## 0.7.0
 
+### Added
+- **Breaking.** `Natsuzora::ContextError`: the place of each interpolation
+  is decided from the template text before evaluation (spec 4.7). Inside a
+  tag but not in a quoted attribute value, in `on...` attributes, `srcdoc`,
+  `script src`, `base href`, `script` and `style` contents and HTML comments,
+  and `unsecure` or `include` outside text, it is an error whatever the data.
+  A value at the head of a URL attribute must be relative or use `http`,
+  `https`, `mailto` or `tel`; a value in `style` may hold only ASCII letters
+  and digits, space and `# % . , - _`. The rules are fixed.
+- A `ContextError` says why: the attribute or the place, and for a refused URL or
+  `style` value only the scheme or the one rejected character.
+- `allowed_data:` of `Natsuzora::Policy` names `data-` attributes (`data-to`,
+  `data-from`, `data-by`, `data-values`, `data-on...`) that are not read as script
+  attributes (spec.md 4.7.7).
+- `Natsuzora::Policy` and the `policy:` keyword of `Natsuzora.render` and
+  `Natsuzora.parse` (spec 4.7.7): forbid interpolation in more attributes, by
+  name (`forbidden_attrs:`) or by prefix (`forbidden_prefixes:`).
+
 ### Fixed
 - The parser no longer uses the Ruby stack for nested blocks: a template nested
   a few thousand levels deep (about 2,000 and more) was a `SystemStackError`

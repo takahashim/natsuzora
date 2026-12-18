@@ -71,8 +71,9 @@ fn main() {
     let mut partial_sources = Vec::new();
     collect(&templates, &templates, &mut partial_sources);
     let old_partials = Partials::new(&templates).unwrap();
-    let owned = prepare_partials(&partial_sources);
-    let prepared = borrow_partials(&owned);
+    let policy = natsuzora_core::html::Policy::default();
+    let owned = prepare_partials(&partial_sources, &policy);
+    let prepared = borrow_partials(&policy, &owned);
 
     let rows: Vec<Json> = (1..=10_000)
         .map(|i| json!({"id": i, "title": format!("作品<{i}>&"), "author": {"name": format!("著者{i}")}}))
@@ -109,10 +110,11 @@ fn main() {
 
         // The core: parsed once; the partial is read from the list on each include.
         let nodes = parse_chars(&chars_of(source)).ok().expect("core parses the template");
+        let anns = natsuzora_core::api::analyze_template(&policy, &nodes).ok().expect("context");
         let value = from_serde(data);
-        let core_out = render_prepared(&nodes, &value, &prepared).ok().expect("core renders");
+        let core_out = render_prepared(&nodes, &anns, &value, &prepared, &policy).ok().expect("core renders");
         let same = if core_out == old_out { "same" } else { "DIFFERENT" };
-        let via_source = render_source(source, &value, &partial_sources).ok().unwrap();
+        let via_source = render_source(source, &value, &partial_sources, &policy).ok().unwrap();
         assert_eq!(via_source, core_out);
 
         let runs = if *label == "list_10000_rows" || label.contains("300") { 30 } else { 400 };
@@ -127,13 +129,13 @@ fn main() {
         let t_all = median(
             || {
                 let v = from_serde(data);
-                drop(render_prepared(&nodes, &v, &prepared));
+                drop(render_prepared(&nodes, &anns, &v, &prepared, &policy));
             },
             runs,
         );
         let t_render = median(
             || {
-                drop(render_prepared(&nodes, &value, &prepared));
+                drop(render_prepared(&nodes, &anns, &value, &prepared, &policy));
             },
             runs,
         );

@@ -5,6 +5,7 @@
 //! difftest harness runs those, through `render_bytes`).
 
 use natsuzora_core::api::render_source;
+use natsuzora_core::html::Policy;
 use natsuzora_core::json::from_serde;
 use natsuzora_core::types::Error;
 use serde_json::Value as Json;
@@ -16,8 +17,29 @@ fn error_of(name: &str) -> Error {
         "TypeError" | "EmptyStringError" | "NullValueError" => Error::Type,
         "ShadowingError" => Error::Shadowing,
         "IncludeError" => Error::Include,
+        "ContextError" => Error::Context,
         other => panic!("unknown error type {other}"),
     }
+}
+
+fn lower(s: &str) -> Vec<char> {
+    s.chars().map(|c| c.to_ascii_lowercase()).collect()
+}
+
+/// `editNames`: remove, then add the names that are not there yet.
+/// The policy of a case (`forbid` and `allow`, `tests/README.md`).
+fn policy_of(case: &Json) -> Policy {
+    let mut p = Policy::default();
+    let names = |from: Option<&Json>, key: &str| -> Vec<Vec<char>> {
+        from.and_then(|f| f.get(key))
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().map(|v| lower(v.as_str().unwrap())).collect())
+            .unwrap_or_default()
+    };
+    p.extra_attrs = names(case.get("forbid"), "attrs");
+    p.extra_prefixes = names(case.get("forbid"), "prefixes");
+    p.allow_data = names(case.get("allow"), "data");
+    p
 }
 
 #[test]
@@ -53,7 +75,7 @@ fn shared_cases() {
             };
             let data = from_serde(&case["data"]);
             run += 1;
-            let got = render_source(template, &data, &partials);
+            let got = render_source(template, &data, &partials, &policy_of(case));
             let ok = match (case.get("expected"), case.get("error")) {
                 (Some(e), _) => got.as_deref() == Ok(e.as_str().unwrap()),
                 (None, Some(e)) => got == Err(error_of(e.as_str().unwrap())),

@@ -6,6 +6,7 @@
 use crate::args::keys_distinct;
 #[cfg(verus_only)]
 use crate::text::*;
+use crate::html::*;
 use crate::types::*;
 use vstd::prelude::*;
 
@@ -22,6 +23,8 @@ pub ghost struct Env<'a> {
     pub partials: Seq<(Seq<char>, Option<SNodes>)>,
     /// The `include`s being evaluated, outermost first.
     pub stack: Seq<Seq<char>>,
+    /// The policy (spec 4.7.7).
+    pub policy: SPolicy,
 }
 
 /// The body of the first partial with this name (`Some(None)`: it does not parse).
@@ -260,8 +263,8 @@ pub open spec fn plain(v: Value) -> Result<Seq<char>, Error> {
     }
 }
 
-/// `Eval` for one node.
-pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
+/// `Eval` for one node, output in the context `st`.
+pub open spec fn eval_node(env: Env, st: SHtml, n: SNode) -> Result<Seq<char>, Error>
     decreases remaining(env.partials, env.stack), n, 2int,
 {
     match n {
@@ -270,7 +273,11 @@ pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
             Err(e) => Err(e),
             Ok(v) => match stringify(m, v) {
                 Err(e) => Err(e),
-                Ok(s) => Ok(escape_seq(s)),
+                Ok(s) => if var_allowed(env.policy, st) && var_ok(env.policy, st, s) {
+                    Ok(escape_seq(s))
+                } else {
+                    Err(Error::Context)
+                },
             },
         },
         SNode::Unsecure(p) => match resolve(env, p) {
@@ -280,21 +287,21 @@ pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
         SNode::If(p, t, e) => match resolve(env, p) {
             Err(er) => Err(er),
             Ok(v) => if truthy(v) {
-                eval_nodes(env, *t)
+                eval_nodes(env, st, *t)
             } else {
                 match e {
-                    Some(b) => eval_nodes(env, *b),
+                    Some(b) => eval_nodes(env, st, *b),
                     None => Ok(Seq::empty()),
                 }
             },
         },
         SNode::Unless(p, b) => match resolve(env, p) {
             Err(er) => Err(er),
-            Ok(v) => if truthy(v) { Ok(Seq::empty()) } else { eval_nodes(env, *b) },
+            Ok(v) => if truthy(v) { Ok(Seq::empty()) } else { eval_nodes(env, st, *b) },
         },
         SNode::Each(p, name, b) => match resolve(env, p) {
             Err(er) => Err(er),
-            Ok(Value::Arr(xs)) => eval_each(env, name, *b, xs@, 0, Seq::empty()),
+            Ok(Value::Arr(xs)) => eval_each(env, each_entry(env.policy, st, *b), name, *b, xs@, 0, Seq::empty()),
             Ok(_) => Err(Error::Type),
         },
         // The arguments of an `include` are one scope, and a name is bound once in
@@ -308,37 +315,43 @@ pub open spec fn eval_node(env: Env, n: SNode) -> Result<Seq<char>, Error>
             match find_partial(env.partials, name) {
                 None => Err(Error::Include),
                 Some(None) => Err(Error::Parse),
-                Some(Some(body)) => match eval_args(env, args, 0) {
-                    Err(e) => Err(e),
-                    Ok(bound) => {
-                        proof {
-                            lemma_find_partial_name(env.partials, name, 0);
-                            lemma_remaining_lt(env.partials, env.stack, name, 0);
-                        }
-                        eval_nodes(
-                            Env {
-                                scopes: env.scopes + bound,
-                                stack: env.stack.push(name),
-                                ..env
-                            },
-                            body,
-                        )
-                    },
+                Some(Some(body)) => if !partial_ok(env.policy, body) {
+                    Err(Error::Context)
+                } else {
+                    match eval_args(env, args, 0) {
+                        Err(e) => Err(e),
+                        Ok(bound) => {
+                            proof {
+                                lemma_find_partial_name(env.partials, name, 0);
+                                lemma_remaining_lt(env.partials, env.stack, name, 0);
+                            }
+                            eval_nodes(
+                                Env {
+                                    scopes: env.scopes + bound,
+                                    stack: env.stack.push(name),
+                                    ..env
+                                },
+                                SHtml::Data,
+                                body,
+                            )
+                        },
+                    }
                 },
             }
         },
     }
 }
 
-/// `Eval` for a list of nodes: left to right, stopping at the first error.
-pub open spec fn eval_nodes(env: Env, ns: SNodes) -> Result<Seq<char>, Error>
+/// `Eval` for a list of nodes: left to right, each in the context the
+/// analysis leaves after the nodes before it, stopping at the first error.
+pub open spec fn eval_nodes(env: Env, st: SHtml, ns: SNodes) -> Result<Seq<char>, Error>
     decreases remaining(env.partials, env.stack), ns, 0int,
 {
     match ns {
         SNodes::Nil => Ok(Seq::empty()),
-        SNodes::Cons(h, t) => match eval_node(env, *h) {
+        SNodes::Cons(h, t) => match eval_node(env, st, *h) {
             Err(e) => Err(e),
-            Ok(a) => match eval_nodes(env, *t) {
+            Ok(a) => match eval_nodes(env, after_node(env.policy, st, *h), *t) {
                 Err(e) => Err(e),
                 Ok(b) => Ok(a + b),
             },
@@ -348,9 +361,11 @@ pub open spec fn eval_nodes(env: Env, ns: SNodes) -> Result<Seq<char>, Error>
 
 /// `Eval` for the iterations of `each` from item `i`, with the output
 /// of the earlier iterations in `acc`. A name that is already visible
-/// is a shadowing error before the body (`each_shadow`).
+/// is a shadowing error before the body (`each_shadow`). Every iteration is
+/// evaluated in the context `st` (`eachEntry`).
 pub open spec fn eval_each<'a>(
     env: Env,
+    st: SHtml,
     name: Seq<char>,
     body: SNodes,
     items: Seq<Value<'a>>,
@@ -365,33 +380,34 @@ pub open spec fn eval_each<'a>(
         Err(Error::Shadowing)
     } else {
         let inner = Env { scopes: env.scopes.push((name, items[i])), ..env };
-        match eval_nodes(inner, body) {
+        match eval_nodes(inner, st, body) {
             Err(e) => Err(e),
-            Ok(a) => eval_each(env, name, body, items, i + 1, acc + a),
+            Ok(a) => eval_each(env, st, name, body, items, i + 1, acc + a),
         }
     }
 }
 
-/// `eval_nodes`, with the output of the nodes before `ns` in `acc`: the
-/// executable code goes along the list node by node (a long list must not use
-/// a stack frame for each node), and this is the state it is in.
-pub open spec fn eval_nodes_from(env: Env, ns: SNodes, acc: Seq<char>) -> Result<Seq<char>, Error>
+/// `eval_nodes`, with the output of the nodes before `ns` in `acc` (`st` is
+/// the context at `ns`): the executable code goes along the list node by node
+/// (a long list must not use a stack frame for each node), and this is the
+/// state it is in.
+pub open spec fn eval_nodes_from(env: Env, st: SHtml, ns: SNodes, acc: Seq<char>) -> Result<Seq<char>, Error>
     decreases ns,
 {
     match ns {
         SNodes::Nil => Ok(acc),
-        SNodes::Cons(h, t) => match eval_node(env, *h) {
+        SNodes::Cons(h, t) => match eval_node(env, st, *h) {
             Err(e) => Err(e),
-            Ok(a) => eval_nodes_from(env, *t, acc + a),
+            Ok(a) => eval_nodes_from(env, after_node(env.policy, st, *h), *t, acc + a),
         },
     }
 }
 
 /// Going along the list with the output so far gives what `eval_nodes` gives,
 /// after that output.
-pub proof fn lemma_eval_nodes_from(env: Env, ns: SNodes, acc: Seq<char>)
+pub proof fn lemma_eval_nodes_from(env: Env, st: SHtml, ns: SNodes, acc: Seq<char>)
     ensures
-        eval_nodes_from(env, ns, acc) == match eval_nodes(env, ns) {
+        eval_nodes_from(env, st, ns, acc) == match eval_nodes(env, st, ns) {
             Ok(b) => Ok::<Seq<char>, Error>(acc + b),
             Err(e) => Err::<Seq<char>, Error>(e),
         },
@@ -404,9 +420,9 @@ pub proof fn lemma_eval_nodes_from(env: Env, ns: SNodes, acc: Seq<char>)
             assert(acc + Seq::<char>::empty() =~= acc);
         }
         SNodes::Cons(h, t) => {
-            if let Ok(a) = eval_node(env, *h) {
-                lemma_eval_nodes_from(env, *t, acc + a);
-                if let Ok(b) = eval_nodes(env, *t) {
+            if let Ok(a) = eval_node(env, st, *h) {
+                lemma_eval_nodes_from(env, after_node(env.policy, st, *h), *t, acc + a);
+                if let Ok(b) = eval_nodes(env, after_node(env.policy, st, *h), *t) {
                     assert(acc + (a + b) =~= acc + a + b);
                 }
             }

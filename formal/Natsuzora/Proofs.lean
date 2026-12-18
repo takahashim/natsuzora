@@ -134,9 +134,9 @@ theorem trimLeading_removes_only_hspace_and_a_break (l : List Char) :
 /-! ### §4.6.3 include の循環 -/
 
 /-- 呼び出し中の `include` と同じ名前の `include` を評価すると、`IncludeError` になる。 -/
-theorem include_cycle (partials : List (String × String)) (n : Nat) (stack : List String)
-    (env : Env) (name : String) (args : List (String × Path)) (h : name ∈ stack) :
-    renderLevel partials (n + 1) stack env [.includeN name args] = .error .include := by
+theorem include_cycle (P : Policy) (partials : List (String × String)) (n : Nat) (stack : List String)
+    (env : Env) (st : Html) (name : String) (args : List (String × Path)) (h : name ∈ stack) :
+    renderLevel P partials (n + 1) stack env st [.includeN name args] = .error .include := by
   simp [renderLevel, includeStep, renderNodes, renderNode, h, throw, throwThe, MonadExceptOf.throw, bind,
     Except.bind]
 
@@ -206,16 +206,26 @@ theorem comment_adds_no_item (st : TrimState) (l r : Bool) (c : List Char) :
 
 /-- 構文エラーは、入力データより先に報告される。 -/
 theorem render_parse_error_first (source : String) (data : Value) (partials : List (String × String))
-    (toks : List Tok) (ht : tokenize source = .ok toks) (hp : parse (applyTrim toks) = none) :
-    render source data partials = .error .parse := by
+    (P : Policy) (toks : List Tok) (ht : tokenize source = .ok toks) (hp : parse (applyTrim toks) = none) :
+    render source data partials P = .error .parse := by
   simp [render, ht, hp]
 
-/-- 構文解析が通れば、評価より先に入力データの検査が行われる。
+/-- 構文解析が通れば、入力データより先に、出力の文脈が解析される（§4.7.1）。解析に失敗すれば、入力データと
+評価によらず文脈エラーになる。 -/
+theorem render_context_before_data (source : String) (data : Value) (partials : List (String × String))
+    (P : Policy) (toks : List Tok) (nodes : List Node) (ht : tokenize source = .ok toks)
+    (hp : parse (applyTrim toks) = some nodes) (hk : analyzeNodes P .data nodes = none) :
+    render source data partials P = .error .context := by
+  simp [render, ht, hp, hk]
+
+/-- 構文解析と出力の文脈の解析が通れば、評価より先に入力データの検査が行われる。
 入力データが連想配列でない、または禁じられた値を含むなら、評価の結果によらず型エラーになる。 -/
 theorem render_data_before_eval (source : String) (data : Value) (partials : List (String × String))
-    (toks : List Tok) (nodes : List Node) (ht : tokenize source = .ok toks)
-    (hp : parse (applyTrim toks) = some nodes) (hd : data.validRoot = false) :
-    render source data partials = .error .type := by
+    (P : Policy) (toks : List Tok) (nodes : List Node) (ht : tokenize source = .ok toks)
+    (hp : parse (applyTrim toks) = some nodes) (hk : (analyzeNodes P .data nodes).isSome)
+    (hd : data.validRoot = false) :
+    render source data partials P = .error .type := by
+  obtain ⟨st, hst⟩ := Option.isSome_iff_exists.mp hk
   cases data <;> simp_all [render, Value.validRoot]
 
 /-! ### §5 名前解決とシャドーイング -/
@@ -231,18 +241,18 @@ theorem walk_non_object (v : Value) (k : String) (ks : List String)
   cases v <;> simp_all [walk, throw, throwThe, MonadExceptOf.throw]
 
 /-- 反復変数が見えている名前と重なると、配列が空でなければシャドーイングエラーになる。 -/
-theorem each_shadowing (inc : IncludeFn) (env : Env) (p : Path) (name : String)
+theorem each_shadowing (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (name : String)
     (body : List Node) (x : Value) (xs : List Value)
     (hr : env.resolve p = .ok (.arr (x :: xs))) (hb : env.binds name = true) :
-    renderNode inc env (.eachN p name body) = .error .shadowing := by
-  simp [renderNode, hr, hb, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+    renderNode P inc env st (.eachN p name body) = .error .shadowing := by
+  simp [renderNode, eachLoop, hr, hb, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
 
 /-- 配列が空なら、反復の本体は一度も評価されないので、重なっていてもエラーにならない。
 シャドーイングの検査は反復ごとに行われる。 -/
-theorem each_empty (inc : IncludeFn) (env : Env) (p : Path) (name : String)
+theorem each_empty (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (p : Path) (name : String)
     (body : List Node) (hr : env.resolve p = .ok (.arr [])) :
-    renderNode inc env (.eachN p name body) = .ok "" := by
-  simp [renderNode, hr, bind, Except.bind, pure, Except.pure]
+    renderNode P inc env st (.eachN p name body) = .ok "" := by
+  simp [renderNode, eachLoop, hr, bind, Except.bind, pure, Except.pure]
 
 /-! ### §4.4 修飾子の表 -/
 
@@ -263,40 +273,45 @@ theorem modifier_required_value (s : String) (h : s ≠ "") :
 
 /-! ### §4.5.1 if と unless -/
 
-theorem if_true_branch (inc : IncludeFn) (env : Env) (p : Path) (v : Value) (t : List Node)
-    (e : Option (List Node)) (hr : env.resolve p = .ok v) (ht : v.truthy = true) :
-    renderNode inc env (.ifN p t e) = renderNodes inc env t := by
+section
+
+variable {P : Policy} {inc : IncludeFn} {env : Env} {st : Html} {p : Path} {v : Value}
+
+theorem if_true_branch {t : List Node}
+    {e : Option (List Node)} (hr : env.resolve p = .ok v) (ht : v.truthy = true) :
+    renderNode P inc env st (.ifN p t e) = renderNodes P inc env st t := by
   unfold renderNode
   simp only [hr, bind, Except.bind, ht]
   rfl
 
-theorem if_false_without_else (inc : IncludeFn) (env : Env) (p : Path) (v : Value) (t : List Node)
+theorem if_false_without_else {t : List Node}
     (hr : env.resolve p = .ok v) (ht : v.truthy = false) :
-    renderNode inc env (.ifN p t none) = .ok "" := by
+    renderNode P inc env st (.ifN p t none) = .ok "" := by
   simp [renderNode, hr, ht, bind, Except.bind, pure, Except.pure]
 
-theorem if_false_with_else (inc : IncludeFn) (env : Env) (p : Path) (v : Value) (t b : List Node)
+theorem if_false_with_else {t b : List Node}
     (hr : env.resolve p = .ok v) (ht : v.truthy = false) :
-    renderNode inc env (.ifN p t (some b)) = renderNodes inc env b := by
+    renderNode P inc env st (.ifN p t (some b)) = renderNodes P inc env st b := by
   simp [renderNode, hr, ht, bind, Except.bind]
 
-theorem unless_false_branch (inc : IncludeFn) (env : Env) (p : Path) (v : Value) (body : List Node)
+theorem unless_false_branch {body : List Node}
     (hr : env.resolve p = .ok v) (ht : v.truthy = false) :
-    renderNode inc env (.unlessN p body) = renderNodes inc env body := by
+    renderNode P inc env st (.unlessN p body) = renderNodes P inc env st body := by
   simp [renderNode, hr, ht, bind, Except.bind]
 
-theorem unless_true_branch (inc : IncludeFn) (env : Env) (p : Path) (v : Value) (body : List Node)
+theorem unless_true_branch {body : List Node}
     (hr : env.resolve p = .ok v) (ht : v.truthy = true) :
-    renderNode inc env (.unlessN p body) = .ok "" := by
+    renderNode P inc env st (.unlessN p body) = .ok "" := by
   simp [renderNode, hr, ht, bind, Except.bind, pure, Except.pure]
 
 /-! ### §4.5.3 unsecure -/
 
 /-- `unsecure` は文字列化の結果をそのまま出し、エスケープしない。 -/
-theorem unsecure_not_escaped (inc : IncludeFn) (env : Env) (p : Path) (v : Value)
-    (hr : env.resolve p = .ok v) :
-    renderNode inc env (.unsecure p) = v.stringify := by
+theorem unsecure_not_escaped (hr : env.resolve p = .ok v) :
+    renderNode P inc env st (.unsecure p) = v.stringify := by
   simp [renderNode, hr, bind, Except.bind]
+
+end
 
 /-! ### §5.1 名前解決の優先順位 -/
 
@@ -332,27 +347,35 @@ theorem ident_starts_with_alpha (w : List Char) (s : String) (h : ident w = some
 
 /-! ### 評価の合成 -/
 
+/-- 節点の列を読んだあとの文脈（評価が後ろの節点に進む状態）。 -/
+def afterNodes (P : Policy) (st : Html) (ns : List Node) : Html :=
+  ns.foldl (afterNode P) st
+
+
 /-- 節点の列の評価は、前半と後半の評価の連結である。前半が失敗すれば、後半は評価されない。 -/
-theorem renderNodes_append (inc : IncludeFn) (env : Env) (a b : List Node) :
-    renderNodes inc env (a ++ b) = (do
-      let x ← renderNodes inc env a
-      let y ← renderNodes inc env b
+theorem renderNodes_append (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (a b : List Node) :
+    renderNodes P inc env st (a ++ b) = (do
+      let x ← renderNodes P inc env st a
+      let y ← renderNodes P inc env (afterNodes P st a) b
       pure (x ++ y)) := by
-  induction a with
+  induction a generalizing st with
   | nil =>
-    cases h : renderNodes inc env b <;>
-      simp [renderNodes, h, bind, Except.bind, pure, Except.pure]
+    cases h : renderNodes P inc env st b <;>
+      simp [renderNodes, h, bind, Except.bind, pure, Except.pure, afterNodes]
   | cons n ns ih =>
     simp only [List.cons_append, renderNodes, ih]
-    cases h1 : renderNode inc env n <;> simp [bind, Except.bind]
-    cases h2 : renderNodes inc env ns <;> simp []
-    cases h3 : renderNodes inc env b <;>
+    cases h1 : renderNode P inc env st n <;> simp [bind, Except.bind]
+    rename_i x
+    cases h2 : renderNodes P inc env (afterNode P st n) ns <;> simp []
+    rename_i y
+    simp only [pure, Except.pure, afterNodes, List.foldl_cons]
+    cases h3 : renderNodes P inc env (List.foldl (afterNode P) (afterNode P st n) ns) b <;>
       simp [pure, Except.pure, String.append_assoc]
 
 /-- テキストだけの列は、そのテキストの連結になる。 -/
-theorem renderNodes_texts (inc : IncludeFn) (env : Env) (ss : List String) :
-    renderNodes inc env (ss.map Node.text) = .ok (String.join ss) := by
-  induction ss with
+theorem renderNodes_texts (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) (ss : List String) :
+    renderNodes P inc env st (ss.map Node.text) = .ok (String.join ss) := by
+  induction ss generalizing st with
   | nil => rfl
   | cons s ss ih =>
     simp only [List.map_cons, renderNodes, renderNode, ih, bind, Except.bind, pure, Except.pure]
@@ -532,25 +555,30 @@ theorem escape_specials : escape "&<>\"'" = "&amp;&lt;&gt;&quot;&#39;" := by dec
 
 /-! ### §4.4 変数展開の評価 -/
 
+section
+
+variable {P : Policy} {inc : IncludeFn} {env : Env} {st : Html} {p : Path} {v : Value}
+    {m : Modifier}
+
 /-- 名前解決に失敗すれば、修飾子によらずそのエラーになる（修飾子の表の undefined の列）。 -/
-theorem var_resolve_error (inc : IncludeFn) (env : Env) (p : Path) (m : Modifier) (e : Error)
-    (hr : env.resolve p = .error e) : renderNode inc env (.var p m) = .error e := by
+theorem var_resolve_error {e : Error} (hr : env.resolve p = .error e) : renderNode P inc env st (.var p m) = .error e := by
   unfold renderNode
   simp only [hr, bind, Except.bind]
 
 /-- 文字列化に成功すれば、その結果にエスケープを適用したものを出力する。 -/
-theorem var_escapes (inc : IncludeFn) (env : Env) (p : Path) (m : Modifier) (v : Value) (str : String)
+theorem var_escapes {str : String}
     (hr : env.resolve p = .ok v) (hs : stringifyWith m v = .ok str) :
-    renderNode inc env (.var p m) = .ok (escape str) := by
+    renderNode P inc env st (.var p m) = ctxCheck P st str := by
+  unfold renderNode
+  simp only [hr, hs, bind, Except.bind]
+
+/-- 文字列化に失敗すれば、そのエラーになる。 -/
+theorem var_stringify_error {e : Error} (hr : env.resolve p = .ok v) (hs : stringifyWith m v = .error e) :
+    renderNode P inc env st (.var p m) = .error e := by
   unfold renderNode
   simp only [hr, hs, bind, Except.bind, Functor.map, Except.map]
 
-/-- 文字列化に失敗すれば、そのエラーになる。 -/
-theorem var_stringify_error (inc : IncludeFn) (env : Env) (p : Path) (m : Modifier) (v : Value)
-    (e : Error) (hr : env.resolve p = .ok v) (hs : stringifyWith m v = .error e) :
-    renderNode inc env (.var p m) = .error e := by
-  unfold renderNode
-  simp only [hr, hs, bind, Except.bind, Functor.map, Except.map]
+end
 
 /-! ### §5.1 名前解決：ルートへの到達 -/
 
@@ -678,21 +706,21 @@ theorem remaining_lt (partials : List (String × String)) (stack : List String) 
   exact ⟨name, List.mem_filter.mpr ⟨hmem, by simpa using hnot⟩, by simp⟩
 
 /-- 燃料が `remaining` より大きければ、評価の結果は燃料によらない。 -/
-theorem renderLevel_fuel_stable (partials : List (String × String)) :
-    ∀ (n m : Nat) (stack : List String) (env : Env) (nodes : List Node),
+theorem renderLevel_fuel_stable (P : Policy) (partials : List (String × String)) :
+    ∀ (n m : Nat) (stack : List String) (env : Env) (st : Html) (nodes : List Node),
       remaining partials stack < n → remaining partials stack < m →
-      renderLevel partials n stack env nodes = renderLevel partials m stack env nodes := by
+      renderLevel P partials n stack env st nodes = renderLevel P partials m stack env st nodes := by
   intro n
   induction n with
-  | zero => intro m stack env nodes h; omega
+  | zero => intro m stack env st nodes h; omega
   | succ n ih =>
-    intro m stack env nodes hn hm
+    intro m stack env st nodes hn hm
     cases m with
     | zero => omega
     | succ m =>
       simp only [renderLevel]
-      have hinc : includeStep partials (fun st e ns => renderLevel partials n st e ns) stack =
-          includeStep partials (fun st e ns => renderLevel partials m st e ns) stack := by
+      have hinc : includeStep P partials (fun sk e ns => renderLevel P partials n sk e .data ns) stack =
+          includeStep P partials (fun sk e ns => renderLevel P partials m sk e .data ns) stack := by
         funext env' name args
         by_cases hst : stack.contains name = true
         · have hmem : name ∈ stack := by simpa using hst
@@ -702,16 +730,16 @@ theorem renderLevel_fuel_stable (partials : List (String × String)) :
           | none => simp [includeStep, hl]
           | some src =>
             have hlt := remaining_lt partials stack name (lookup_mem_names partials name src hl) hst'
-            have hrec : ∀ e b, renderLevel partials n (name :: stack) e b =
-                renderLevel partials m (name :: stack) e b :=
-              fun e b => ih m (name :: stack) e b (by omega) (by omega)
+            have hrec : ∀ e b, renderLevel P partials n (name :: stack) e .data b =
+                renderLevel P partials m (name :: stack) e .data b :=
+              fun e b => ih m (name :: stack) e .data b (by omega) (by omega)
             simp [includeStep, hl, hrec]
       rw [hinc]
 
 /-- 公開入口が与える燃料 `パーシャルの数 + 1` は十分で、これより多くしても結果は変わらない。 -/
-theorem renderLevel_entry_fuel_sufficient (partials : List (String × String)) (m : Nat)
-    (hm : partials.length < m) (env : Env) (nodes : List Node) :
-    renderLevel partials (partials.length + 1) [] env nodes = renderLevel partials m [] env nodes := by
+theorem renderLevel_entry_fuel_sufficient (P : Policy) (partials : List (String × String)) (m : Nat)
+    (hm : partials.length < m) (env : Env) (st : Html) (nodes : List Node) :
+    renderLevel P partials (partials.length + 1) [] env st nodes = renderLevel P partials m [] env st nodes := by
   apply renderLevel_fuel_stable
   · unfold remaining
     have := List.length_filter_le (fun n => !([] : List String).contains n) (partials.map Prod.fst)

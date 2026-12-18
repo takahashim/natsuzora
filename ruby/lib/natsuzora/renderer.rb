@@ -5,9 +5,10 @@ module Natsuzora
     MAX_RENDER_DEPTH = 1024
     MAX_OUTPUT_BYTES = 50 * 1024 * 1024 # 50 MB
 
-    def initialize(ast, template_loader: nil)
+    def initialize(ast, template_loader: nil, policy: Policy.default)
       @ast = ast
       @template_loader = template_loader
+      @policy = policy
     end
 
     def render(data)
@@ -60,6 +61,10 @@ module Natsuzora
     def render_variable(node)
       value = @context.resolve(node)
       str = stringify_with_modifier(value, node.modifier)
+      unless OutputContext.value_ok?(node.check, str)
+        raise ContextError.new(ContextReason.value_reason(node.check, node.place, str), line: node.line, column: node.column)
+      end
+
       HtmlEscape.escape(str)
     end
 

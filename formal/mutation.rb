@@ -26,7 +26,8 @@ require_relative 'mutants'
 ERRORS = {
   'SyntaxError' => 'ParseError', 'ParseError' => 'ParseError', 'ReservedWordError' => 'ParseError',
   'UndefinedVariable' => 'UndefinedVariable', 'TypeError' => 'TypeError', 'NullValueError' => 'TypeError',
-  'EmptyStringError' => 'TypeError', 'ShadowingError' => 'ShadowingError', 'IncludeError' => 'IncludeError'
+  'EmptyStringError' => 'TypeError', 'ShadowingError' => 'ShadowingError', 'IncludeError' => 'IncludeError',
+  'ContextError' => 'ContextError'
 }.freeze
 
 def option(name)
@@ -52,6 +53,8 @@ def request(test, id)
   req['template'] = test['template'] || ''
   req['template_hex'] = test['template_hex'] if test['template_hex']
   req['partials_hex'] = test['partials_hex'] if test['partials_hex']
+  req['forbid'] = test['forbid'] if test['forbid']
+  req['allow'] = test['allow'] if test['allow']
   req
 end
 

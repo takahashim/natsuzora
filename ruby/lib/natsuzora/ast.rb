@@ -35,6 +35,11 @@ module Natsuzora
 
     class Variable < Node
       attr_reader :path, :modifier
+      # The render-time check of the value, set by OutputContext (spec.md 4.7):
+      # nil, :css, or [:url, prefix] (prefix is nil after another interpolation).
+      attr_accessor :check
+      # [element, attribute] of the value, when it has a check (for messages).
+      attr_accessor :place
 
       # modifier: nil (default), :nullable (?), :required (!)
       def initialize(path, modifier: nil, **)

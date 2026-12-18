@@ -10,6 +10,7 @@
 pub mod types;
 pub mod args;
 pub mod text;
+pub mod html;
 pub mod eval;
 pub mod data;
 pub mod audit;

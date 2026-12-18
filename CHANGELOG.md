@@ -5,6 +5,50 @@ Gem-specific details: [ruby/CHANGELOG.md](ruby/CHANGELOG.md).
 
 ## 0.7.0
 
+**Breaking: an interpolation is checked against where it is output, read as
+HTML (spec 4.7, v4.3).** Before evaluation, the template text is read with a
+small HTML state machine (after Go's `html/template`, made stricter), and the
+place of each `{[ x ]}` is decided from the template alone. These are a new
+error, `ContextError` (Rust: `NatsuzoraError::ContextError`, Ruby:
+`Natsuzora::ContextError`), whatever the data and even in a branch not taken:
+an interpolation inside a tag but not in a quoted attribute value, in an
+attribute that runs script (`on...`, also after `data-`), `srcdoc`, an SVG
+animation value, `script src`, `base href`, the contents of `script` and
+`style`, in the middle of a raw-text end tag (`</te{[ x ]}xtarea>`),
+or an HTML comment; `unsecure` and `include` anywhere but in text; a
+partial that does not end in text; branches of `if`/`unless` and the body of
+`each` that end in different places. At evaluation, a value at the head of a
+URL attribute (`href`, `src`, names with `url`, `uri`, `src`, ...) must be a
+relative URL or use `http`, `https`, `mailto` or `tel`, and a value in `style`
+may hold only ASCII letters and digits, space, `#`, `%`, `.`, `,`, `-` and `_`
+(a property's value, as in `color: {[ c ]};`, not a declaration). The rules
+are fixed; data for a script goes in a `data-` attribute, read by the script.
+Rendering costs about the same as before; the analysis is part of the parse,
+which takes about twice as long (`rust/docs/engine-design.md`).
+
+**Forbidding more attributes, and naming `data-` attributes (spec 4.7.7).** The
+rules above cannot be loosened, except in one place. A policy can forbid
+interpolation in more attributes, by name or by prefix (Rust:
+`natsuzora::Policy::default().forbid_prefix("x-on:")` with
+`Template::parse_with_policy`; Ruby: `Natsuzora::Policy.new(forbidden_prefixes:
+['x-on:'])` with the `policy:` keyword), for attributes a client-side framework
+evaluates. It does not change how a value is read. And it can name `data-`
+attributes that are not script attributes: `data-to`, `data-from`, `data-by`,
+`data-values` and `data-on...` are read as script attributes, because the name
+is compared without `data-`, unless the policy names them (Rust:
+`Policy::default().allow_data_attr("data-to")`; Ruby: `allowed_data:
+['data-to']`). Only `data-` names have an effect, so `onclick`, `srcdoc` and
+`script src` cannot be named, and a forbidden attribute stays forbidden. A
+named attribute is classified by the remaining rules, so one whose name is
+also a URL attribute's (`data-onurl`, `data-src` on `script`) keeps the URL
+checks.
+
+**A context error says why.** The message names the attribute or the place
+(inside `<script>`, a comment, an unquoted value, the branches of a block that
+end in different places, ...), and for a refused value only the scheme (at
+most 16 characters) or the one rejected character of a `style` value; the
+data itself is not printed.
+
 **Breaking: the minimum supported Rust version is 1.85 (it was 1.77)**, because
 `natsuzora` now builds on `natsuzora-core`, whose `vstd` needs it.
 **Breaking: `NatsuzoraError` is `#[non_exhaustive]`**, and has a new variant,

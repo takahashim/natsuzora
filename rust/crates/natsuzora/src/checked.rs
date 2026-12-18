@@ -40,7 +40,12 @@ impl Template {
     /// assert!(Template::parse_checked("{[!unsecure name ]}").is_err());
     /// ```
     pub fn parse_checked(source: &str) -> Result<CheckedTemplate> {
-        let template = Template::parse(source)?;
+        Self::parse_checked_with_policy(source, &crate::Policy::default())
+    }
+
+    /// `parse_checked`, with this policy of output contexts (spec 4.7.7).
+    pub fn parse_checked_with_policy(source: &str, policy: &crate::Policy) -> Result<CheckedTemplate> {
+        let template = Template::parse_with_policy(source, policy)?;
         if audit_nodes(&template.nodes) {
             Ok(CheckedTemplate { template })
         } else {
@@ -65,8 +70,8 @@ impl CheckedTemplate {
     /// Render the template with the given JSON data, if the partials it can
     /// reach have no `unsecure` output either.
     pub fn render(&self, data: &serde_json::Value) -> Result<String> {
-        self.template.run(data, |nodes, value, prepared| {
-            natsuzora_core::audit::render_checked(nodes, value, prepared).map_err(|refused| match refused {
+        self.template.run(data, |nodes, anns, value, prepared, policy| {
+            natsuzora_core::audit::render_checked(nodes, anns, value, prepared, policy).map_err(|refused| match refused {
                 Checked::Unsecure(which) => Refusal::Unsecure(which),
                 Checked::Failed(failed) => Refusal::Failed(failed),
             })

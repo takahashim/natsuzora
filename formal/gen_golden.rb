@@ -31,7 +31,7 @@ ERRORS = {
   'SyntaxError' => 'parse', 'ParseError' => 'parse', 'ReservedWordError' => 'parse',
   'UndefinedVariable' => 'undefinedVariable',
   'TypeError' => 'type', 'NullValueError' => 'type', 'EmptyStringError' => 'type',
-  'ShadowingError' => 'shadowing', 'IncludeError' => 'include'
+  'ShadowingError' => 'shadowing', 'IncludeError' => 'include', 'ContextError' => 'context'
 }.freeze
 
 def lean_string(str)
@@ -117,6 +117,17 @@ def front_run(sources, err: false)
   out.lines.map(&:chomp)
 end
 
+# 事例の `forbid` と `allow`（tests/README.md）を、Lean の方針（追加で禁止する属性、JS の属性として扱わない `data-` 属性）の式にする。
+# どちらもなければ空（指定なし）。
+def lean_policy(testcase)
+  forbid = testcase['forbid']
+  allow = testcase['allow']
+  return '' if forbid.nil? && allow.nil?
+
+  list = ->(h, k) { "[#{((h || {})[k] || []).map { |v| "#{lean_string(v)}.toList" }.join(', ')}]" }
+  " ⟨#{list.call(forbid, 'attrs')}, #{list.call(forbid, 'prefixes')}, #{list.call(allow, 'data')}⟩"
+end
+
 def example_text(testcase, nodes, parsed_partials)
   data = lean_value(testcase['data'] || {})
   partials = effective_partials(testcase)
@@ -127,7 +138,7 @@ def example_text(testcase, nodes, parsed_partials)
     else "render_stageP #{list} [#{parsed_partials.join(', ')}]"
     end
   return "/-- #{testcase['name']} -/\nexample : render #{lean_string(testcase['template'])} (#{data}) " \
-         "#{lean_partials(partials)} = #{lean_outcome(testcase)} := by\n  #{tactic}\n" unless hex_case?(testcase)
+         "#{lean_partials(partials)}#{lean_policy(testcase)} = #{lean_outcome(testcase)} := by\n  #{tactic}\n" unless hex_case?(testcase)
 
   # バイト列の入力：`renderBytes` の例。無効なテンプレートは、検査だけで構文エラー。有効なら、復号した
   # 文字列の `render` に直して、同じ 3 段で示す

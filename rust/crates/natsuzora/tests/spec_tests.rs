@@ -1,6 +1,6 @@
 //! Integration tests using shared test cases from tests/*.json
 
-use natsuzora::{Partials, Template};
+use natsuzora::{Policy, Partials, Template};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
@@ -22,6 +22,12 @@ struct TestCase {
     #[serde(default)]
     template_hex: Option<String>,
     data: serde_json::Value,
+    /// The attributes forbidden in addition (`tests/README.md`).
+    #[serde(default)]
+    forbid: Option<serde_json::Value>,
+    /// The `data-` attributes not read as script attributes (`tests/README.md`).
+    #[serde(default)]
+    allow: Option<serde_json::Value>,
     #[serde(default)]
     expected: Option<String>,
     #[serde(default)]
@@ -105,9 +111,38 @@ fn setup_partials(partials: &HashMap<String, Vec<u8>>) -> tempfile::TempDir {
     dir
 }
 
+fn names(forbid: &serde_json::Value, key: &str) -> Vec<String> {
+    forbid
+        .get(key)
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
+        .unwrap_or_default()
+}
+
+/// The case's policy (`forbid` and `allow`): the attributes forbidden in addition, and the
+/// `data-` attributes not read as script attributes.
+fn policy_of(case: &TestCase) -> Policy {
+    let mut p = Policy::default();
+    if let Some(forbid) = &case.forbid {
+        for a in names(forbid, "attrs") {
+            p = p.forbid_attr(&a);
+        }
+        for a in names(forbid, "prefixes") {
+            p = p.forbid_prefix(&a);
+        }
+    }
+    if let Some(allow) = &case.allow {
+        for a in names(allow, "data") {
+            p = p.allow_data_attr(&a);
+        }
+    }
+    p
+}
+
 fn run_test_case(case: &TestCase) {
     let template = template_bytes(case);
-    let result = Template::parse_bytes(&template).and_then(|template| match partial_bytes(case) {
+    let policy = policy_of(case);
+    let result = Template::parse_bytes_with_policy(&template, &policy).and_then(|template| match partial_bytes(case) {
         Some(partials) => {
             let dir = setup_partials(&partials);
             template
@@ -161,6 +196,7 @@ fn error_type_matches(e: &natsuzora::NatsuzoraError, expected: &str) -> bool {
         (TypeError { .. }, "EmptyStringError") => true,
         (ShadowingError { .. }, "ShadowingError") => true,
         (IncludeError { .. }, "IncludeError") => true,
+        (ContextError { .. }, "ContextError") => true,
         // Errors inside a partial keep their type behind the trace wrapper
         (WithIncludeTrace { source, .. }, _) => error_type_matches(source, expected),
         _ => false,
@@ -257,4 +293,9 @@ fn test_block_errors() {
 #[test]
 fn test_edge_cases() {
     run_test_suite("edge_cases.json", &[]);
+}
+
+#[test]
+fn test_context() {
+    run_test_suite("context.json", &[]);
 }

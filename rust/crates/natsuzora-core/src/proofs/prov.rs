@@ -11,6 +11,8 @@ use crate::audit::*;
 #[cfg(verus_only)]
 use crate::eval::*;
 #[cfg(verus_only)]
+use crate::html::*;
+#[cfg(verus_only)]
 use crate::args::keys_distinct;
 #[cfg(verus_only)]
 use crate::text::*;
@@ -295,10 +297,10 @@ pub proof fn lemma_prov_raw(ps: Seq<(Seq<char>, Option<SNodes>)>, p: Seq<Seq<cha
 }
 
 /// `output_provenance` for one node.
-pub proof fn prov_node(env: Env, n: SNode)
-    requires eval_node(env, n) is Ok,
+pub proof fn prov_node(env: Env, st: SHtml, n: SNode)
+    requires eval_node(env, st, n) is Ok,
     ensures
-        exists|segs: Seq<Seg>| join_segs(segs) == eval_node(env, n)->Ok_0
+        exists|segs: Seq<Seg>| join_segs(segs) == eval_node(env, st, n)->Ok_0
             && segs_ok(env.partials, single(n), segs),
     decreases remaining(env.partials, env.stack), n, 2int,
 {
@@ -323,19 +325,19 @@ pub proof fn prov_node(env: Env, n: SNode)
         SNode::If(p, t, e) => {
             if let Ok(v) = resolve(env, p) {
                 if truthy(v) {
-                    prov_nodes(env, *t);
-                    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, *t)->Ok_0
+                    prov_nodes(env, st, *t);
+                    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, st, *t)->Ok_0
                         && segs_ok(ps, *t, segs);
                     lemma_widens_node(n, *t);
-                    lemma_prov_wrap(ps, *t, single(n), segs, eval_nodes(env, *t)->Ok_0);
+                    lemma_prov_wrap(ps, *t, single(n), segs, eval_nodes(env, st, *t)->Ok_0);
                 } else {
                     match e {
                         Some(b) => {
-                            prov_nodes(env, *b);
-                            let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, *b)->Ok_0
+                            prov_nodes(env, st, *b);
+                            let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, st, *b)->Ok_0
                                 && segs_ok(ps, *b, segs);
                             lemma_widens_node(n, *b);
-                            lemma_prov_wrap(ps, *b, single(n), segs, eval_nodes(env, *b)->Ok_0);
+                            lemma_prov_wrap(ps, *b, single(n), segs, eval_nodes(env, st, *b)->Ok_0);
                         }
                         None => lemma_prov_empty(ps, single(n)),
                     }
@@ -347,11 +349,11 @@ pub proof fn prov_node(env: Env, n: SNode)
                 if truthy(v) {
                     lemma_prov_empty(ps, single(n));
                 } else {
-                    prov_nodes(env, *b);
-                    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, *b)->Ok_0
+                    prov_nodes(env, st, *b);
+                    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, st, *b)->Ok_0
                         && segs_ok(ps, *b, segs);
                     lemma_widens_node(n, *b);
-                    lemma_prov_wrap(ps, *b, single(n), segs, eval_nodes(env, *b)->Ok_0);
+                    lemma_prov_wrap(ps, *b, single(n), segs, eval_nodes(env, st, *b)->Ok_0);
                 }
             }
         }
@@ -361,8 +363,8 @@ pub proof fn prov_node(env: Env, n: SNode)
                     let none = Seq::<Seg>::empty();
                     reveal_with_fuel(join_segs, 2);
                     assert(segs_ok(ps, *b, none));
-                    prov_each(env, name, *b, xs@, 0, Seq::empty(), none);
-                    let out = eval_each(env, name, *b, xs@, 0, Seq::empty())->Ok_0;
+                    prov_each(env, each_entry(env.policy, st, *b), name, *b, xs@, 0, Seq::empty(), none);
+                    let out = eval_each(env, each_entry(env.policy, st, *b), name, *b, xs@, 0, Seq::empty())->Ok_0;
                     let segs = choose|segs: Seq<Seg>| join_segs(segs) == out && segs_ok(ps, *b, segs);
                     lemma_widens_node(n, *b);
                     lemma_prov_wrap(ps, *b, single(n), segs, out);
@@ -372,7 +374,8 @@ pub proof fn prov_node(env: Env, n: SNode)
         SNode::Include(name, args) => {
             if keys_distinct(args) && !env.stack.contains(name) {
                 if let Some(Some(body)) = find_partial(env.partials, name) {
-                    if let Ok(bound) = eval_args(env, args, 0) {
+                    if partial_ok(env.policy, body) && eval_args(env, args, 0) is Ok {
+                        let bound = eval_args(env, args, 0)->Ok_0;
                         let inner = Env {
                             scopes: env.scopes + bound,
                             stack: env.stack.push(name),
@@ -380,8 +383,8 @@ pub proof fn prov_node(env: Env, n: SNode)
                         };
                         lemma_find_partial_name(env.partials, name, 0);
                         lemma_remaining_lt(env.partials, env.stack, name, 0);
-                        prov_nodes(inner, body);
-                        let out = eval_nodes(inner, body)->Ok_0;
+                        prov_nodes(inner, SHtml::Data, body);
+                        let out = eval_nodes(inner, SHtml::Data, body)->Ok_0;
                         let segs = choose|segs: Seq<Seg>| join_segs(segs) == out && segs_ok(ps, body, segs);
                         lemma_include_segs_ok(ps, name, body, single(n), segs);
                         assert(join_segs(segs) == out && segs_ok(ps, single(n), segs));
@@ -393,10 +396,10 @@ pub proof fn prov_node(env: Env, n: SNode)
 }
 
 /// `output_provenance` for a list of nodes.
-pub proof fn prov_nodes(env: Env, ns: SNodes)
-    requires eval_nodes(env, ns) is Ok,
+pub proof fn prov_nodes(env: Env, st: SHtml, ns: SNodes)
+    requires eval_nodes(env, st, ns) is Ok,
     ensures
-        exists|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, ns)->Ok_0
+        exists|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, st, ns)->Ok_0
             && segs_ok(env.partials, ns, segs),
     decreases remaining(env.partials, env.stack), ns, 0int,
 {
@@ -405,10 +408,10 @@ pub proof fn prov_nodes(env: Env, ns: SNodes)
     match ns {
         SNodes::Nil => lemma_prov_empty(ps, ns),
         SNodes::Cons(h, t) => {
-            if let Ok(a) = eval_node(env, *h) {
-                if let Ok(b) = eval_nodes(env, *t) {
-                    prov_node(env, *h);
-                    prov_nodes(env, *t);
+            if let Ok(a) = eval_node(env, st, *h) {
+                if let Ok(b) = eval_nodes(env, after_node(env.policy, st, *h), *t) {
+                    prov_node(env, st, *h);
+                    prov_nodes(env, after_node(env.policy, st, *h), *t);
                     let s1 = choose|segs: Seq<Seg>| join_segs(segs) == a && segs_ok(ps, single(*h), segs);
                     let s2 = choose|segs: Seq<Seg>| join_segs(segs) == b && segs_ok(ps, *t, segs);
                     lemma_widens_cons(*h, *t);
@@ -416,7 +419,7 @@ pub proof fn prov_nodes(env: Env, ns: SNodes)
                     lemma_segs_ok_widen(ps, *t, ns, s2);
                     lemma_segs_ok_concat(ps, ns, s1, s2);
                     lemma_join_segs_append(s1, s2);
-                    assert(eval_nodes(env, ns)->Ok_0 == a + b);
+                    assert(eval_nodes(env, st, ns)->Ok_0 == a + b);
                     assert(join_segs(s1 + s2) == a + b && segs_ok(ps, ns, s1 + s2));
                 }
             }
@@ -428,6 +431,7 @@ pub proof fn prov_nodes(env: Env, ns: SNodes)
 /// earlier ones in `segs0`.
 pub proof fn prov_each(
     env: Env,
+    st: SHtml,
     name: Seq<char>,
     body: SNodes,
     items: Seq<Value>,
@@ -436,11 +440,11 @@ pub proof fn prov_each(
     segs0: Seq<Seg>,
 )
     requires
-        eval_each(env, name, body, items, i, acc) is Ok,
+        eval_each(env, st, name, body, items, i, acc) is Ok,
         join_segs(segs0) == acc,
         segs_ok(env.partials, body, segs0),
     ensures
-        exists|segs: Seq<Seg>| join_segs(segs) == eval_each(env, name, body, items, i, acc)->Ok_0
+        exists|segs: Seq<Seg>| join_segs(segs) == eval_each(env, st, name, body, items, i, acc)->Ok_0
             && segs_ok(env.partials, body, segs),
     decreases remaining(env.partials, env.stack), body, items.len() - i,
 {
@@ -448,28 +452,28 @@ pub proof fn prov_each(
     let ps = env.partials;
     if 0 <= i < items.len() && !binds(env, name) {
         let inner = Env { scopes: env.scopes.push((name, items[i])), ..env };
-        if let Ok(a) = eval_nodes(inner, body) {
-            prov_nodes(inner, body);
+        if let Ok(a) = eval_nodes(inner, st, body) {
+            prov_nodes(inner, st, body);
             let sa = choose|segs: Seq<Seg>| join_segs(segs) == a && segs_ok(ps, body, segs);
             lemma_join_segs_append(segs0, sa);
             lemma_segs_ok_concat(ps, body, segs0, sa);
-            prov_each(env, name, body, items, i + 1, acc + a, segs0 + sa);
+            prov_each(env, st, name, body, items, i + 1, acc + a, segs0 + sa);
         }
     }
 }
 
 /// `output_provenance` for the iterations of an `each`, from the first: the
 /// judgment `Judge.each name body items` of the Lean development.
-pub proof fn prov_each_all(env: Env, name: Seq<char>, body: SNodes, items: Seq<Value>)
-    requires eval_each(env, name, body, items, 0, Seq::empty()) is Ok,
+pub proof fn prov_each_all(env: Env, st: SHtml, name: Seq<char>, body: SNodes, items: Seq<Value>)
+    requires eval_each(env, st, name, body, items, 0, Seq::empty()) is Ok,
     ensures
-        exists|segs: Seq<Seg>| join_segs(segs) == eval_each(env, name, body, items, 0, Seq::empty())->Ok_0
+        exists|segs: Seq<Seg>| join_segs(segs) == eval_each(env, st, name, body, items, 0, Seq::empty())->Ok_0
             && segs_ok(env.partials, body, segs),
 {
     reveal_with_fuel(join_segs, 2);
     let none = Seq::<Seg>::empty();
     assert(segs_ok(env.partials, body, none));
-    prov_each(env, name, body, items, 0, Seq::empty(), none);
+    prov_each(env, st, name, body, items, 0, Seq::empty(), none);
 }
 
 /// The pieces are text allowed for `ctx` and the partials, or escaped data:
@@ -495,50 +499,50 @@ pub proof fn lemma_segs_ok_safe(ps: Seq<(Seq<char>, Option<SNodes>)>, ctx: SNode
 
 /// `output_provenance_safe` for a list of nodes: with no `unsecure` output in
 /// the nodes or the partials, the output is text and escaped data only.
-pub proof fn prov_nodes_safe(env: Env, ns: SNodes)
+pub proof fn prov_nodes_safe(env: Env, st: SHtml, ns: SNodes)
     requires
-        eval_nodes(env, ns) is Ok,
+        eval_nodes(env, st, ns) is Ok,
         no_unsecure_nodes(ns),
         partials_safe(env.partials),
     ensures
-        exists|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, ns)->Ok_0
+        exists|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, st, ns)->Ok_0
             && segs_safe(env.partials, ns, segs),
 {
-    prov_nodes(env, ns);
-    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, ns)->Ok_0
+    prov_nodes(env, st, ns);
+    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_nodes(env, st, ns)->Ok_0
         && segs_ok(env.partials, ns, segs);
     lemma_segs_ok_safe(env.partials, ns, segs);
 }
 
 /// `output_provenance_safe` for one node.
-pub proof fn prov_node_safe(env: Env, n: SNode)
+pub proof fn prov_node_safe(env: Env, st: SHtml, n: SNode)
     requires
-        eval_node(env, n) is Ok,
+        eval_node(env, st, n) is Ok,
         no_unsecure_node(n),
         partials_safe(env.partials),
     ensures
-        exists|segs: Seq<Seg>| join_segs(segs) == eval_node(env, n)->Ok_0
+        exists|segs: Seq<Seg>| join_segs(segs) == eval_node(env, st, n)->Ok_0
             && segs_safe(env.partials, single(n), segs),
 {
-    prov_node(env, n);
-    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_node(env, n)->Ok_0
+    prov_node(env, st, n);
+    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_node(env, st, n)->Ok_0
         && segs_ok(env.partials, single(n), segs);
     lemma_single_safe(n);
     lemma_segs_ok_safe(env.partials, single(n), segs);
 }
 
 /// `output_provenance_safe` for the iterations of an `each`.
-pub proof fn prov_each_safe(env: Env, name: Seq<char>, body: SNodes, items: Seq<Value>)
+pub proof fn prov_each_safe(env: Env, st: SHtml, name: Seq<char>, body: SNodes, items: Seq<Value>)
     requires
-        eval_each(env, name, body, items, 0, Seq::empty()) is Ok,
+        eval_each(env, st, name, body, items, 0, Seq::empty()) is Ok,
         no_unsecure_nodes(body),
         partials_safe(env.partials),
     ensures
-        exists|segs: Seq<Seg>| join_segs(segs) == eval_each(env, name, body, items, 0, Seq::empty())->Ok_0
+        exists|segs: Seq<Seg>| join_segs(segs) == eval_each(env, st, name, body, items, 0, Seq::empty())->Ok_0
             && segs_safe(env.partials, body, segs),
 {
-    prov_each_all(env, name, body, items);
-    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_each(env, name, body, items, 0, Seq::empty())->Ok_0
+    prov_each_all(env, st, name, body, items);
+    let segs = choose|segs: Seq<Seg>| join_segs(segs) == eval_each(env, st, name, body, items, 0, Seq::empty())->Ok_0
         && segs_ok(env.partials, body, segs);
     lemma_segs_ok_safe(env.partials, body, segs);
 }

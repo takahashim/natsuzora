@@ -1,5 +1,5 @@
 //! Data types of the language: input values (spec 3), the AST
-//! (`Spec/Types.lean`), and the five error classes (spec 6).
+//! (`Spec/Types.lean`), and the six error classes (spec 6).
 
 use vstd::prelude::*;
 
@@ -15,6 +15,8 @@ pub enum Error {
     Type,
     Shadowing,
     Include,
+    /// An interpolation where the output context forbids it (spec 4.7).
+    Context,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
