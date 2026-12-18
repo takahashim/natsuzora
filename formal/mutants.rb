@@ -161,7 +161,7 @@ mut 'error.node-order', 'Natsuzora/Eval.lean', "      let a ← renderNode P inc
 # --- 出力の文脈 ---
 mut 'context.track', 'Natsuzora/Eval.lean', "let b ← renderNodes P inc env (afterNode P st n) ns",
     "let b ← renderNodes P inc env st ns", '次の節点を、前の節点を読む前の文脈で評価する'
-mut 'context.track', 'Natsuzora/Spec/Html.lean', "  | st, .text s => htmlFeed st s",
+mut 'context.track', 'Natsuzora/Spec/Html.lean', "  | st, .text s => htmlFeed P st s",
     "  | st, .text _ => some st", 'テキストを読まない'
 mut 'context.branch', 'Natsuzora/Spec/Html.lean', "      | none => some st\n      joinHtml a b",
     "      | none => some a\n      joinHtml a b", '`else` のない `if` で、then の終わりだけを見る'
@@ -222,14 +222,17 @@ mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "(fun xa => xa.1 == e && (x
     "(fun xa => xa.2 == n && xa.1 == e)", '要素の属性を、比べる名前で比べない'
 mut 'context.policy', 'Natsuzora/Spec/Html.lean', "    inNames P.forbiddenAttrs n || inNames P.forbiddenAttrs m ||",
     "    inNames P.forbiddenAttrs n ||", '追加で禁止する属性を、比べる名前で比べない'
-mut 'context.policy', 'Natsuzora/Spec/Html.lean', "  varPos st && !jsBlocked P st && !extraForbidden P st",
-    "  varPos st && !jsBlocked P st", '追加で禁止した属性に、変数展開を許す'
-mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  varPos st && !jsBlocked P st && !extraForbidden P st",
+mut 'context.policy', 'Natsuzora/Spec/Html.lean', "  varPos st && !jsBlocked st && !extraForbidden P st",
+    "  varPos st && !jsBlocked st", '追加で禁止した属性に、変数展開を許す'
+mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  varPos st && !jsBlocked st && !extraForbidden P st",
     "  varPos st && !extraForbidden P st", 'JS の属性に、変数展開を許す'
 mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  \"data-\".toList.isPrefixOf n && inNames P.allowedData n",
     "  inNames P.allowedData n", '`data-` で始まらない名前も、許す'
 mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  \"data-\".toList.isPrefixOf n && inNames P.allowedData n",
     "  \"data-\".toList.isPrefixOf n", '`data-` の属性を、すべて許す'
+mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  if jsAttr e n && !dataAllowed P n then .js\n",
+    "  if jsAttr e n && !dataAllowed P n then .js\n  else if jsAttr e n then .plain\n",
+    '指定で許した `data-` 属性を、URL の属性の名前に当たっても、普通の属性にする'
 mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "  if \"data-\".toList.isPrefixOf n then n.drop 5",
     "  if false then n.drop 5", '`data-` を除いて比べない'
 mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "  \"xmlns:\".toList.isPrefixOf n\n",

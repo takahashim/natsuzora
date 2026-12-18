@@ -528,6 +528,30 @@ example : render "<script src=\"{[ x ]}\"></script>" (.obj [("x", .str "/a.js")]
 example : render "<a data-href=\"{[ x ]}\">" (.obj [("x", .str "javascript:alert(1)")]) [] ⟨[], [], ["data-href".toList]⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<a data-href=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
 
+/-- allow: a named data- attribute that is also a URL attribute keeps the URL rules -/
+example : render "<a data-onurl=\"{[ x ]}\">" (.obj [("x", .str "javascript:alert(1)")]) [] ⟨[], [], ["data-onurl".toList]⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-onurl=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: a named data- attribute that is also a URL attribute takes a relative URL -/
+example : render "<a data-onurl=\"{[ x ]}\">" (.obj [("x", .str "/a")]) [] ⟨[], [], ["data-onurl".toList]⟩ = .ok "<a data-onurl=\"/a\">" := by
+  render_stage [Natsuzora.Node.text "<a data-onurl=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: data-onurl is a script attribute by default -/
+example : render "<a data-onurl=\"{[ x ]}\">" (.obj [("x", .str "/a")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-onurl=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: a named data- attribute of script keeps the URL rules -/
+example : render "<script data-src=\"{[ x ]}\"></script>" (.obj [("x", .str "javascript:alert(1)")]) [] ⟨[], [], ["data-src".toList]⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<script data-src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></script>"]
+
+/-- allow: the URL rules read the template text of a named data- attribute -/
+example : render "<a data-onurl=\"&#x6A;ava{[ x ]}\">" (.obj [("x", .str "script:alert(1)")]) [] ⟨[], [], ["data-onurl".toList]⟩ = .error .context := by
+  render_stage [Natsuzora.Node.text "<a data-onurl=\"&#x6A;ava", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]
+
+/-- allow: the template text of a script attribute is not read as a URL -/
+example : render "<a data-onurl=\"&amp;x\">" (.obj []) [] = .ok "<a data-onurl=\"&amp;x\">" := by
+  render_stage [Natsuzora.Node.text "<a data-onurl=\"&amp;x\">"]
+
 /-- allow: a forbidden attribute stays forbidden -/
 example : render "<a data-to=\"{[ x ]}\">" (.obj [("x", .str "t")]) [] ⟨["data-to".toList], [], ["data-to".toList]⟩ = .error .context := by
   render_stage [Natsuzora.Node.text "<a data-to=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]

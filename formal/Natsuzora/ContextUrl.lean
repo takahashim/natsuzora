@@ -653,7 +653,7 @@ theorem urlData_varOk (e : List Char) (i : Bool) (n : List Char) (q : Quote) (u 
 /-- 値の中のテンプレートのテキスト 1 文字は、`htmlStep` では `urlStep`（閉じる引用符を除く）。 -/
 theorem htmlStep_urlValue (e : List Char) (i : Bool) (n : List Char) (q : Quote) (u : UrlPos)
     (c : Char) (hc : (c == quoteChar q) = false) :
-    htmlStep (.tag e i (.quoted n q .url u)) c =
+    htmlStep P (.tag e i (.quoted n q .url u)) c =
       (urlStep u c).map fun u' => .tag e i (.quoted n q .url u') := by
   simp [htmlStep, tagStep, hc, kindTracks]
 

@@ -203,14 +203,15 @@ pub open spec fn xmlns_colon() -> Seq<char> {
     seq!['x', 'm', 'l', 'n', 's', ':']
 }
 
-/// `attrKind`: `e` is the element's name, `n` the attribute's (lowercased).
+/// `attrKind`: `e` is the element's name, `n` the attribute's (lowercased). A `data-` attribute the
+/// user allows (`data_allowed`) skips the script rule and takes the remaining ones.
 pub open spec fn attr_kind(p: SPolicy, e: Seq<char>, n: Seq<char>) -> AttrKind {
     let m = compare_name(n);
     let is_css = in_names(p.css_attrs, n, 0) || in_names(p.css_attrs, m, 0);
     let is_url = in_names(p.url_attrs, n, 0) || in_names(p.url_attrs, m, 0) || part_any(p.url_parts, m, 0)
         || is_prefix(xmlns_colon(), n);
-    if elem_any(p.forbidden_elem_attrs, e, n, m, 0) || in_names(p.forbidden_attrs, n, 0)
-        || in_names(p.forbidden_attrs, m, 0) || prefix_any(p.forbidden_prefixes, n, m, 0) {
+    if (elem_any(p.forbidden_elem_attrs, e, n, m, 0) || in_names(p.forbidden_attrs, n, 0)
+        || in_names(p.forbidden_attrs, m, 0) || prefix_any(p.forbidden_prefixes, n, m, 0)) && !data_allowed(p, n) {
         AttrKind::Forbidden
     } else if is_url {
         AttrKind::Url
@@ -479,10 +480,11 @@ pub open spec fn data_allowed(p: SPolicy, n: Seq<char>) -> bool {
     is_prefix(data_dash(), n) && in_names(p.allow_data, n, 0)
 }
 
-/// `jsBlocked`: in the value of a script attribute that the user has not allowed.
-pub open spec fn js_blocked(p: SPolicy, st: SHtml) -> bool {
+/// `jsBlocked`: in the value of a script attribute. A `data-` attribute the user allows is not one
+/// (`attr_kind`).
+pub open spec fn js_blocked(st: SHtml) -> bool {
     match st {
-        SHtml::Tag(_, _, SPos::Quoted(n, _, AttrKind::Forbidden, _)) => !data_allowed(p, n),
+        SHtml::Tag(_, _, SPos::Quoted(_, _, AttrKind::Forbidden, _)) => true,
         _ => false,
     }
 }
@@ -499,7 +501,7 @@ pub open spec fn extra_forbidden(p: SPolicy, st: SHtml) -> bool {
 
 /// `varAllowed`.
 pub open spec fn var_allowed(p: SPolicy, st: SHtml) -> bool {
-    var_pos(st) && !js_blocked(p, st) && !extra_forbidden(p, st)
+    var_pos(st) && !js_blocked(st) && !extra_forbidden(p, st)
 }
 
 /// `varNext`: after an interpolation at a URL value's start, the value has data.
@@ -755,7 +757,7 @@ pub proof fn lemma_check_of(p: SPolicy, st: SHtml, s: Seq<char>)
 }
 
 pub proof fn lemma_check_of_allowed(p: SPolicy, st: SHtml, s: Seq<char>)
-    requires !extra_forbidden(p, st), !js_blocked(p, st),
+    requires !extra_forbidden(p, st), !js_blocked(st),
     ensures check_ok(p, check_of(st), s) == (var_allowed(p, st) && var_ok(p, st, s)),
 {
 }
@@ -926,7 +928,7 @@ pub open spec fn ann_node_ok(p: SPolicy, st: SHtml, n: SNode, a: Ann) -> bool
 {
     match n {
         SNode::Var(_, _) => match a {
-            Ann::Var(c) => check_view(c) == check_of(st) && !extra_forbidden(p, st) && !js_blocked(p, st),
+            Ann::Var(c) => check_view(c) == check_of(st) && !extra_forbidden(p, st) && !js_blocked(st),
             _ => false,
         },
         SNode::If(_, t, e) => match a {
@@ -1221,8 +1223,9 @@ pub fn attr_kind_exec(p: &Policy, e: &Vec<char>, n: &Vec<char>) -> (r: AttrKind)
     }
     let is_url = in_names_exec(&p.url_attrs, n) || in_names_exec(&p.url_attrs, &m) || part_any_exec(&p.url_parts, &m)
         || xmlns;
-    if elem_any_exec(&p.forbidden_elem_attrs, e, n, &m) || in_names_exec(&p.forbidden_attrs, n)
-        || in_names_exec(&p.forbidden_attrs, &m) || prefix_any_exec(&p.forbidden_prefixes, n, &m) {
+    let js = elem_any_exec(&p.forbidden_elem_attrs, e, n, &m) || in_names_exec(&p.forbidden_attrs, n)
+        || in_names_exec(&p.forbidden_attrs, &m) || prefix_any_exec(&p.forbidden_prefixes, n, &m);
+    if js && !(has_data_dash_exec(n) && in_names_exec(&p.allow_data, n)) {
         AttrKind::Forbidden
     } else if is_url {
         AttrKind::Url
@@ -1827,13 +1830,11 @@ fn has_data_dash_exec(n: &Vec<char>) -> (r: bool)
     }
 }
 
-fn js_blocked_exec(p: &Policy, h: &Html) -> (r: bool)
-    ensures r == js_blocked(policy_view(*p), hview(*h)),
+fn js_blocked_exec(h: &Html) -> (r: bool)
+    ensures r == js_blocked(hview(*h)),
 {
     match h {
-        Html::Tag(_, _, EPos::Quoted(n, _, AttrKind::Forbidden, _)) => {
-            !(has_data_dash_exec(n) && in_names_exec(&p.allow_data, n))
-        }
+        Html::Tag(_, _, EPos::Quoted(_, _, AttrKind::Forbidden, _)) => true,
         _ => false,
     }
 }
@@ -1854,7 +1855,7 @@ fn extra_forbidden_exec(p: &Policy, h: &Html) -> (r: bool)
 fn var_allowed_exec(p: &Policy, h: &Html) -> (r: bool)
     ensures r == var_allowed(policy_view(*p), hview(*h)),
 {
-    var_pos_exec(h) && !js_blocked_exec(p, h) && !extra_forbidden_exec(p, h)
+    var_pos_exec(h) && !js_blocked_exec(h) && !extra_forbidden_exec(p, h)
 }
 
 /// The check of an interpolation standing in `h` (`check_of`).

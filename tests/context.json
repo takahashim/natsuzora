@@ -1,5 +1,5 @@
 {
-  "description": "Output context tests (spec.md 4.7): the context of each interpolation is decided from the template text before evaluation; interpolation in tags, comments, script and style contents, unquoted values and script attributes is a ContextError, and URL and CSS values are checked. The optional forbid field forbids more attributes and the optional allow field reads named data- attributes as plain ones (4.7.7).",
+  "description": "Output context tests (spec.md 4.7): the context of each interpolation is decided from the template text before evaluation; interpolation in tags, comments, script and style contents, unquoted values and script attributes is a ContextError, and URL and CSS values are checked. The optional forbid field forbids more attributes and the optional allow field takes named data- attributes out of the script attributes, and classifies them by the remaining rules (4.7.7).",
   "tests": [
     {
       "name": "text content",
@@ -1139,6 +1139,72 @@
         ]
       },
       "error": "ContextError"
+    },
+    {
+      "name": "allow: a named data- attribute that is also a URL attribute keeps the URL rules",
+      "template": "<a data-onurl=\"{[ x ]}\">",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "allow": {
+        "data": [
+          "data-onurl"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "allow: a named data- attribute that is also a URL attribute takes a relative URL",
+      "template": "<a data-onurl=\"{[ x ]}\">",
+      "data": {
+        "x": "/a"
+      },
+      "allow": {
+        "data": [
+          "data-onurl"
+        ]
+      },
+      "expected": "<a data-onurl=\"/a\">"
+    },
+    {
+      "name": "allow: data-onurl is a script attribute by default",
+      "template": "<a data-onurl=\"{[ x ]}\">",
+      "data": {
+        "x": "/a"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "allow: a named data- attribute of script keeps the URL rules",
+      "template": "<script data-src=\"{[ x ]}\"></script>",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "allow": {
+        "data": [
+          "data-src"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "allow: the URL rules read the template text of a named data- attribute",
+      "template": "<a data-onurl=\"&#x6A;ava{[ x ]}\">",
+      "data": {
+        "x": "script:alert(1)"
+      },
+      "allow": {
+        "data": [
+          "data-onurl"
+        ]
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "allow: the template text of a script attribute is not read as a URL",
+      "template": "<a data-onurl=\"&amp;x\">",
+      "data": {},
+      "expected": "<a data-onurl=\"&amp;x\">"
     },
     {
       "name": "allow: a forbidden attribute stays forbidden",

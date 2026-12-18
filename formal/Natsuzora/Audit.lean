@@ -51,6 +51,9 @@ open Natsuzora
 #print axioms render_xss_safe
 #print axioms render_context_data_independent
 #print axioms render_output_safe
+#print axioms render_trace_sound
+#print axioms render_trace_exists
+#print axioms render_trace_safe
 #print axioms url_scheme_sound
 #print axioms render_provenance
 #print axioms render_provenance_safe

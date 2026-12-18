@@ -133,9 +133,13 @@ def urlAttr (n : List Char) : Bool :=
   (["src", "uri", "url"].map String.toList).any (fun a => hasInfix a m) ||
   "xmlns:".toList.isPrefixOf n
 
-/-- 属性の分類（§4.7.7）。 -/
-def attrKind (e n : List Char) : AttrKind :=
-  if jsAttr e n then .js
+/-- 利用者が JS の属性として扱わないと指定した `data-` 属性（§4.7.7）：名前が `data-` で始まり、`allowedData` にある。 -/
+def dataAllowed (P : Policy) (n : List Char) : Bool :=
+  "data-".toList.isPrefixOf n && inNames P.allowedData n
+
+/-- 属性の分類（§4.7.7）。指定で JS の属性として扱わない `data-` 属性は、2 を飛ばして、3 以降の規則で分類する。 -/
+def attrKind (P : Policy) (e n : List Char) : AttrKind :=
+  if jsAttr e n && !dataAllowed P n then .js
   else if urlAttr n then .url
   else if n == "style".toList || compareName n == "style".toList then .css
   else .plain
@@ -187,7 +191,7 @@ def quoteChar : Quote → Char
   | .sq => '\''
 
 /-- タグの中で、1 文字を読む。`none` は文脈エラー（URL の値の先頭だけで起きる）。 -/
-def tagStep (name : List Char) (isEnd : Bool) : TagPos → Char → Option Html
+def tagStep (P : Policy) (name : List Char) (isEnd : Bool) : TagPos → Char → Option Html
   | .name, c =>
     if isHtmlWs c || c == '/' then some (.tag name isEnd .between)
     else if c == '>' then some (closeTag name isEnd)
@@ -207,8 +211,8 @@ def tagStep (name : List Char) (isEnd : Bool) : TagPos → Char → Option Html
     else some (.tag name isEnd (.attrName [lowerAscii c]))
   | .beforeValue n, c =>
     if isHtmlWs c then some (.tag name isEnd (.beforeValue n))
-    else if c == '"' then some (.tag name isEnd (.quoted n .dq (attrKind name n) (.head [])))
-    else if c == '\'' then some (.tag name isEnd (.quoted n .sq (attrKind name n) (.head [])))
+    else if c == '"' then some (.tag name isEnd (.quoted n .dq (attrKind P name n) (.head [])))
+    else if c == '\'' then some (.tag name isEnd (.quoted n .sq (attrKind P name n) (.head [])))
     else if c == '>' then some (closeTag name isEnd)
     else some (.tag name isEnd .unquoted)
   | .quoted n q k u, c =>
@@ -244,7 +248,7 @@ def commentStep (k : Nat) (c : Char) : Html :=
   | _ => if c == '-' then .comment 3 else .comment 2
 
 /-- テンプレートのテキストの 1 文字を読んだあとの文脈（§4.7.2）。`none` は文脈エラー。 -/
-def htmlStep : Html → Char → Option Html
+def htmlStep (P : Policy) : Html → Char → Option Html
   | .data, c => some (if c == '<' then .tagOpen else .data)
   | .tagOpen, c => some <|
     if isAlpha c then .tag [lowerAscii c] false .name
@@ -263,11 +267,11 @@ def htmlStep : Html → Char → Option Html
   | .comment k, c => some (commentStep k c)
   | .raw name k, c => some (rawStep name k c)
   | .plaintext, _ => some .plaintext
-  | .tag name isEnd pos, c => tagStep name isEnd pos c
+  | .tag name isEnd pos, c => tagStep P name isEnd pos c
 
 /-- テキストを読んだあとの文脈。 -/
-def htmlFeed (st : Html) (s : String) : Option Html :=
-  s.toList.foldlM htmlStep st
+def htmlFeed (P : Policy) (st : Html) (s : String) : Option Html :=
+  s.toList.foldlM (htmlStep P) st
 
 /-- エスケープしたデータを、状態を変えずに置ける状態か（§4.7.5）。引用符で囲んだ属性値は、分類によらず、値の外へ出ない。 -/
 def varPos : Html → Bool
@@ -328,18 +332,14 @@ def extraForbidden (P : Policy) : Html → Bool
       P.forbiddenPrefixes.any (fun a => (lowerName a).isPrefixOf n || (lowerName a).isPrefixOf m)
   | _ => false
 
-/-- 利用者が JS の属性として扱わないと指定した `data-` 属性（§4.7.7）：名前が `data-` で始まり、`allowedData` にある。 -/
-def dataAllowed (P : Policy) (n : List Char) : Bool :=
-  "data-".toList.isPrefixOf n && inNames P.allowedData n
-
-/-- JS の属性の値の中で、指定で許されていないもの（§4.7.5）。 -/
-def jsBlocked (P : Policy) : Html → Bool
-  | .tag _ _ (.quoted n _ .js _) => !dataAllowed P n
+/-- JS の属性の値の中（§4.7.5）。指定で許した `data-` 属性は、分類（`attrKind`）の時点で JS の属性でない。 -/
+def jsBlocked : Html → Bool
+  | .tag _ _ (.quoted _ _ .js _) => true
   | _ => false
 
 /-- 変数展開を書ける（§4.7.5）：書ける位置で、JS の属性（指定で許したものを除く）でも、追加で禁止した属性でもない。 -/
 def varAllowed (P : Policy) (st : Html) : Bool :=
-  varPos st && !jsBlocked P st && !extraForbidden P st
+  varPos st && !jsBlocked st && !extraForbidden P st
 
 /-- 2 つの状態を合わせる（§4.7.3）。 -/
 def joinHtml (a b : Html) : Option Html :=
@@ -359,7 +359,7 @@ mutual
 
   /-- 節点 1 つを読んだあとの文脈（§4.7.1、§4.7.6）。 -/
   def analyzeNode (P : Policy) : Html → Node → Option Html
-    | st, .text s => htmlFeed st s
+    | st, .text s => htmlFeed P st s
     | st, .var _ _ => if varAllowed P st then some (varNext st) else none
     | st, .unsecure _ => if st == .data then some .data else none
     | st, .ifN _ t e => do
@@ -400,14 +400,14 @@ def eraseUrl : Html → Html
   | st => st
 
 /-- 出力の 1 文字を読んだあとの状態。URL の値の位置は追わない。 -/
-def bStep (st : Html) (c : Char) : Html :=
+def bStep (P : Policy) (st : Html) (c : Char) : Html :=
   eraseUrl (match st with
     | .tag name isEnd (.quoted _ q _ _) => if c == quoteChar q then .tag name isEnd .between else st
-    | _ => (htmlStep st c).getD st)
+    | _ => (htmlStep P st c).getD st)
 
 /-- 出力の文字列を読んだあとの状態。 -/
-def bFeed (st : Html) (s : String) : Html :=
-  s.toList.foldl bStep st
+def bFeed (P : Policy) (st : Html) (s : String) : Html :=
+  s.toList.foldl (bStep P) st
 
 /-! ### ブラウザが URL の値から取り出すスキーム（URL の検査の主張用）
 

@@ -2,7 +2,7 @@ import Natsuzora.RenderBytes
 import Natsuzora.Literal
 import Natsuzora.BnfDocProofs
 import Natsuzora.BnfForward
-import Natsuzora.ContextStatements
+import Natsuzora.ContextTrace
 
 /-! 実装と参照仕様（`Spec/`）の一致と、参照仕様の上の主な性質を、主張だけ並べる。
 
@@ -93,7 +93,13 @@ theorem bnf_language_eq (src : String) : BnfValid src ↔ ∃ nodes, Loads src n
 
 属性を経由したスクリプトの実行を防ぐ仕組み（§4.7）の性質。規則は固定で、利用者は、変数展開を書けない属性を足すこと
 だけができる（`P`：追加で禁止する属性）。証明の部品は、`ContextSim.lean`、`ContextUrl.lean`、`ContextValue.lean`、
-`ContextStatements.lean` にあり、ここには主張だけを並べる。
+`ContextStatements.lean`、`ContextTrace.lean` にあり、ここには主張だけを並べる。
+
+安全性の主張は、出力を部品（テキスト、エスケープしたデータ、`unsecure` のデータ）の列として読む。その列は、評価の
+トレース（`RenderSegs`。`ContextTrace.lean` の `EvalSegs` は、`Spec/Eval.lean` の `Eval` の成功する規則と 1 対 1 に
+対応し、テキストの節点を `.text`、変数展開の値（文字列化してエスケープする前）を `.esc`、`unsecure` の値を `.raw` に
+する）でなければならない。トレースは、`render` の出力にちょうど連結し（`render_trace_sound`）、`render` が成功すれば
+存在する（`render_trace_exists`）。安全性は、どのトレースについても成り立つ（`render_trace_safe`）。
 
 この節の定理が保証しないこと：
 - `unsecure` を使うテンプレート（前提 `hj`）。テンプレートの作成者は信頼する（§4.7 の冒頭）。
@@ -102,32 +108,67 @@ theorem bnf_language_eq (src : String) : BnfValid src ↔ ∃ nodes, Loads src n
   数える。
 - テンプレートが自分で書いたスキーム（主張の `browserScheme (leadText r)`）。 -/
 
-/-- 出力の安全性：`unsecure` を使わないテンプレートの描画が成功したとき、出力は、テンプレートのテキストとエスケープした
-データの部品の連結で、次が成り立つ。
+/-- 描画のトレースの部品を連結したものは、`render` の出力である（トレースは、実際の評価を表す）。 -/
+theorem render_trace_sound {src : String} {data : Value} {ps : List (String × String)} {segs : List Seg}
+    (h : RenderSegs P src data ps segs) : render src data ps P = .ok (String.join (segs.map Seg.out)) :=
+  renderSegs_sound h
+
+/-- `render` が成功すれば、その出力を部品に分けた描画のトレースがある。 -/
+theorem render_trace_exists {src : String} {data : Value} {ps : List (String × String)} {out : String}
+    (h : render src data ps P = .ok out) :
+    ∃ segs, RenderSegs P src data ps segs ∧ out = String.join (segs.map Seg.out) :=
+  renderSegs_complete h
+
+/-- 出力の安全性（トレースの上）：`unsecure` を使わないテンプレートの、どの描画のトレースも、テンプレートのテキストと
+エスケープしたデータの部品だけからなり、次が成り立つ。
 - データは、テキスト、不正なコメント、`plaintext`、`script` と `style` 以外の生テキストの先頭、JS の属性（`jsAttr`：
-  `on` で始まる属性、`srcdoc` など、`script` の `src`、`base` の `href`）でも追加で禁止した属性（`extraForbidden P`）でも
-  ない属性の、引用符で囲んだ値にだけ入る（`dataSpots`：出力を先頭から読んで、データの直前の状態）。
+  `on` で始まる属性、`srcdoc` など、`script` の `src`、`base` の `href`。指定で許した `data-` 属性を除く）でも追加で
+  禁止した属性（`extraForbidden P`）でもない属性の、引用符で囲んだ値にだけ入る（`dataSpots`：出力を先頭から読んで、
+  データの直前の状態）。その値の分類は、§4.7.7 の分類（`attrKind P`）で、JS の属性でない。指定で許した `data-` 属性も、
+  URL の属性や `style` の属性の名前に当たれば、その分類になり、次の 2 つの主張の対象になる。
 - 閉じた URL の属性の値（`urlRuns`：テンプレートのテキストとデータの列。値の文字列は `flat r`）のスキームは、`http`、
   `https`、`mailto`、`tel` のどれかか、その値の最初のデータより前のテンプレートのテキスト（`leadText r`）だけで決まる
   もの。
 - `style` 属性の値に入ったデータ（`styleData`）は、ASCII の英数字、空白、`#`、`%`、`.`、`,`、`-`、`_`（`cssChar`）
   だけでできている。 -/
+theorem render_trace_safe {src : String} {data : Value} {ps : List (String × String)} {segs : List Seg}
+    (hps : PartialsSafe ps) (hj : ∀ nodes, Loads src nodes → NoUnsecureNodes nodes)
+    (h : RenderSegs P src data ps segs) :
+      (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧
+      -- (1) データが入る位置
+      (∀ st s, (st, s) ∈ dataSpots P segs →
+        st = .data ∨ st = .bogus ∨ st = .plaintext ∨
+        (∃ name, st = .raw name 0 ∧ name ≠ "script".toList ∧ name ≠ "style".toList) ∨
+        (∃ e i n q k u, st = .tag e i (.quoted n q k u) ∧ k = attrKind P e n ∧ k ≠ .js ∧
+          (jsAttr e n = false ∨ dataAllowed P n = true) ∧ extraForbidden P st = false)) ∧
+      -- (2) URL の属性の値のスキーム
+      (∀ r ∈ urlRuns P segs, ∀ sch, browserScheme (flat r) = some sch →
+        sch ∈ ["http", "https", "mailto", "tel"].map String.toList ∨ browserScheme (leadText r) = some sch) ∧
+      -- (3) `style` 属性の値に入るデータ
+      (∀ s ∈ styleData P segs, ∀ c ∈ s.toList, cssChar c = true) :=
+  have hs := renderSegs_safe hps hj h
+  ⟨hs.1, outputSafe_of_segsOk hs.2⟩
+
+/-- 出力の安全性：`unsecure` を使わないテンプレートの描画が成功したとき、出力は、描画のトレース（`RenderSegs`）の部品の
+連結で、そのトレースについて `render_trace_safe` の主張が成り立つ。 -/
 theorem render_output_safe {src : String} {data : Value} {ps : List (String × String)} {out : String}
     (hps : PartialsSafe ps) (hj : ∀ nodes, Loads src nodes → NoUnsecureNodes nodes)
     (h : render src data ps P = .ok out) :
-    ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
+    ∃ segs : List Seg, RenderSegs P src data ps segs ∧ out = String.join (segs.map Seg.out) ∧
       (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧
       -- (1) データが入る位置
-      (∀ st s, (st, s) ∈ dataSpots segs →
+      (∀ st s, (st, s) ∈ dataSpots P segs →
         st = .data ∨ st = .bogus ∨ st = .plaintext ∨
         (∃ name, st = .raw name 0 ∧ name ≠ "script".toList ∧ name ≠ "style".toList) ∨
-        (∃ e i n q k u, st = .tag e i (.quoted n q k u) ∧ (jsAttr e n = false ∨ dataAllowed P n = true) ∧ extraForbidden P st = false)) ∧
+        (∃ e i n q k u, st = .tag e i (.quoted n q k u) ∧ k = attrKind P e n ∧ k ≠ .js ∧
+          (jsAttr e n = false ∨ dataAllowed P n = true) ∧ extraForbidden P st = false)) ∧
       -- (2) URL の属性の値のスキーム
-      (∀ r ∈ urlRuns segs, ∀ sch, browserScheme (flat r) = some sch →
+      (∀ r ∈ urlRuns P segs, ∀ sch, browserScheme (flat r) = some sch →
         sch ∈ ["http", "https", "mailto", "tel"].map String.toList ∨ browserScheme (leadText r) = some sch) ∧
       -- (3) `style` 属性の値に入るデータ
-      (∀ s ∈ styleData segs, ∀ c ∈ s.toList, cssChar c = true) :=
-  renderOutputSafeT hps hj h
+      (∀ s ∈ styleData P segs, ∀ c ∈ s.toList, cssChar c = true) :=
+  have ⟨segs, ht, ho⟩ := renderSegs_complete h
+  ⟨segs, ht, ho, render_trace_safe hps hj ht⟩
 
 /-- URL の検査の健全性（§4.7.4）：URL の属性の値を、テンプレートのテキスト（`txt`）とデータ（`dat`）の列として、先頭から
 文脈エラーなく読めたとき（`urlRun`。テキストは `urlStep`、データは `varOk` と同じ検査 `urlOk`）、ブラウザがその値から

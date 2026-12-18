@@ -107,8 +107,9 @@ SECTIONS = [
      ['context::event handler, data- prefix', 'context::data attribute as url', 'context::custom url attribute', 'context::xlink href']],
     ['context.policy', '描画の API で、変数展開を書けない属性（名前と接頭辞）を足せる。分類は変えない', '§4.7.7', %w[Policy defaultPolicy extraForbidden inNames],
      ['context::forbid: framework prefix', 'context::forbid: a url attribute keeps the rules for its text', 'context::forbid: names are case-insensitive']],
-    ['context.allow-data', '`data-` で始まる属性は、名前を挙げれば JS の属性として扱わない。`data-` で始まらない名前は効かず、禁止が優先する', '§4.7.7', %w[dataAllowed jsBlocked varAllowed],
-     ['context::allow: data-to named', 'context::allow: only the named attribute', 'context::allow: onclick cannot be named', 'context::allow: a forbidden attribute stays forbidden']]
+    ['context.allow-data', '`data-` で始まる属性は、名前を挙げれば JS の属性として扱わず、残りの規則で分類する。`data-` で始まらない名前は効かず、禁止が優先する', '§4.7.7', %w[dataAllowed attrKind jsBlocked varAllowed],
+     ['context::allow: data-to named', 'context::allow: only the named attribute', 'context::allow: onclick cannot be named', 'context::allow: a forbidden attribute stays forbidden',
+      'context::allow: a named data- attribute that is also a URL attribute keeps the URL rules']]
   ]],
   ['真偽判定と制御構文', [
     ['truthy.table', '偽は `false`、`null`、`0`、`""`、`[]`、`{}`。それ以外（`"0"` を含む）は真', '§3.3', %w[TruthySpec],

@@ -4,30 +4,30 @@ require 'spec_helper'
 
 RSpec.describe Natsuzora::Policy do
   it 'forbids nothing by default' do
-    expect(described_class.default.forbidden_attrs).to eq([])
-    expect(described_class.default.forbidden_prefixes).to eq([])
+    expect(Natsuzora::Policy.default.forbidden_attrs).to eq([])
+    expect(Natsuzora::Policy.default.forbidden_prefixes).to eq([])
   end
 
   it 'lowercases names and prefixes' do
-    policy = described_class.new(forbidden_attrs: ['HX-ON'], forbidden_prefixes: ['X-On:'])
+    policy = Natsuzora::Policy.new(forbidden_attrs: ['HX-ON'], forbidden_prefixes: ['X-On:'])
     expect(policy.forbidden_attrs).to eq(['hx-on'])
     expect(policy.forbidden_prefixes).to eq(['x-on:'])
   end
 
   it 'builds a policy from the forbid field of the shared tests' do
-    policy = described_class.from_forbid('attrs' => ['href'], 'prefixes' => ['x-on:'])
-    expect(policy).to eq(described_class.new(forbidden_attrs: ['href'], forbidden_prefixes: ['x-on:']))
+    policy = Natsuzora::Policy.from_forbid('attrs' => ['href'], 'prefixes' => ['x-on:'])
+    expect(policy).to eq(Natsuzora::Policy.new(forbidden_attrs: ['href'], forbidden_prefixes: ['x-on:']))
   end
 
   it 'forbids interpolation in the attributes it names' do
-    policy = described_class.new(forbidden_prefixes: ['x-on:'])
+    policy = Natsuzora::Policy.new(forbidden_prefixes: ['x-on:'])
     expect { Natsuzora.render('<a x-on:click="{[ f ]}">', { 'f' => 'g' }, policy: policy) }
       .to raise_error(Natsuzora::ContextError)
     expect(Natsuzora.render('<a title="{[ f ]}">', { 'f' => 'g' }, policy: policy)).to eq('<a title="g">')
   end
 
   it 'keeps reading a forbidden URL attribute as a URL' do
-    policy = described_class.new(forbidden_attrs: ['href'])
+    policy = Natsuzora::Policy.new(forbidden_attrs: ['href'])
     expect { Natsuzora.render('<a href="x&amp;y">', {}, policy: policy) }.to raise_error(Natsuzora::ContextError)
   end
 

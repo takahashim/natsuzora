@@ -209,13 +209,10 @@ module Natsuzora
         end
       end
 
-      # In the value of a script attribute that the policy does not allow
-      # (spec.md 4.7.7): a `data-` attribute can be allowed by name.
+      # In the value of a script attribute (spec.md 4.7.7). A `data-`
+      # attribute the policy allows is not one (attr_kind).
       def js_blocked?(state)
-        return false unless state[0] == :tag && state[3][0] == :quoted && state[3][3] == :js
-
-        name = state[3][1]
-        !(name.start_with?('data-') && @policy.allowed_data.include?(name))
+        state[0] == :tag && state[3][0] == :quoted && state[3][3] == :js
       end
 
       # An attribute the user forbids (spec.md 4.7.7). It does not change the
@@ -467,13 +464,19 @@ module Natsuzora
       end
 
       # The kind of an attribute (spec.md 4.7.7): :js, :url, :css or :plain.
+      # A `data-` attribute the policy allows skips the script rule and takes
+      # the remaining ones.
       def attr_kind(element, name)
         names = [name, compare_name(name)]
-        return :js if js?(element, names)
+        return :js if js?(element, names) && !data_allowed?(name)
         return :url if url?(names)
         return :css if names.include?('style')
 
         :plain
+      end
+
+      def data_allowed?(name)
+        name.start_with?('data-') && @policy.allowed_data.include?(name)
       end
 
       def js?(element, names)

@@ -19,12 +19,12 @@ structure VS where
   seen : Bool
 
 /-- テンプレートのテキストの文字 1 つを読む。 -/
-def vChar (v : VS) (c : Char) : VS :=
+def vChar (P : Policy) (v : VS) (c : Char) : VS :=
   match v.st with
   | .tag _ _ (.quoted _ q .url _) =>
-    if c == quoteChar q then ⟨bStep v.st c, [], [], false⟩
-    else ⟨bStep v.st c, v.acc ++ [c], if v.seen then v.lead else v.lead ++ [c], v.seen⟩
-  | _ => ⟨bStep v.st c, [], [], false⟩
+    if c == quoteChar q then ⟨bStep P v.st c, [], [], false⟩
+    else ⟨bStep P v.st c, v.acc ++ [c], if v.seen then v.lead else v.lead ++ [c], v.seen⟩
+  | _ => ⟨bStep P v.st c, [], [], false⟩
 
 /-- エスケープしたデータ（元の文字列 `s`）を読む。状態は変わらない（`bFeed_escape`）。URL の値の中なら、値に足す。 -/
 def vData (v : VS) (s : String) : VS :=
@@ -42,17 +42,17 @@ def VChecks (v : VS) (c : Char) : Prop :=
   | .tag _ _ (.quoted _ q .url _) => (c == quoteChar q) = true → Gp v.acc v.lead
   | _ => True
 
-def charsOk : VS → List Char → Prop
+def charsOk (P : Policy) : VS → List Char → Prop
   | _, [] => True
-  | v, c :: cs => VChecks v c ∧ charsOk (vChar v c) cs
+  | v, c :: cs => VChecks v c ∧ charsOk P (vChar P v c) cs
 
 /-- 部品の列を読む。 -/
-def vSeg (v : VS) : Seg → VS
-  | .text s => s.toList.foldl (vChar) v
+def vSeg (P : Policy) (v : VS) : Seg → VS
+  | .text s => s.toList.foldl (vChar P) v
   | .esc s => vData v s
   | .raw _ => v
 
-def vRun (v : VS) (segs : List Seg) : VS := segs.foldl (vSeg) v
+def vRun (P : Policy) (v : VS) (segs : List Seg) : VS := segs.foldl (vSeg P) v
 
 /-- CSS の値の属性の中に入るデータは、CSS の値の検査（`cssOk`）に通る。 -/
 def CssData (st : Html) (s : String) : Prop :=
@@ -63,7 +63,7 @@ def CssData (st : Html) (s : String) : Prop :=
 /-- 部品の列を読んだとき、データは、変数展開を書ける位置に入り、閉じる URL の値は、どれもスキームについて安全。 -/
 def SegsOk (P : Policy) : VS → List Seg → Prop
   | _, [] => True
-  | v, .text s :: r => charsOk v s.toList ∧ SegsOk P (s.toList.foldl vChar v) r
+  | v, .text s :: r => charsOk P v s.toList ∧ SegsOk P (s.toList.foldl (vChar P) v) r
   | v, .esc s :: r => varAllowed P v.st = true ∧ CssData v.st s ∧ SegsOk P (vData v s) r
   | _, .raw _ :: _ => False
 
@@ -121,7 +121,7 @@ theorem closeTag_ne_tag (name : List Char) (isEnd : Bool) (e : List Char) (i : B
   all_goals simp at h
 
 theorem htmlStep_nontag {st st' : Html} {c : Char}
-    (hn : ∀ name isEnd pos, st ≠ .tag name isEnd pos) (h : htmlStep st c = some st') :
+    (hn : ∀ name isEnd pos, st ≠ .tag name isEnd pos) (h : htmlStep P st c = some st') :
     ∀ e i pos, st' = .tag e i pos → pos = .name ∨ pos = .between := by
   intro e i pos he
   subst he
@@ -163,7 +163,7 @@ theorem betweenStep_ne_tagq (name : List Char) (isEnd : Bool) (c : Char) (e : Li
 
 theorem tagStep_url_target {name : List Char} {isEnd : Bool} {pos : TagPos} {c : Char}
     {e : List Char} {i : Bool} {n : List Char} {q : Quote} {u1 : UrlPos}
-    (h : tagStep name isEnd pos c = some (.tag e i (.quoted n q .url u1))) :
+    (h : tagStep P name isEnd pos c = some (.tag e i (.quoted n q .url u1))) :
     (∃ u0, pos = .quoted n q .url u0 ∧ e = name ∧ i = isEnd) ∨ u1 = .head [] := by
   cases pos with
   | name =>
@@ -204,7 +204,7 @@ theorem tagStep_url_target {name : List Char} {isEnd : Bool} {pos : TagPos} {c :
 
 /-- URL の値の状態に入るのは、URL の値の中からか、値の開始（`.head []`）。 -/
 theorem htmlStep_url_target {st : Html} {c : Char} {e : List Char} {i : Bool} {n : List Char}
-    {q : Quote} {u1 : UrlPos} (h : htmlStep st c = some (.tag e i (.quoted n q .url u1))) :
+    {q : Quote} {u1 : UrlPos} (h : htmlStep P st c = some (.tag e i (.quoted n q .url u1))) :
     (∃ u0, st = .tag e i (.quoted n q .url u0)) ∨ u1 = .head [] := by
   by_cases hn : ∃ name isEnd pos, st = .tag name isEnd pos
   · obtain ⟨name, isEnd, pos, rfl⟩ := hn
@@ -295,7 +295,7 @@ theorem Rel_join_right {a b c : Html} {v : VS} (hr : Rel b v) (h : joinHtml a b 
 
 theorem vChar_nonurl {v : VS} (c : Char)
     (h : ¬ ∃ e i n q u, v.st = .tag e i (.quoted n q .url u)) :
-    vChar v c = ⟨bStep v.st c, [], [], false⟩ := by
+    vChar P v c = ⟨bStep P v.st c, [], [], false⟩ := by
   unfold vChar
   split
   · rename_i e i n q u hv; exact absurd ⟨e, i, n, q, u, hv⟩ h
@@ -341,7 +341,7 @@ theorem Gp_ite {V L : List Char} (h : Gp V L) (seen : Bool) (X : List Char) :
 
 /-- テンプレートのテキストの文字 1 つを読んでも、解析の状態と、出力を読む状態の対応は保たれる。 -/
 theorem vChar_rel {st st' : Html} {v : VS} {c : Char} (hr : Rel st v)
-    (h : htmlStep st c = some st') : VChecks v c ∧ Rel st' (vChar v c) := by
+    (h : htmlStep P st c = some st') : VChecks v c ∧ Rel st' (vChar P v c) := by
   by_cases hq : ∃ e i n q u, st = .tag e i (.quoted n q .url u)
   · obtain ⟨e, i, n, q, u, rfl⟩ := hq
     obtain ⟨hvst, hinv⟩ := Rel_url.mp hr
@@ -352,7 +352,7 @@ theorem vChar_rel {st st' : Html} {v : VS} {c : Char} (hr : Rel st v)
       subst hst'
       refine ⟨?_, ?_⟩
       · simp only [VChecks, hvst]; exact fun _ => UrlInv.gp hinv
-      · have : vChar v c = ⟨.tag e i .between, [], [], false⟩ := by
+      · have : vChar P v c = ⟨.tag e i .between, [], [], false⟩ := by
           simp [vChar, hvst, hc, bStep, eraseUrl]
         rw [this]
         exact (Rel_nonurl (by simp)).mpr ⟨by simp [eraseUrl, kindTracks], rfl, rfl, rfl⟩
@@ -364,10 +364,10 @@ theorem vChar_rel {st st' : Html} {v : VS} {c : Char} (hr : Rel st v)
         rw [hu1] at h
         simp only [Option.map_some, Option.some.injEq] at h
         subst h
-        have hvc : vChar v c = ⟨bStep v.st c, v.acc ++ [c],
+        have hvc : vChar P v c = ⟨bStep P v.st c, v.acc ++ [c],
             if v.seen then v.lead else v.lead ++ [c], v.seen⟩ := by
           simp [vChar, hvst, hc']
-        have hb : bStep v.st c = .tag e i (.quoted n q .url .done) := by
+        have hb : bStep P v.st c = .tag e i (.quoted n q .url .done) := by
           rw [hvst]; have := bStep_sim h0; simpa [eraseUrl, kindTracks] using this
         refine ⟨by simp only [VChecks, hvst]; exact fun hh => absurd hh hc, ?_⟩
         rw [hvc]
@@ -398,7 +398,7 @@ theorem vChar_rel {st st' : Html} {v : VS} {c : Char} (hr : Rel st v)
       rw [h1]; exact eraseUrl_not_urlq hq
     refine ⟨VChecks_nonurl c hvn, ?_⟩
     rw [vChar_nonurl c hvn]
-    have hbs : bStep v.st c = eraseUrl st' := by rw [h1]; exact bStep_sim h
+    have hbs : bStep P v.st c = eraseUrl st' := by rw [h1]; exact bStep_sim h
     by_cases hq' : ∃ e i n q u, st' = .tag e i (.quoted n q .url u)
     · obtain ⟨e, i, n, q, u1, rfl⟩ := hq'
       rcases htmlStep_url_target h with ⟨u0, hu0⟩ | hu1
@@ -409,14 +409,14 @@ theorem vChar_rel {st st' : Html} {v : VS} {c : Char} (hr : Rel st v)
     · exact (Rel_nonurl hq').mpr ⟨hbs, rfl, rfl, rfl⟩
 
 theorem charsOk_feed (l : List Char) : ∀ {st st' : Html} {v : VS},
-    l.foldlM htmlStep st = some st' → Rel st v →
-      charsOk v l ∧ Rel st' (l.foldl (vChar) v) := by
+    l.foldlM (htmlStep P) st = some st' → Rel st v →
+      charsOk P v l ∧ Rel st' (l.foldl (vChar P) v) := by
   induction l with
   | nil => intro st st' v h hr; simp at h; subst h; exact ⟨trivial, hr⟩
   | cons c l ih =>
     intro st st' v h hr
     simp only [List.foldlM_cons] at h
-    cases h1 : htmlStep st c with
+    cases h1 : htmlStep P st c with
     | none => simp [h1] at h
     | some s1 =>
       simp only [h1, Option.bind_some] at h
@@ -480,7 +480,7 @@ theorem extraForbidden_eraseUrl (P : Policy) (st : Html) : extraForbidden P (era
     | _ => rfl
   | _ => rfl
 
-theorem jsBlocked_eraseUrl (P : Policy) (st : Html) : jsBlocked P (eraseUrl st) = jsBlocked P st := by
+theorem jsBlocked_eraseUrl (st : Html) : jsBlocked (eraseUrl st) = jsBlocked st := by
   cases st with
   | tag e i pos =>
     cases pos with
@@ -503,7 +503,7 @@ theorem cssData_of_varOk {st : Html} {s : String} (h : varOk st s = true) :
   | _ => simp [eraseUrl, CssData]
 
 theorem SegsOk_append {P : Policy} : ∀ {s1 s2 : List Seg} {v : VS}, SegsOk P v s1 →
-    SegsOk P (vRun v s1) s2 → SegsOk P v (s1 ++ s2) := by
+    SegsOk P (vRun P v s1) s2 → SegsOk P v (s1 ++ s2) := by
   intro s1
   induction s1 with
   | nil => intro s2 v _ h2; simpa [vRun] using h2
@@ -521,7 +521,7 @@ theorem SegsOk_append {P : Policy} : ∀ {s1 s2 : List Seg} {v : VS}, SegsOk P v
     | raw t => exact absurd h1 (by simp [SegsOk])
 
 theorem vRun_append (v : VS) (s1 s2 : List Seg) :
-    vRun v (s1 ++ s2) = vRun (vRun v s1) s2 := by
+    vRun P v (s1 ++ s2) = vRun P (vRun P v s1) s2 := by
   simp [vRun, List.foldl_append]
 
 /-! ### 解析の結果の分解（合わせ方を含む） -/
@@ -574,159 +574,7 @@ def EndsV (P : Policy) (st : Html) : Judge → Html → Prop
   | .nodes ns, e => analyzeNodes P st ns = some e
   | .each _ body _, e => (∃ a1, analyzeNodes P st body = some a1 ∧ joinHtml st a1 = some st) ∧ e = st
 
-/-- 出力の全体について：`unsecure` を使わないとき、部品の列を、解析の状態と対応する状態から読むと、データは、変数展開を
-書ける位置に入り、閉じる URL の値は、どれもスキームについて安全で、終わりの状態は、解析の終わりの状態に対応する。 -/
-theorem output_values (ps : List (String × String)) (hps : PartialsSafe ps)
-    {stack : List String} {env : Env} {st : Html} {j : Judge} {r : Except Error String}
-    (h : EvalF P ps stack env st j r) :
-    ∀ e, EndsV P st j e → JSafe j → ∀ v, Rel st v → ∀ out, r = .ok out →
-      ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
-        (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧
-        SegsOk P v segs ∧ Rel e (vRun v segs) := by
-  induction h with
-  | @text _ _ st s =>
-    intro e he _ v hv out hr
-    cases hr
-    have hf := analyzeNode_text (show analyzeNode P st (.text s) = some e from he)
-    obtain ⟨h1, h2⟩ := charsOk_feed s.toList (show s.toList.foldlM htmlStep st = some e from hf) hv
-    exact ⟨[.text s], by simp [Seg.out], by simp, by simp [SegsOk, h1], by simpa [vRun, vSeg] using h2⟩
-  | var_unresolved => intro e he hj v hv out hr; cases hr
-  | @var_ok _ _ st _ _ _ s _ _ hp hc =>
-    intro e he _ v hv out hr
-    cases hr
-    obtain ⟨hvp, rfl⟩ := analyzeNode_var (show analyzeNode P st (.var _ _) = some e from he)
-    refine ⟨[.esc s], by simp [Seg.out], by simp, ?_, ?_⟩
-    · simp only [SegsOk, and_true]
-      rw [(Rel_eq_st hv)]; exact ⟨(varAllowed_eraseUrl st).trans hvp, cssData_of_varOk hc⟩
-    · simpa [vRun, vSeg] using vData_rel hv hc
-  | var_context => intro e he hj v hv out hr; cases hr
-  | var_stringify_error => intro e he hj v hv out hr; cases hr
-  | unsecure_unresolved => intro e he hj v hv out hr; cases hr
-  | unsecure_ok => intro e he hj v hv out hr; simp [JSafe, NoUnsecureNode] at hj
-  | unsecure_stringify_error => intro e he hj v hv out hr; cases hr
-  | if_unresolved => intro e he hj v hv out hr; cases hr
-  | @if_then stack env st p t b v r hres ht _ ih =>
-    intro e he hj w hw out hr
-    obtain ⟨a, ha, hb⟩ := analyzeNode_ifN' (show analyzeNode P st (.ifN p t b) = some e from he)
-    obtain ⟨segs, ho, hs, hk, hrel⟩ := ih a ha
-      (by simp only [JSafe, NoUnsecureNode] at hj ⊢; exact hj.1) w hw out hr
-    refine ⟨segs, ho, hs, hk, ?_⟩
-    cases b with
-    | none => exact Rel_join_left hrel hb
-    | some bl => obtain ⟨bb, _, hjn⟩ := hb; exact Rel_join_left hrel hjn
-  | @if_else stack env st p t b' v r hres ht _ ih =>
-    intro e he hj w hw out hr
-    obtain ⟨a, ha, bb, hbb, hjn⟩ := analyzeNode_ifN' (show analyzeNode P st (.ifN p t (some b')) = some e from he)
-    obtain ⟨segs, ho, hs, hk, hrel⟩ := ih bb hbb
-      (by simp only [JSafe, NoUnsecureNode, NoUnsecureOpt] at hj ⊢; exact hj.2) w hw out hr
-    exact ⟨segs, ho, hs, hk, Rel_join_right hrel hjn⟩
-  | @if_empty stack env st p t v hres ht =>
-    intro e he hj w hw out hr
-    cases hr
-    obtain ⟨a, ha, hjn⟩ := analyzeNode_ifN' (show analyzeNode P st (.ifN p t none) = some e from he)
-    exact ⟨[], by simp, by simp, by simp [SegsOk], by simpa [vRun] using Rel_join_right hw hjn⟩
-  | unless_unresolved => intro e he hj v hv out hr; cases hr
-  | @unless_skip stack env st p body v hres ht =>
-    intro e he hj w hw out hr
-    cases hr
-    obtain ⟨a, ha, hjn⟩ := analyzeNode_unlessN' (show analyzeNode P st (.unlessN p body) = some e from he)
-    exact ⟨[], by simp, by simp, by simp [SegsOk], by simpa [vRun] using Rel_join_right hw hjn⟩
-  | @unless_body stack env st p body v r hres ht _ ih =>
-    intro e he hj w hw out hr
-    obtain ⟨a, ha, hjn⟩ := analyzeNode_unlessN' (show analyzeNode P st (.unlessN p body) = some e from he)
-    obtain ⟨segs, ho, hs, hk, hrel⟩ := ih a ha (by simpa [JSafe, NoUnsecureNode] using hj) w hw out hr
-    exact ⟨segs, ho, hs, hk, Rel_join_left hrel hjn⟩
-  | each_unresolved => intro e he hj v hv out hr; cases hr
-  | each_not_array => intro e he hj v hv out hr; cases hr
-  | @each_items stack env st p name body items r hres _ ih =>
-    intro e he hj w hw out hr
-    obtain ⟨a, a1, ha, hja, ha1, hja1, hee⟩ :=
-      analyzeNode_eachN' (show analyzeNode P st (.eachN p name body) = some e from he)
-    have hw1 : Rel (eachEntry P st body) w := Rel_join_left hw hja
-    obtain ⟨segs, ho, hs, hk, hrel⟩ := ih (eachEntry P st body) ⟨⟨a1, ha1, hja1⟩, rfl⟩
-      (by simpa [JSafe, NoUnsecureNode] using hj) w hw1 out hr
-    exact ⟨segs, ho, hs, hk, by rw [hee]; exact hrel⟩
-  | include_cycle => intro e he hj v hv out hr; cases hr
-  | include_missing => intro e he hj v hv out hr; cases hr
-  | include_syntax => intro e he hj v hv out hr; cases hr
-  | include_args_error => intro e he hj v hv out hr; cases hr
-  | include_context => intro e he hj v hv out hr; cases hr
-  | @include_ok stack env st name args src body bound r hc hl hb hk ha hr' ih =>
-    intro e he hj w hw out hr
-    obtain ⟨rfl, rfl⟩ := analyzeNode_includeN (show analyzeNode P st (.includeN name args) = some e from he)
-    have hk' : analyzeNodes P .data body = some .data := by simpa [partialOk] using hk
-    have hsafe : JSafe (.nodes body) := by
-      simpa [JSafe] using hps name src body (lookup_mem_pair ps name src hl) hb
-    exact ih .data hk' hsafe w hw out hr
-  | @nodes_nil stack env st =>
-    intro e he _ w hw out hr
-    cases hr
-    have : st = e := by simpa [EndsV, analyzeNodes] using he
-    subst this
-    exact ⟨[], by simp, by simp, by simp [SegsOk], by simpa [vRun] using hw⟩
-  | @nodes_cons_ok stack env st n ns a b _ _ ih1 ih2 =>
-    intro e he hj w hw out hr
-    cases hr
-    obtain ⟨m, hm, hrest⟩ := analyzeNodes_cons (show analyzeNodes P st (n :: ns) = some e from he)
-    have hj' : JSafe (.node n) ∧ JSafe (.nodes ns) := by simpa only [JSafe, NoUnsecureNodes] using hj
-    obtain ⟨s1, o1, t1, k1, r1⟩ := ih1 m hm hj'.1 w hw a rfl
-    rw [afterNode_eq hm] at ih2
-    obtain ⟨s2, o2, t2, k2, r2⟩ := ih2 e hrest hj'.2 (vRun w s1) r1 b rfl
-    refine ⟨s1 ++ s2, by rw [join_segs_append, ← o1, ← o2], ?_, SegsOk_append k1 k2, ?_⟩
-    · intro seg hseg
-      rcases List.mem_append.mp hseg with hs | hs
-      · exact t1 seg hs
-      · exact t2 seg hs
-    · rw [vRun_append]; exact r2
-  | nodes_cons_head_error => intro e he hj v hv out hr; cases hr
-  | nodes_cons_tail_error => intro e he hj v hv out hr; cases hr
-  | @each_nil stack env st name body =>
-    intro e he _ w hw out hr
-    cases hr
-    exact ⟨[], by simp, by simp, by simp [SegsOk], by simpa [vRun, he.2] using hw⟩
-  | each_shadow => intro e he hj v hv out hr; cases hr
-  | @each_cons_ok stack env st name body it its a b hb _ _ ih1 ih2 =>
-    intro e he hj w hw out hr
-    cases hr
-    obtain ⟨⟨a1, ha1, hja1⟩, hee⟩ := he
-    have hj' : JSafe (.nodes body) := by simpa [JSafe] using hj
-    obtain ⟨s1, o1, t1, k1, r1⟩ := ih1 a1 ha1 hj' w hw a rfl
-    have r1' : Rel st (vRun w s1) := Rel_join_right r1 hja1
-    obtain ⟨s2, o2, t2, k2, r2⟩ := ih2 e ⟨⟨a1, ha1, hja1⟩, hee⟩ hj (vRun w s1) r1' b rfl
-    refine ⟨s1 ++ s2, by rw [join_segs_append, ← o1, ← o2], ?_, SegsOk_append k1 k2, ?_⟩
-    · intro seg hseg
-      rcases List.mem_append.mp hseg with hs | hs
-      · exact t1 seg hs
-      · exact t2 seg hs
-    · rw [vRun_append]; exact r2
-  | each_cons_head_error => intro e he hj v hv out hr; cases hr
-  | each_cons_tail_error => intro e he hj v hv out hr; cases hr
-
 /-- 出力を読み始める状態：テキストの中。 -/
 def VS.start : VS := ⟨.data, [], [], false⟩
-
-/-- `render` が成功したとき（`unsecure` を使わないテンプレート）、出力は、テキストとエスケープしたデータの部品の連結で、
-先頭から読むと、データは、どれも、変数展開を書ける位置に入り、閉じる URL の値は、どれも、ブラウザが取り出すスキームが、
-方針の許すものか、その値の最初のデータより前のテンプレートのテキストだけで決まるものである。 -/
-theorem renderOutputSafe {src : String} {data : Value} {ps : List (String × String)} {out : String}
-    (hps : PartialsSafe ps) (hj : ∀ nodes, Loads src nodes → NoUnsecureNodes nodes)
-    (h : render src data ps P = .ok out) :
-    ∃ segs : List Seg, out = String.join (segs.map Seg.out) ∧
-      (∀ seg ∈ segs, (∃ s, seg = .text s) ∨ ∃ s, seg = .esc s) ∧ SegsOk P VS.start segs := by
-  have hspec := (render_iff_I src data ps P (.ok out)).mp h
-  generalize ho : Outcome.ok out = o at hspec
-  cases hspec with
-  | reject => cases ho
-  | context => cases ho
-  | bad_data => cases ho
-  | run nodes kvs r hl hk hd hv he =>
-    obtain ⟨e, he'⟩ := Option.isSome_iff_exists.mp hk
-    cases r with
-    | error _ => cases ho
-    | ok o' =>
-      simp only [toOutcome, Outcome.ok.injEq] at ho
-      obtain ⟨segs, ho2, ht, hs, _⟩ := output_values ps hps (eval_backward he) e he'
-        (by simpa [JSafe] using hj nodes hl) VS.start ⟨rfl, rfl, rfl, rfl⟩ o' rfl
-      exact ⟨segs, ho ▸ ho2, ht, hs⟩
 
 end Natsuzora

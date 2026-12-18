@@ -38,7 +38,10 @@ attributes that are not script attributes: `data-to`, `data-from`, `data-by`,
 is compared without `data-`, unless the policy names them (Rust:
 `Policy::default().allow_data_attr("data-to")`; Ruby: `allowed_data:
 ['data-to']`). Only `data-` names have an effect, so `onclick`, `srcdoc` and
-`script src` cannot be named, and a forbidden attribute stays forbidden.
+`script src` cannot be named, and a forbidden attribute stays forbidden. A
+named attribute is classified by the remaining rules, so one whose name is
+also a URL attribute's (`data-onurl`, `data-src` on `script`) keeps the URL
+checks.
 
 **A context error says why.** The message names the attribute or the place
 (inside `<script>`, a comment, an unquoted value, the branches of a block that
