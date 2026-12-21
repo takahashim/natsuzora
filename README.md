@@ -6,6 +6,7 @@ Natsuzora（なつぞら）は、表示専用のミニマルなテンプレー�
 
 - ロジック最小限で決定的評価（同じ入力なら常に同じ出力）
 - デフォルトでHTMLエスケープ（`{[!unsecure ... ]}` のみ非エスケープ）
+- 変数展開を書いた位置をHTMLとして検査し、エスケープでは守れない位置（`onclick`、`javascript:` のURLなど）への出力をエラーにする
 - 副作用・外部参照なし（DB/HTTP/乱数/現在時刻などを使わない）
 - Rust実装とRuby実装を提供
 
@@ -39,6 +40,38 @@ Natsuzora（なつぞら）は、表示専用のミニマルなテンプレー�
 {[-#each items as item-]}
 <li>{[ item ]}</li>
 {[-/each-]}
+```
+
+## 出力の文脈の検査
+
+信頼できないデータによるスクリプトの自由な実行を防ぐため、描画の前にテンプレートのテキストをHTMLとして読み、データでスクリプトが実行できる位置に書いた変数展開をエラーにします。
+
+```ntzr
+<a href="/items/{[ id ]}">{[ title ]}</a>  <!-- 書ける -->
+<a href="{[ url ]}">                       <!-- 書ける。値が javascript: などで始まれば文脈エラー -->
+<div style="width: {[ pct ]}%">            <!-- 書ける。値に使える文字は限られる -->
+<button data-id="{[ id ]}">                <!-- 書ける。スクリプトに渡すデータは data- 属性に入れる -->
+
+<a onclick="{[ code ]}">                   <!-- コンテキストエラー -->
+<input value={[ v ]}>                      <!-- コンテキストエラー（引用符で囲まない属性値） -->
+<script>var v = "{[ v ]}";</script>        <!-- コンテキストエラー -->
+```
+
+エラーの検出は2種類あります。
+
+- **テンプレートだけで決まるエラー** タグの中で引用符の外、`on...` の属性、`srcdoc`、`script` の `src`、`base` の `href`、`script` と `style` の中身、HTMLのコメントの中に書いた変数展開は、データによらずエラーになります。評価されない分岐の中でも検出します。
+- **描画の時に値を見るエラー** URLの属性（`href`、`src`、`action` など）の先頭に置いた値は、相対URLか、`http`、`https`、`mailto`、`tel` のスキームでなければなりません。`style` 属性に入れる値は、ASCIIの英数字、空白、`#`、`%`、`.`、`,`、`-`、`_` だけでできていなければなりません。
+
+`Policy` でルールを追加できます。変数展開を許さない属性の追加（クライアント側のフレームワークが評価する `x-on:` など）、名前がスクリプトの属性と重なる `data-` 属性（`data-to` など）を明示的に禁止します。
+
+```rust
+let policy = natsuzora::Policy::default().forbid_prefix("x-on:");
+let page = natsuzora::Template::parse_with_policy(source, &policy)?;
+```
+
+```ruby
+policy = Natsuzora::Policy.new(forbidden_prefixes: ['x-on:'])
+Natsuzora.render(source, data, policy: policy)
 ```
 
 ## ディレクトリ構成
