@@ -499,6 +499,30 @@
         "x": "t"
       },
       "error": "ContextError"
+    },
+    {
+      "name": "§4.7 noscript content",
+      "template": "<noscript>{[ x ]}</noscript>",
+      "data": {
+        "x": "<b>"
+      },
+      "expected": "<noscript>&lt;b&gt;</noscript>"
+    },
+    {
+      "name": "§4.7 unquoted attribute in noscript",
+      "template": "<noscript><img src={[ x ]}></noscript>",
+      "data": {
+        "x": "a"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "§4.7 javascript url in noscript",
+      "template": "<noscript><iframe src=\"{[ x ]}\"></iframe></noscript>",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "error": "ContextError"
     }
   ]
 }

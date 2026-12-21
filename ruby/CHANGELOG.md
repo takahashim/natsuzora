@@ -10,7 +10,8 @@
   and `unsecure` or `include` outside text, it is an error whatever the data.
   A value at the head of a URL attribute must be relative or use `http`,
   `https`, `mailto` or `tel`; a value in `style` may hold only ASCII letters
-  and digits, space and `# % . , - _`. The rules are fixed.
+  and digits, space and `# % . , - _`. Tags inside `noscript` are checked like
+  any other (its contents are not read as raw text). The rules are fixed.
 - A `ContextError` says why: the attribute or the place, and for a refused URL or
   `style` value only the scheme or the one rejected character.
 - `allowed_data:` of `Natsuzora::Policy` names `data-` attributes (`data-to`,

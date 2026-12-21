@@ -480,6 +480,30 @@ example : render "<title>a<{[ x ]}/title>" (.obj [("x", .str "")]) [] = .error .
 example : render "<textarea></tex {[ x ]}</textarea>" (.obj [("x", .str "a")]) [] = .ok "<textarea></tex a</textarea>" := by
   render_stage [Natsuzora.Node.text "<textarea></tex ", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</textarea>"]
 
+/-- noscript content -/
+example : render "<noscript>{[ x ]}</noscript>" (.obj [("x", .str "</noscript><b>")]) [] = .ok "<noscript>&lt;/noscript&gt;&lt;b&gt;</noscript>" := by
+  render_stage [Natsuzora.Node.text "<noscript>", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</noscript>"]
+
+/-- noscript is not raw text: unquoted attribute -/
+example : render "<noscript><img src={[ x ]}></noscript>" (.obj [("x", .str "a")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<noscript><img src=", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "></noscript>"]
+
+/-- noscript is not raw text: javascript url -/
+example : render "<noscript><iframe src=\"{[ x ]}\"></iframe></noscript>" (.obj [("x", .str "javascript:alert(1)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<noscript><iframe src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></iframe></noscript>"]
+
+/-- noscript is not raw text: event handler -/
+example : render "<NoScript><a onclick=\"{[ x ]}\">a</a></NoScript>" (.obj [("x", .str "f()")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<NoScript><a onclick=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">a</a></NoScript>"]
+
+/-- noscript is not raw text: checked url -/
+example : render "<noscript><img src=\"{[ x ]}\" alt=\"{[ y ]}\"></noscript>" (.obj [("x", .str "https://example.com/p.gif"), ("y", .str "a\"b")]) [] = .ok "<noscript><img src=\"https://example.com/p.gif\" alt=\"a&quot;b\"></noscript>" := by
+  render_stage [Natsuzora.Node.text "<noscript><img src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\" alt=\"", Natsuzora.Node.var ["y"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></noscript>"]
+
+/-- raw text in noscript -/
+example : render "<noscript><textarea>{[ x ]}</textarea></noscript>{[ x ]}" (.obj [("x", .str "<")]) [] = .ok "<noscript><textarea>&lt;</textarea></noscript>&lt;" := by
+  render_stage [Natsuzora.Node.text "<noscript><textarea>", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</textarea></noscript>", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none)]
+
 /-- branch inside a url, after a slash or at the head -/
 example : render "<a href=\"{[#if c]}/{[/if]}{[ x ]}\">" (.obj [("c", .bool false), ("x", .str "http://x")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<a href=\"", Natsuzora.Node.ifN ["c"] [Natsuzora.Node.text "/"] none, Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\">"]

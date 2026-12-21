@@ -256,4 +256,16 @@ example : render "<svg><a xlink:href=\"{[ x ]}\">" (.obj [("x", .str "javascript
 example : render "<a title=\"{[!unsecure x ]}\">" (.obj [("x", .str "t")]) [] = .error .context := by
   render_stage [Natsuzora.Node.text "<a title=\"", Natsuzora.Node.unsecure ["x"], Natsuzora.Node.text "\">"]
 
+/-- §4.7 noscript content -/
+example : render "<noscript>{[ x ]}</noscript>" (.obj [("x", .str "<b>")]) [] = .ok "<noscript>&lt;b&gt;</noscript>" := by
+  render_stage [Natsuzora.Node.text "<noscript>", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "</noscript>"]
+
+/-- §4.7 unquoted attribute in noscript -/
+example : render "<noscript><img src={[ x ]}></noscript>" (.obj [("x", .str "a")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<noscript><img src=", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "></noscript>"]
+
+/-- §4.7 javascript url in noscript -/
+example : render "<noscript><iframe src=\"{[ x ]}\"></iframe></noscript>" (.obj [("x", .str "javascript:alert(1)")]) [] = .error .context := by
+  render_stage [Natsuzora.Node.text "<noscript><iframe src=\"", Natsuzora.Node.var ["x"] (Natsuzora.Modifier.none), Natsuzora.Node.text "\"></iframe></noscript>"]
+
 end Natsuzora
