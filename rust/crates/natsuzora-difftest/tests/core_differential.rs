@@ -194,6 +194,8 @@ fn enumerate_against_lean(pieces: &[&str], max: u32) -> (u64, u64) {
                 data: data.clone(),
                 partials: Default::default(),
                 partials_hex: Default::default(),
+                forbid: None,
+                allow: None,
             };
             let Some(lean) = run_lean(&case) else {
                 eprintln!("no Lean worker (NATSUZORA_DIFFTEST_LEAN_CMD): nothing compared");
@@ -253,4 +255,28 @@ fn every_short_run_of_tag_pieces_agrees_with_lean() {
     ];
     let (seen, accepted) = enumerate_against_lean(&pieces, max);
     eprintln!("{seen} runs of pieces compared with Lean, {accepted} read as templates");
+}
+
+/// The generated cases reach the output context's checks (spec 4.7): some
+/// are refused for where an interpolation is, and some pass through an
+/// attribute value.
+#[test]
+fn generated_cases_reach_context_errors() {
+    use proptest::strategy::{Strategy, ValueTree};
+    use proptest::test_runner::TestRunner;
+
+    let mut runner = TestRunner::deterministic();
+    let strategy = test_case();
+    let (mut context, mut in_attr_ok) = (0, 0);
+    for _ in 0..2000 {
+        let case = strategy.new_tree(&mut runner).unwrap().current();
+        match run_core(&case) {
+            natsuzora_difftest::Outcome::Error(e) if e == "ContextError" => context += 1,
+            natsuzora_difftest::Outcome::Output(out) if out.contains("=\"") => in_attr_ok += 1,
+            _ => {}
+        }
+    }
+    eprintln!("context errors: {context}, rendered with an attribute: {in_attr_ok}");
+    assert!(context >= 10, "{context}");
+    assert!(in_attr_ok >= 20, "{in_attr_ok}");
 }

@@ -10,6 +10,7 @@ use crate::api::render_prepared_detailed;
 #[cfg(verus_only)]
 use crate::data::*;
 use crate::eval::*;
+use crate::html::*;
 use crate::types::*;
 #[cfg(verus_only)]
 use crate::proofs::xss::*;
@@ -83,7 +84,7 @@ pub fn audit_nodes(ns: &Nodes) -> (r: bool)
 
 /// The first partial that parses and has `unsecure` output, if there is one.
 /// `None` is `partials_safe`.
-pub fn first_unsafe_partial(ps: &Vec<(&str, Option<&Nodes>)>) -> (r: Option<usize>)
+pub fn first_unsafe_partial(ps: &Vec<PartialRef>) -> (r: Option<usize>)
     ensures
         r is None <==> partials_safe(pview(ps@)),
         r is Some ==> r->Some_0 < ps@.len(),
@@ -98,7 +99,7 @@ pub fn first_unsafe_partial(ps: &Vec<(&str, Option<&Nodes>)>) -> (r: Option<usiz
             },
         decreases ps@.len() - k,
     {
-        if let Some(n) = ps[k].1 {
+        if let Some((n, _)) = ps[k].1 {
             if !audit_nodes(n) {
                 proof {
                     let v = pview(ps@);
@@ -146,9 +147,14 @@ pub open spec fn specials_from_text(out: Seq<char>, nodes: SNodes, ps: Seq<(Seq<
 /// or in a partial.
 pub fn render_checked<'a>(
     nodes: &'a Nodes,
+    anns: &'a Vec<Ann>,
     data: &'a Value<'a>,
-    prepared: &Vec<(&'a str, Option<&'a Nodes>)>,
+    prepared: &Vec<PartialRef<'a>>,
+    policy: &Policy,
 ) -> (r: Result<String, Checked<'a>>)
+    requires
+        partials_ok(policy_view(*policy), prepared@),
+        ann_list_ok(policy_view(*policy), SHtml::Data, view_nodes(*nodes), anns@, 0),
     ensures
         match r {
             Ok(s) => no_unsecure_nodes(view_nodes(*nodes))
@@ -165,17 +171,17 @@ pub fn render_checked<'a>(
     if let Some(k) = first_unsafe_partial(prepared) {
         return Err(Checked::Unsecure(Some(k)));
     }
-    match render_prepared_detailed(nodes, data, prepared) {
+    match render_prepared_detailed(nodes, anns, data, prepared, policy) {
         Ok(s) => {
             proof {
                 // Rendered: the data was fine, and the string is the evaluation's.
-                let env = start_env(root_of(*data), pview(prepared@));
+                let env = start_env(root_of(*data), pview(prepared@), policy_view(*policy));
                 assert(root_ok(*data));
-                let out = eval_nodes(env, view_nodes(*nodes));
+                let out = eval_nodes(env, SHtml::Data, view_nodes(*nodes));
                 assert(out == Ok::<Seq<char>, Error>(s@));
                 assert forall|c: char| is_special(c) && s@.contains(c)
                     implies nodes_has_char(view_nodes(*nodes), c) || partials_have_char(pview(prepared@), c) by {
-                    xss_nodes(env, view_nodes(*nodes), c);
+                    xss_nodes(env, SHtml::Data, view_nodes(*nodes), c);
                 }
             }
             Ok(s)

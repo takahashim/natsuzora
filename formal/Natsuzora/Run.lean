@@ -14,9 +14,10 @@ def partialSource (bs : List Nat) : String :=
   | none => "{["
 
 /-- バイト列の入力の描画。 -/
-def renderBytes (bs : List Nat) (data : Value) (pbs : List (String × List Nat)) : Outcome :=
+def renderBytes (bs : List Nat) (data : Value) (pbs : List (String × List Nat))
+    (P : Policy := defaultPolicy) : Outcome :=
   match decodeUtf8 bs with
   | none => .error .parse
-  | some cs => render (String.ofList cs) data (pbs.map fun (k, b) => (k, partialSource b))
+  | some cs => render (String.ofList cs) data (pbs.map fun (k, b) => (k, partialSource b)) P
 
 end Natsuzora

@@ -92,18 +92,18 @@ mut 'escape.html', 'Natsuzora/Eval.lean', %q(| '\'' => "&#39;"), %q(| '\'' => "'
 mut 'escape.html', 'Natsuzora/Eval.lean', %q(| '&' => "&amp;"), %q(| '&' => "&"), '`&` をエスケープしない'
 mut 'unsecure.raw', 'Natsuzora/Eval.lean', '| .unsecure p => do (← env.resolve p).stringify',
     '| .unsecure p => do escape <$> (← env.resolve p).stringify', '`unsecure` もエスケープする'
-mut 'unsecure.no-raw-data', 'Natsuzora/Eval.lean', '| .var p m => do escape <$> (stringifyWith m (← env.resolve p))',
-    '| .var p m => do (stringifyWith m (← env.resolve p))', '変数展開をエスケープしない'
+mut 'unsecure.no-raw-data', 'Natsuzora/Eval.lean', 'if varAllowed P st && varOk st s then pure (escape s) else throw .context',
+    'if varAllowed P st && varOk st s then pure s else throw .context', '変数展開をエスケープしない'
 
 # --- 真偽判定と制御構文 ---
 mut 'truthy.table', 'Natsuzora/Value.lean', '| .str s => !s.isEmpty', '| .str s => !s.isEmpty && s != "0"', '文字列 "0" を偽にする'
 mut 'truthy.table', 'Natsuzora/Value.lean', '| .int i => i != 0', '| .int i => true', '整数 0 を真にする'
-mut 'if.branch', 'Natsuzora/Eval.lean', '| some b => renderNodes inc env b', '| some b => pure ""', 'else 節を評価しない'
-mut 'unless.body', 'Natsuzora/Eval.lean', 'if (← env.resolve p).truthy then pure "" else renderNodes inc env body',
-    'if (← env.resolve p).truthy then renderNodes inc env body else pure ""', 'unless の向きを逆にする'
-mut 'each.array-only', 'Natsuzora/Eval.lean', "pure (String.join outs)\n      | _ => throw .type", "pure (String.join outs)\n      | _ => pure \"\"",
+mut 'if.branch', 'Natsuzora/Eval.lean', '| some b => renderNodes P inc env st b', '| some b => pure ""', 'else 節を評価しない'
+mut 'unless.body', 'Natsuzora/Eval.lean', 'if (← env.resolve p).truthy then pure "" else renderNodes P inc env st body',
+    'if (← env.resolve p).truthy then renderNodes P inc env st body else pure ""', 'unless の向きを逆にする'
+mut 'each.array-only', 'Natsuzora/Eval.lean', "env name items\n      | _ => throw .type", "env name items\n      | _ => pure \"\"",
     '配列でない値を黙って空にする'
-mut 'each.order', 'Natsuzora/Eval.lean', 'let outs ← items.mapM fun it => do', 'let outs ← items.reverse.mapM fun it => do', '反復の順を逆にする'
+mut 'each.order', 'Natsuzora/Eval.lean', "env name items\n", "env name items.reverse\n", '反復の順を逆にする'
 mut 'each.shadowing', 'Natsuzora/Eval.lean', 'if env.binds name then throw .shadowing', 'if false then throw .shadowing',
     'シャドーイングを検査しない'
 mut 'each.shadowing', 'Natsuzora/Eval.lean', '(assoc name env.root).isSome || env.scopes.any', 'false || env.scopes.any',
@@ -132,8 +132,8 @@ mut 'include.missing', 'Natsuzora/Eval.lean', 'let some src := partials.lookup n
     'let some src := partials.lookup name | pure ""', 'パーシャルがなくても空にする'
 mut 'include.syntax-at-eval', 'Natsuzora/Eval.lean', 'let some body := parse items | throw .parse', 'let some body := parse items | pure ""',
     'パーシャルの構文エラーを黙って空にする'
-mut 'include.lazy', 'Natsuzora/Eval.lean', 'else match renderLevel partials (partials.length + 1) [] { root := kvs } nodes with',
-    'else if partials.any (fun p => match tokenize p.2 with | .error _ => true | .ok t => (parse (applyTrim t)).isNone) then .error .parse else match renderLevel partials (partials.length + 1) [] { root := kvs } nodes with',
+mut 'include.lazy', 'Natsuzora/Eval.lean', 'else match renderLevel P partials (partials.length + 1) [] { root := kvs } .data nodes with',
+    'else if partials.any (fun p => match tokenize p.2 with | .error _ => true | .ok t => (parse (applyTrim t)).isNone) then .error .parse else match renderLevel P partials (partials.length + 1) [] { root := kvs } .data nodes with',
     '評価しない分岐のパーシャルまで、先に解析する'
 mut 'include.invalid-utf8-partial', 'Natsuzora/Run.lean', '| none => "{["', '| none => ""', '無効な UTF-8 のパーシャルを空にする'
 mut 'include.eval-order', 'Natsuzora/Eval.lean',
@@ -155,8 +155,90 @@ mut 'error.order', 'Natsuzora/Eval.lean',
     "  match tokenize source with\n  | .error e => .error e\n  | .ok toks =>\n    match parse (applyTrim toks) with\n    | none => .error .parse\n    | some nodes =>",
     "  if !data.validRoot then .error .type else\n  match tokenize source with\n  | .error e => .error e\n  | .ok toks =>\n    match parse (applyTrim toks) with\n    | none => .error .parse\n    | some nodes =>",
     '入力データの検査を、構文解析より先にする'
-mut 'error.node-order', 'Natsuzora/Eval.lean', "      let a ← renderNode inc env n\n      let b ← renderNodes inc env ns",
-    "      let b ← renderNodes inc env ns\n      let a ← renderNode inc env n", '節点の列の後ろを先に評価する'
+mut 'error.node-order', 'Natsuzora/Eval.lean', "      let a ← renderNode P inc env st n\n      let b ← renderNodes P inc env (afterNode P st n) ns",
+    "      let b ← renderNodes P inc env (afterNode P st n) ns\n      let a ← renderNode P inc env st n", '節点の列の後ろを先に評価する'
+
+# --- 出力の文脈 ---
+mut 'context.track', 'Natsuzora/Eval.lean', "let b ← renderNodes P inc env (afterNode P st n) ns",
+    "let b ← renderNodes P inc env st ns", '次の節点を、前の節点を読む前の文脈で評価する'
+mut 'context.track', 'Natsuzora/Spec/Html.lean', "  | st, .text s => htmlFeed P st s",
+    "  | st, .text _ => some st", 'テキストを読まない'
+mut 'context.branch', 'Natsuzora/Spec/Html.lean', "      | none => some st\n      joinHtml a b",
+    "      | none => some a\n      joinHtml a b", '`else` のない `if` で、then の終わりだけを見る'
+mut 'context.branch', 'Natsuzora/Spec/Html.lean', "  | st, .unlessN _ body => do joinHtml (← analyzeNodes P st body) st",
+    "  | st, .unlessN _ body => analyzeNodes P st body", '`unless` の終わりを合わせない'
+mut 'context.each', 'Natsuzora/Spec/Html.lean', "      if s2 == s1 then some s1 else none",
+    "      some s1", '`each` の本体が S1 に戻らなくてもよい',
+    survives: '`joinHtml` が成り立つのは、同じ状態か、同じ URL の値の中の位置どうしで、合流の結果は S1 そのものか、データのあと（それ以上動かない）になる。S1 から本体を読んで合流できれば、S2 は S1 に等しい（等価）'
+mut 'context.each', 'Natsuzora/Eval.lean', "renderNodes P inc e (eachEntry P st body) body",
+    "renderNodes P inc e st body", '`each` の本体を S1 でなく前の状態で評価する'
+mut 'context.static', 'Natsuzora/Eval.lean', "if (analyzeNodes P .data nodes).isNone then .error .context else",
+    "if false then .error .context else", '評価の前に文脈を解析しない'
+mut 'context.states', 'Natsuzora/Spec/Html.lean', "  | .data, c => some (if c == '<' then .tagOpen else .data)",
+    "  | .data, _ => some .data", 'テキストの `<` でタグを始めない'
+mut 'context.states', 'Natsuzora/Spec/Html.lean', "  | .bogus, c => some (if c == '>' then .data else .bogus)",
+    "  | .bogus, _ => some .bogus", '`<!DOCTYPE` などが閉じない'
+mut 'context.states', 'Natsuzora/Spec/Html.lean', "  | 4 => if c == '>' then .data else if c == '!' then .comment 5",
+    "  | 4 => if c == '>' then .comment 2 else if c == '!' then .comment 5", 'コメントが `-->` で閉じない'
+mut 'context.raw-text', 'Natsuzora/Spec/Html.lean', "[\"script\", \"style\", \"textarea\",",
+    "[\"style\", \"textarea\",", '`script` の中身をタグとして読む'
+mut 'context.raw-text', 'Natsuzora/Spec/Html.lean', "if lowerAscii c == pat.getD k ' '",
+    "if c == pat.getD k ' '", '生テキストの終了タグの大文字と小文字を区別する'
+mut 'context.join', 'Natsuzora/Spec/Html.lean', "        some (.tag e i (.quoted n q k .afterData))",
+    "        some a", 'URL の値の中の違う位置を、片方の位置に合わせる'
+mut 'context.url-prefix', 'Natsuzora/Spec/Html.lean', "      else if c == '&' then none\n      else some (.head (p ++ [lowerAscii c]))",
+    "      else some (.head (p ++ [lowerAscii c]))", '値の先頭の `&` を許す'
+mut 'context.url-prefix', 'Natsuzora/Spec/Html.lean', "      else if c == ':' || c == '&' then none\n      else some .afterData",
+    "      else if c == '&' then none\n      else some .afterData", 'データのあとの `:` を許す'
+mut 'context.url-prefix', 'Natsuzora/Spec/Html.lean', "  | .tag e i (.quoted n q .url (.head _)) => .tag e i (.quoted n q .url .afterData)",
+    "  | .tag e i (.quoted n q .url (.head p)) => .tag e i (.quoted n q .url (.head p))", '変数展開のあとも、接頭辞を持つ値の先頭のままにする'
+mut 'context.url', 'Natsuzora/Spec/Html.lean', "    | some _ => schemeOk (t.takeWhile fun c => !isUrlStop c)\n    | none => false",
+    "    | some _ => schemeOk (t.takeWhile fun c => !isUrlStop c)\n    | none => true", 'データのあとの `:` を許す'
+mut 'context.url', 'Natsuzora/Spec/Html.lean', "  let v := lowerName (s.toList.filter fun c => !isTabOrNewline c)",
+    "  let v := lowerName s.toList", '値のタブと改行を除かない'
+mut 'context.var', 'Natsuzora/Eval.lean', "| .var p m => do ctxCheck P st (← stringifyWith m (← env.resolve p))",
+    "| .var p m => do pure (escape (← stringifyWith m (← env.resolve p)))", '変数展開を検査しない'
+mut 'context.var', 'Natsuzora/Spec/Html.lean', "  | .raw name k => k == 0 && name != \"script\".toList && name != \"style\".toList",
+    "  | .raw name k => k == 0 && name != \"style\".toList", '`script` の中身に変数展開を許す'
+mut 'context.var', 'Natsuzora/Spec/Html.lean', "  | .raw name k => k == 0 && name != \"script\".toList",
+    "  | .raw name k => name != \"script\".toList", '生テキストの終了タグの途中に変数展開を許す'
+mut 'context.in-tag', 'Natsuzora/Spec/Html.lean', "  | .tag _ _ (.quoted _ _ _ _) => true\n  | _ => false",
+    "  | .tag _ _ (.quoted _ _ _ _) => true\n  | _ => true", 'タグの中の、引用符の外の変数展開を許す'
+mut 'context.unsecure', 'Natsuzora/Spec/Html.lean', "  | st, .unsecure _ => if st == .data then some .data else none",
+    "  | st, .unsecure _ => some st", '属性の中の `unsecure` を許す'
+mut 'context.include', 'Natsuzora/Eval.lean', "  if !partialOk P body then throw .context",
+    "  if false then throw .context", 'タグで終わるパーシャルを許す'
+mut 'context.include', 'Natsuzora/Spec/Html.lean', "  | st, .includeN _ _ => if st == .data then some .data else none",
+    "  | st, .includeN _ _ => some st", '属性の中の `include` を許す'
+mut 'context.url', 'Natsuzora/Spec/Html.lean', "[\"http\", \"https\", \"mailto\", \"tel\"]",
+    "[\"http\", \"https\", \"mailto\", \"tel\", \"data\"]", '`data` のスキームを許す'
+mut 'context.css', 'Natsuzora/Spec/Html.lean', "  isAlpha c || ('0' ≤ c && c ≤ '9') || \" #%.,-_\".toList.contains c",
+    "  isAlpha c || ('0' ≤ c && c ≤ '9') || \" #%.,-_:;\".toList.contains c", '`style` の値で、宣言を作る文字を許す'
+mut 'context.css', 'Natsuzora/Spec/Html.lean', "  else if n == \"style\".toList || compareName n == \"style\".toList then .css",
+    "  else if false then .css", '`style` の値を検査しない'
+mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "  \"on\".toList.isPrefixOf n || \"on\".toList.isPrefixOf m ||",
+    "  false ||", 'イベントハンドラを JS の属性としない'
+mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "(fun xa => xa.1 == e && (xa.2 == n || xa.2 == m))",
+    "(fun xa => xa.2 == n && xa.1 == e)", '要素の属性を、比べる名前で比べない'
+mut 'context.policy', 'Natsuzora/Spec/Html.lean', "    inNames P.forbiddenAttrs n || inNames P.forbiddenAttrs m ||",
+    "    inNames P.forbiddenAttrs n ||", '追加で禁止する属性を、比べる名前で比べない'
+mut 'context.policy', 'Natsuzora/Spec/Html.lean', "  varPos st && !jsBlocked st && !extraForbidden P st",
+    "  varPos st && !jsBlocked st", '追加で禁止した属性に、変数展開を許す'
+mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  varPos st && !jsBlocked st && !extraForbidden P st",
+    "  varPos st && !extraForbidden P st", 'JS の属性に、変数展開を許す'
+mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  \"data-\".toList.isPrefixOf n && inNames P.allowedData n",
+    "  inNames P.allowedData n", '`data-` で始まらない名前も、許す'
+mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  \"data-\".toList.isPrefixOf n && inNames P.allowedData n",
+    "  \"data-\".toList.isPrefixOf n", '`data-` の属性を、すべて許す'
+mut 'context.allow-data', 'Natsuzora/Spec/Html.lean', "  if jsAttr e n && !dataAllowed P n then .js\n",
+    "  if jsAttr e n && !dataAllowed P n then .js\n  else if jsAttr e n then .plain\n",
+    '指定で許した `data-` 属性を、URL の属性の名前に当たっても、普通の属性にする'
+mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "  if \"data-\".toList.isPrefixOf n then n.drop 5",
+    "  if false then n.drop 5", '`data-` を除いて比べない'
+mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "  \"xmlns:\".toList.isPrefixOf n\n",
+    "  false\n", '`xmlns:` を URL の属性としない'
+mut 'context.attr-kind', 'Natsuzora/Spec/Html.lean', "([\"src\", \"uri\", \"url\"].map String.toList).any (fun a => hasInfix a m) ||",
+    "false ||", '属性名の一部から URL と推測しない'
 
 # 実装の変異で破れない規則（理由つき）
 NO_MUTANT = {

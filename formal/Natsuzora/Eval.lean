@@ -1,9 +1,10 @@
 import Natsuzora.Parser
 import Natsuzora.Value
+import Natsuzora.Spec.Html
 
 /-! 評価（spec.md §4.4〜§4.5、§5）と、全体の入口 `render`。
 
-検査の順序（§6）：字句と構文解析、入力データの検査、評価。 -/
+検査の順序（§6）：字句と構文解析、出力の文脈の解析（§4.7）、入力データの検査、評価。 -/
 
 namespace Natsuzora
 
@@ -58,32 +59,43 @@ def stringifyWith : Modifier → Value → Except Error String
 /-- 評価の中で `include` を処理する関数。呼び出し側の環境、名前、引数を受け取り、出力を返す。 -/
 abbrev IncludeFn := Env → String → List (String × Path) → Except Error String
 
+/-- §4.5.2 `each` の反復。`f` は、反復変数を束縛した環境で、本体を評価する関数。
+反復ごとに、反復変数が見えている名前と重ならないかを検査する（§5.2）。 -/
+def eachLoop (f : Env → Except Error String) (env : Env) (name : String) :
+    List Value → Except Error String
+  | [] => pure ""
+  | it :: its => do
+    if env.binds name then throw .shadowing
+    let a ← f { env with scopes := [(name, it)] :: env.scopes }
+    let b ← eachLoop f env name its
+    pure (a ++ b)
+
+/-- §4.4、§4.7.5：文字列化した値を、出力の文脈で検査してから、エスケープする。 -/
+def ctxCheck (P : Policy) (st : Html) (s : String) : Except Error String :=
+  if varAllowed P st && varOk st s then pure (escape s) else throw .context
+
 mutual
-  def renderNodes (inc : IncludeFn) (env : Env) : List Node → Except Error String
+  def renderNodes (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) : List Node → Except Error String
     | [] => pure ""
     | n :: ns => do
-      let a ← renderNode inc env n
-      let b ← renderNodes inc env ns
+      let a ← renderNode P inc env st n
+      let b ← renderNodes P inc env (afterNode P st n) ns
       pure (a ++ b)
 
-  def renderNode (inc : IncludeFn) (env : Env) : Node → Except Error String
+  def renderNode (P : Policy) (inc : IncludeFn) (env : Env) (st : Html) : Node → Except Error String
     | .text s => pure s
-    | .var p m => do escape <$> (stringifyWith m (← env.resolve p))
+    | .var p m => do ctxCheck P st (← stringifyWith m (← env.resolve p))
     | .unsecure p => do (← env.resolve p).stringify
     | .ifN p t e => do
-      if (← env.resolve p).truthy then renderNodes inc env t
+      if (← env.resolve p).truthy then renderNodes P inc env st t
       else match e with
-        | some b => renderNodes inc env b
+        | some b => renderNodes P inc env st b
         | none => pure ""
     | .unlessN p body => do
-      if (← env.resolve p).truthy then pure "" else renderNodes inc env body
+      if (← env.resolve p).truthy then pure "" else renderNodes P inc env st body
     | .eachN p name body => do
       match ← env.resolve p with
-      | .arr items =>
-        let outs ← items.mapM fun it => do
-          if env.binds name then throw .shadowing
-          renderNodes inc { env with scopes := [(name, it)] :: env.scopes } body
-        pure (String.join outs)
+      | .arr items => eachLoop (fun e => renderNodes P inc e (eachEntry P st body) body) env name items
       | _ => throw .type
     | .includeN name args => inc env name args
 end
@@ -94,11 +106,12 @@ end
 評価は、次の順に進む（Rust と Ruby の実装と同じ順序）。
 1. 呼び出し中の `include` に同じ名前があれば `IncludeError`（§4.6.3）。
 2. パーシャルがなければ `IncludeError`（§4.6.1）。
-3. パーシャルの字句と構文を解析する。失敗すれば、構文エラー（§6）。
+3. パーシャルの字句と構文を解析する。失敗すれば、構文エラー（§6）。出力の文脈を解析する。テキストの状態で
+   始まりテキストの状態で終わらなければ、文脈エラー（§4.7.6）。
 4. 引数を、呼び出し元の環境で評価する（§4.6.2）。
 5. 引数だけを束縛した新しいスコープを、呼び出し元のスコープの上に積んで本体を評価する。
    この束縛では、シャドーイングを検査しない（§5.2）。 -/
-def includeStep (partials : List (String × String))
+def includeStep (P : Policy) (partials : List (String × String))
     (recur : List String → Env → List Node → Except Error String) (stack : List String) :
     IncludeFn := fun env name args => do
   if stack.contains name then throw .include
@@ -107,28 +120,31 @@ def includeStep (partials : List (String × String))
     | .error e => throw e
     | .ok toks => pure (applyTrim toks)
   let some body := parse items | throw .parse
+  if !partialOk P body then throw .context
   let bound ← args.mapM fun (k, p) => do pure (k, ← env.resolve p)
   recur (name :: stack) { env with scopes := bound :: env.scopes } body
 
 /-- `fuel` は入れ子の深さの上限で、呼び出し中の名前が重ならないことから、パーシャルの数に
 1 を足せば足りる（`renderLevel_fuel_stable`）。 -/
-def renderLevel (partials : List (String × String)) :
-    Nat → List String → Env → List Node → Except Error String
-  | 0, _, _, _ => throw .include
-  | n + 1, stack, env, nodes =>
-    renderNodes (includeStep partials (fun st e ns => renderLevel partials n st e ns) stack) env nodes
+def renderLevel (P : Policy) (partials : List (String × String)) :
+    Nat → List String → Env → Html → List Node → Except Error String
+  | 0, _, _, _, _ => throw .include
+  | n + 1, stack, env, st, nodes =>
+    renderNodes P (includeStep P partials (fun sk e ns => renderLevel P partials n sk e .data ns) stack) env st nodes
 
-def render (source : String) (data : Value) (partials : List (String × String) := []) : Outcome :=
+def render (source : String) (data : Value) (partials : List (String × String) := [])
+    (P : Policy := defaultPolicy) : Outcome :=
   match tokenize source with
   | .error e => .error e
   | .ok toks =>
     match parse (applyTrim toks) with
     | none => .error .parse
     | some nodes =>
+      if (analyzeNodes P .data nodes).isNone then .error .context else
       match data with
       | .obj kvs =>
         if !data.validRoot then .error .type
-        else match renderLevel partials (partials.length + 1) [] { root := kvs } nodes with
+        else match renderLevel P partials (partials.length + 1) [] { root := kvs } .data nodes with
           | .ok out => .ok out
           | .error e => .error e
       | _ => .error .type

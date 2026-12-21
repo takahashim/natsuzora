@@ -9,7 +9,7 @@ import Natsuzora.RenderExamples
 
 namespace Natsuzora
 
-/-- パーシャルの字句解析と構文解析。`includeStep` が評価の途中で行うものと同じ。 -/
+/-- パーシャルの字句解析と構文解析。 -/
 def frontErr (src : String) : Except Error (List Node) :=
   match tokenize src with
   | .error e => .error e
@@ -18,9 +18,15 @@ def frontErr (src : String) : Except Error (List Node) :=
     | some b => .ok b
     | none => .error .parse
 
-/-- すべてのパーシャルを解析した表。 -/
+/-- すべてのパーシャルを字句解析と構文解析した表（`front` が計算して、例に書き込む）。 -/
 def parsedPartials (ps : List (String × String)) : List (String × Except Error (List Node)) :=
   ps.map fun kv => (kv.1, frontErr kv.2)
+
+/-- 解析済みの表に、出力の文脈の検査（§4.7.6）を加える。`includeStep` が評価の途中で行うものと同じ。
+例では、この部分を `decide +kernel` で計算する。 -/
+def ctxPartials (P : Policy) (pt : List (String × Except Error (List Node))) :
+    List (String × Except Error (List Node)) :=
+  pt.map fun kv => (kv.1, kv.2.bind fun b => if partialOk P b then .ok b else .error .context)
 
 def includeStepP (pt : List (String × Except Error (List Node)))
     (recur : List String → Env → List Node → Except Error String) (stack : List String) :
@@ -31,24 +37,25 @@ def includeStepP (pt : List (String × Except Error (List Node)))
   let bound ← args.mapM fun (k, p) => do pure (k, ← env.resolve p)
   recur (name :: stack) { env with scopes := bound :: env.scopes } body
 
-def renderLevelP (pt : List (String × Except Error (List Node))) :
-    Nat → List String → Env → List Node → Except Error String
-  | 0, _, _, _ => throw .include
-  | n + 1, stack, env, nodes =>
-    renderNodes (includeStepP pt (fun st e ns => renderLevelP pt n st e ns) stack) env nodes
+def renderLevelP (P : Policy) (pt : List (String × Except Error (List Node))) :
+    Nat → List String → Env → Html → List Node → Except Error String
+  | 0, _, _, _, _ => throw .include
+  | n + 1, stack, env, st, nodes =>
+    renderNodes P (includeStepP pt (fun sk e ns => renderLevelP P pt n sk e .data ns) stack) env st nodes
 
-theorem lookup_map_parsed (ps : List (String × String)) (k : String) :
-    (parsedPartials ps).lookup k = (ps.lookup k).map frontErr := by
+theorem lookup_map_parsed (P : Policy) (ps : List (String × String)) (k : String) :
+    (ctxPartials P (parsedPartials ps)).lookup k = (ps.lookup k).map fun s =>
+      (frontErr s).bind fun b => if partialOk P b then .ok b else .error .context := by
   induction ps with
-  | nil => simp [parsedPartials, List.lookup]
+  | nil => simp [ctxPartials, parsedPartials, List.lookup]
   | cons kv t ih =>
     obtain ⟨a, b⟩ := kv
-    simp only [parsedPartials, List.map_cons, List.lookup] at ih ⊢
+    simp only [ctxPartials, parsedPartials, List.map_cons, List.map_map, List.lookup] at ih ⊢
     split <;> simp_all
 
-theorem includeStep_eq_P (ps : List (String × String))
+theorem includeStep_eq_P (P : Policy) (ps : List (String × String))
     (recur : List String → Env → List Node → Except Error String) (stack : List String) :
-    includeStep ps recur stack = includeStepP (parsedPartials ps) recur stack := by
+    includeStep P ps recur stack = includeStepP (ctxPartials P (parsedPartials ps)) recur stack := by
   funext env name args
   unfold includeStep includeStepP
   by_cases hs : stack.contains name = true
@@ -68,50 +75,56 @@ theorem includeStep_eq_P (ps : List (String × String))
           simp [hs', ht, hp, frontErr, throw, throwThe, MonadExceptOf.throw, bind,
             Except.bind, pure, Except.pure]
         | some b =>
-          simp [hs', ht, hp, frontErr, bind, Except.bind, pure, Except.pure]
+          cases hk : partialOk P b <;>
+            simp [hs', ht, hp, hk, frontErr, Except.bind, throw, throwThe, MonadExceptOf.throw, bind, Except.bind,
+              pure, Except.pure]
 
-theorem renderLevel_eq_P (ps : List (String × String)) :
-    ∀ (n : Nat) (stack : List String) (env : Env) (nodes : List Node),
-      renderLevel ps n stack env nodes = renderLevelP (parsedPartials ps) n stack env nodes := by
+theorem renderLevel_eq_P (P : Policy) (ps : List (String × String)) :
+    ∀ (n : Nat) (stack : List String) (env : Env) (st : Html) (nodes : List Node),
+      renderLevel P ps n stack env st nodes =
+        renderLevelP P (ctxPartials P (parsedPartials ps)) n stack env st nodes := by
   intro n
   induction n with
-  | zero => intro stack env nodes; rfl
+  | zero => intro stack env st nodes; rfl
   | succ n ih =>
-    intro stack env nodes
+    intro stack env st nodes
     simp only [renderLevel, renderLevelP]
-    have hrec : (fun st e ns => renderLevel ps n st e ns) =
-        fun st e ns => renderLevelP (parsedPartials ps) n st e ns := by
-      funext st e ns
-      exact ih st e ns
+    have hrec : (fun sk e ns => renderLevel P ps n sk e .data ns) =
+        fun sk e ns => renderLevelP P (ctxPartials P (parsedPartials ps)) n sk e .data ns := by
+      funext sk e ns
+      exact ih sk e .data ns
     rw [hrec, includeStep_eq_P]
 
-theorem render_ok_of_frontP (src : String) (kvs : List (String × Value))
+theorem render_ok_of_frontP {P : Policy} (src : String) (kvs : List (String × Value))
     (ps : List (String × String)) (nodes : List Node) (out : String)
     (pt : List (String × Except Error (List Node))) (hf : frontEnd src = some nodes)
+    (hk : (analyzeNodes P .data nodes).isNone = false)
     (hv : (Value.obj kvs).validRoot = true) (hpt : parsedPartials ps = pt)
-    (he : renderLevelP pt (ps.length + 1) [] { root := kvs } nodes = .ok out) :
-    render src (.obj kvs) ps = .ok out := by
+    (he : renderLevelP P (ctxPartials P pt) (ps.length + 1) [] { root := kvs } .data nodes = .ok out) :
+    render src (.obj kvs) ps P = .ok out := by
   subst hpt
-  apply render_ok_of_front src kvs ps nodes out hf hv
+  apply render_ok_of_front src kvs ps nodes out hf hk hv
   rw [renderLevel_eq_P]
   simpa [parsedPartials] using he
 
-theorem render_error_of_frontP (src : String) (kvs : List (String × Value))
+theorem render_error_of_frontP {P : Policy} (src : String) (kvs : List (String × Value))
     (ps : List (String × String)) (nodes : List Node) (err : Error)
     (pt : List (String × Except Error (List Node))) (hf : frontEnd src = some nodes)
+    (hk : (analyzeNodes P .data nodes).isNone = false)
     (hv : (Value.obj kvs).validRoot = true) (hpt : parsedPartials ps = pt)
-    (he : renderLevelP pt (ps.length + 1) [] { root := kvs } nodes = .error err) :
-    render src (.obj kvs) ps = .error err := by
+    (he : renderLevelP P (ctxPartials P pt) (ps.length + 1) [] { root := kvs } .data nodes = .error err) :
+    render src (.obj kvs) ps P = .error err := by
   subst hpt
-  apply render_error_of_front src kvs ps nodes err hf hv
+  apply render_error_of_front src kvs ps nodes err hf hk hv
   rw [renderLevel_eq_P]
   simpa [parsedPartials] using he
 
 /-- `include` を含む例：節点の列 `n` と、解析済みのパーシャルの表 `pt` を、値として与える。 -/
 macro "render_stageP " n:term:max pt:term:max : tactic =>
-  `(tactic| first
-    | exact render_ok_of_frontP _ _ _ $n _ $pt (by rfl) (by decide) (by rfl) (by rfl)
-    | exact render_error_of_frontP _ _ _ $n _ $pt (by rfl) (by decide) (by rfl) (by rfl)
-    | exact render_type_error_of_front _ _ _ $n (by rfl) (by decide))
+  `(tactic| set_option maxRecDepth 4000 in first
+    | exact render_context_error_of_front _ _ _ $n (by rfl) (by decide +kernel)
+    | exact render_type_error_of_front _ _ _ $n (by rfl) (by decide +kernel) (by decide)
+    | exact render_ok_of_frontP _ _ _ $n _ $pt (by rfl) (by decide +kernel) (by decide) (by rfl) (by decide +kernel)
+    | exact render_error_of_frontP _ _ _ $n _ $pt (by rfl) (by decide +kernel) (by decide) (by rfl) (by decide +kernel))
 
 end Natsuzora

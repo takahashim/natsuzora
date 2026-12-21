@@ -5,6 +5,8 @@
 #[cfg(verus_only)]
 use crate::eval::*;
 #[cfg(verus_only)]
+use crate::html::SPolicy;
+#[cfg(verus_only)]
 use crate::parse::*;
 #[cfg(verus_only)]
 use crate::types::*;
@@ -29,9 +31,9 @@ pub open spec fn srcview(ps: Seq<(String, String)>) -> Seq<(Seq<char>, Seq<char>
 }
 
 /// The parsed partials the executable code owns, as the spec sees them.
-pub open spec fn oview(ps: Seq<(String, Option<Nodes>)>) -> Seq<(Seq<char>, Option<SNodes>)> {
+pub open spec fn oview(ps: Seq<(String, Option<(Nodes, Option<Vec<crate::html::Ann>>)>)>) -> Seq<(Seq<char>, Option<SNodes>)> {
     Seq::new(ps.len(), |k: int| (ps[k].0@, match ps[k].1 {
-        Some(n) => Some(view_nodes(n)),
+        Some(n) => Some(view_nodes(n.0)),
         None => None,
     }))
 }
@@ -48,8 +50,8 @@ pub open spec fn pbview(ps: Seq<(String, Vec<u8>)>) -> Seq<(Seq<char>, Seq<char>
 }
 
 /// The environment a render of byte-given partials starts in.
-pub open spec fn byte_env<'a>(root: Seq<(&'a str, Value<'a>)>, partials: Seq<(String, Vec<u8>)>) -> Env<'a> {
-    start_env(root, pparse_seq(pbview(partials)))
+pub open spec fn byte_env<'a>(root: Seq<(&'a str, Value<'a>)>, partials: Seq<(String, Vec<u8>)>, policy: SPolicy) -> Env<'a> {
+    start_env(root, pparse_seq(pbview(partials)), policy)
 }
 
 } // verus!

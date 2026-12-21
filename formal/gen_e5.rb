@@ -75,6 +75,42 @@ SECTIONS = [
     ['unsecure.no-raw-data', '`unsecure` を使わなければ、データはエスケープされないまま出力に入らない', '§4.4 §4.5.3', %w[xssI_safe provenanceI_safe],
      ['unsecure::escaped and unsecure side by side']]
   ]],
+  ['出力の文脈', [
+    ['context.track', '出力の文脈は、評価の前に、テンプレートのテキストだけを読んで決める。変数展開は文脈を変えない（URL の値の先頭を除く）', '§4.7.1',
+     %w[Html analyzeNodes analyzeNode afterNode Eval.nodes_cons_ok], ['context::after the tag ends', 'context::after a comment']],
+    ['context.branch', '`if` と `unless` は、各節の終わりの状態を合わせる', '§4.7.1', %w[analyzeNode],
+     ['context::optional attribute', 'context::branches in different places', 'context::unless body opens a tag']],
+    ['context.each', '`each` の本体は、前の状態と合わせた状態 S1 から読み、S1 に戻らなければならない', '§4.7.1', %w[eachEntry Eval.each_items],
+     ['context::each body in text', 'context::each body not run', 'context::each in a url']],
+    ['context.static', '文脈の誤りは、評価されない分岐でも、入力データの検査より先に、文脈エラー', '§4.7.1', %w[render_context_before_data],
+     ['context::error in a branch not taken', 'context::context before data']],
+    ['context.states', '状態の遷移（HTML の字句解析の簡略版）', '§4.7.2', %w[Quote TagPos htmlStep htmlFeed tagStep betweenStep commentStep isHtmlWs lowerAscii lowerName],
+     ['context::bogus comment', 'context::doctype then text', 'context::less-than in text is not a tag']],
+    ['context.raw-text', '`script` などの要素の中身は、終了タグまで生テキスト', '§4.7.2', %w[rawTags closeTag rawStep],
+     ['context::after the script ends', 'context::script content with upper-case tag']],
+    ['context.join', '2 つの状態は、同じなら合わせられ、同じ URL の値の中なら、データのあとに合わせる', '§4.7.3', %w[joinHtml],
+     ['context::branch inside a url', 'context::branch inside a url, both at the head']],
+    ['context.url-prefix', 'URL の値の先頭は、テンプレートのテキストの接頭辞を持ち、スキームが決まると確定する', '§4.7.4', %w[UrlPos urlStep isUrlTerm isTabOrNewline varNext kindTracks],
+     ['context::scheme after the data', 'context::character reference before the data', 'context::url after a fixed prefix']],
+    ['context.url', '値の先頭に置いた変数展開は、許すスキームか相対 URL でなければ、文脈エラー', '§4.7.4', %w[urlOk schemeOk isUrlStop],
+     ['context::javascript url', 'context::javascript url with a tab', 'context::relative url with a colon', 'context::scheme prefix in the template']],
+    ['context.var', '変数展開は、テキスト、不正なコメント、生テキスト（`script`、`style` を除く）、引用符で囲んだ属性値でだけ書ける', '§4.7.5',
+     %w[varPos varAllowed varOk Eval.var_ok Eval.var_context], ['context::text content', 'context::html comment', 'context::script element content', 'context::event handler']],
+    ['context.css', '`style` 属性の値の中の変数展開は、英数字、空白、`#` `%` `.` `,` `-` `_` 以外を含めば、文脈エラー', '§4.7.5', %w[cssOk cssChar],
+     ['context::css value', 'context::css declaration', 'context::css function', 'context::css colon']],
+    ['context.in-tag', 'タグの中の、引用符で囲んだ値の外には、変数展開を書けない', '§4.7.5', %w[varPos],
+     ['context::unquoted attribute value', 'context::inside a tag', 'context::tag name']],
+    ['context.unsecure', '`unsecure` は、テキストの状態でだけ書け、出力は検査しない', '§4.7.6', %w[Eval.unsecure_ok], ['context::unsecure in text', 'context::unsecure in an attribute']],
+    ['context.include', '`include` は、テキストの状態でだけ書け、パーシャルはテキストの状態で始まり、テキストの状態で終わる', '§4.7.6', %w[partialOk Eval.include_context],
+     ['context::include in text', 'context::include in an attribute', 'context::partial that ends in a tag']],
+    ['context.attr-kind', '属性は、固定の規則で、JS、URL、`style`、普通に分ける', '§4.7.7', %w[AttrKind attrKind jsAttr urlAttr compareName hasInfix quoteChar],
+     ['context::event handler, data- prefix', 'context::data attribute as url', 'context::custom url attribute', 'context::xlink href']],
+    ['context.policy', '描画の API で、変数展開を書けない属性（名前と接頭辞）を足せる。分類は変えない', '§4.7.7', %w[Policy defaultPolicy extraForbidden inNames],
+     ['context::forbid: framework prefix', 'context::forbid: a url attribute keeps the rules for its text', 'context::forbid: names are case-insensitive']],
+    ['context.allow-data', '`data-` で始まる属性は、名前を挙げれば JS の属性として扱わず、残りの規則で分類する。`data-` で始まらない名前は効かず、禁止が優先する', '§4.7.7', %w[dataAllowed attrKind jsBlocked varAllowed],
+     ['context::allow: data-to named', 'context::allow: only the named attribute', 'context::allow: onclick cannot be named', 'context::allow: a forbidden attribute stays forbidden',
+      'context::allow: a named data- attribute that is also a URL attribute keeps the URL rules']]
+  ]],
   ['真偽判定と制御構文', [
     ['truthy.table', '偽は `false`、`null`、`0`、`""`、`[]`、`{}`。それ以外（`"0"` を含む）は真', '§3.3', %w[TruthySpec],
      ['truthiness::whitespace string is truthy']],
@@ -201,7 +237,7 @@ end
 # - `spec.md` と `bnf.md` の `<!-- rule: ID -->` と、表の規則 ID が、過不足なく対応する
 # - `Spec/` のすべての定義（型と文字の分類を除く）が、どれかの規則の行に現れる。`Eval` は、構成子ごとに現れる
 META_IDS = %w[trim.impl-eq-spec meta.render-eq-spec meta.bnf-grammar].freeze # 仕様の文ではなく、実装と仕様の一致の定理
-AUX_DECLS = %w[Tok.isText RTok t r s a].freeze # 他の定義の補助（トークンの判定、走査の途中結果の型）
+AUX_DECLS = %w[Tok.isText RTok t r s a eraseUrl bStep bFeed isSchemeChar urlNorm schemeScan browserScheme].freeze # 他の定義の補助（トークンの判定、走査の途中結果の型）と、データの位置の安全性（`render_data_positions`）の主張のための、出力を読む字句解析と、ブラウザが取り出す URL のスキーム
 
 # `spec.md` §2〜§6 の箇条書き、表、段落（正例・誤例、注、設計意図、§4.1 の例の表を除く）は、導入の行か、その群の
 # どれかの行に、印を持つ。印は、規則 ID（`<!-- rule: ID -->`）か、範囲の印（`<!-- scope: intro -->` 見出しの導入、

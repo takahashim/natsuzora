@@ -10,5 +10,4 @@ mod view;
 pub use exec::*;
 pub use failure::*;
 pub use spec::*;
-#[cfg(verus_only)]
 pub use view::*;

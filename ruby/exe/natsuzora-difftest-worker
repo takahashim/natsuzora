@@ -31,6 +31,7 @@ module DifftestWorker
     when Natsuzora::TypeError then 'TypeError'
     when Natsuzora::ShadowingError then 'ShadowingError'
     when Natsuzora::IncludeError then 'IncludeError'
+    when Natsuzora::ContextError then 'ContextError'
     else "Unmapped(#{error.class})"
     end
   end
@@ -65,12 +66,13 @@ module DifftestWorker
     template = template_of(request)
     data = request.fetch('data')
     partials = partials_of(request)
+    policy = Natsuzora::Policy.from_forbid(request['forbid'], request['allow'])
 
-    return Natsuzora.render(template, data) if partials.empty?
+    return Natsuzora.render(template, data, policy: policy) if partials.empty?
 
     Dir.mktmpdir('natsuzora_difftest') do |dir|
       materialize_partials(partials, dir)
-      Natsuzora.render(template, data, include_root: dir)
+      Natsuzora.render(template, data, include_root: dir, policy: policy)
     end
   end
 

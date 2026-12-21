@@ -6,6 +6,22 @@ require 'tmpdir'
 require 'fileutils'
 
 RSpec.describe 'Spec Tests' do # rubocop:disable RSpec/DescribeClass
+  # Map error types from spec to Ruby exception classes
+  # SyntaxError matches both LexerError and ParseError (implementation detail)
+  def error_classes_of(error_type)
+    {
+      'UndefinedVariable' => Natsuzora::UndefinedVariableError,
+      'NullValueError' => Natsuzora::TypeError,
+      'EmptyStringError' => Natsuzora::TypeError,
+      'TypeError' => Natsuzora::TypeError,
+      'ReservedWordError' => [Natsuzora::ParseError, Natsuzora::ReservedWordError],
+      'ShadowingError' => Natsuzora::ShadowingError,
+      'SyntaxError' => [Natsuzora::LexerError, Natsuzora::ParseError],
+      'IncludeError' => Natsuzora::IncludeError,
+      'ContextError' => Natsuzora::ContextError
+    }[error_type]
+  end
+
   def setup_partials(partials)
     dir = Dir.mktmpdir('natsuzora_test')
     partials.each do |name, content|
@@ -31,20 +47,12 @@ RSpec.describe 'Spec Tests' do # rubocop:disable RSpec/DescribeClass
     test_case['partials_hex'].transform_values { |hex| [hex].pack('H*') }
   end
 
-  def run_test_case(test_case)
-    # Map error types from spec to Ruby exception classes
-    # SyntaxError matches both LexerError and ParseError (implementation detail)
-    error_types = {
-      'UndefinedVariable' => Natsuzora::UndefinedVariableError,
-      'NullValueError' => Natsuzora::TypeError,
-      'EmptyStringError' => Natsuzora::TypeError,
-      'TypeError' => Natsuzora::TypeError,
-      'ReservedWordError' => [Natsuzora::ParseError, Natsuzora::ReservedWordError],
-      'ShadowingError' => Natsuzora::ShadowingError,
-      'SyntaxError' => [Natsuzora::LexerError, Natsuzora::ParseError],
-      'IncludeError' => Natsuzora::IncludeError
-    }.freeze
+  # The optional forbid field adds forbidden attributes (tests/README.md).
+  def policy_of(test_case)
+    Natsuzora::Policy.from_forbid(test_case['forbid'], test_case['allow'])
+  end
 
+  def run_test_case(test_case)
     template = template_of(test_case)
     data = test_case['data']
     expected = test_case['expected']
@@ -52,18 +60,19 @@ RSpec.describe 'Spec Tests' do # rubocop:disable RSpec/DescribeClass
     partials = partials_of(test_case)
 
     include_root = partials ? setup_partials(partials) : nil
+    policy = policy_of(test_case)
 
     if expected
       # Success case
-      result = Natsuzora.render(template, data, include_root: include_root)
+      result = Natsuzora.render(template, data, include_root: include_root, policy: policy)
       expect(result).to eq(expected), lambda {
         "Template: #{template.inspect}\nData: #{data.inspect}\nExpected: #{expected.inspect}\nGot: #{result.inspect}"
       }
     elsif error_type
       # Error case
-      error_classes = error_types[error_type] || Natsuzora::Error
+      error_classes = error_classes_of(error_type) || Natsuzora::Error
       error_classes = Array(error_classes)
-      expect { Natsuzora.render(template, data, include_root: include_root) }.to(raise_error do |e|
+      expect { Natsuzora.render(template, data, include_root: include_root, policy: policy) }.to(raise_error do |e|
         expect(error_classes.any? { |klass| e.is_a?(klass) }).to be(true),
                                                                  "Expected one of #{error_classes.map(&:name).join(', ')} but got #{e.class.name}\n" \
                                                                  "Template: #{template.inspect}\nData: #{data.inspect}\nError: #{e.message}"

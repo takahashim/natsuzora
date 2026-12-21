@@ -12,16 +12,19 @@ module Natsuzora
   class Template
     attr_reader :ast
 
-    def initialize(source, include_root: nil)
+    def initialize(source, include_root: nil, policy: Policy.default)
       @source = source
-      @loader = include_root && TemplateLoader.new(include_root)
+      @policy = policy
+      @loader = include_root && TemplateLoader.new(include_root, policy: policy)
       @ast = parse_ruby(source)
+      # Output contexts are decided before the data is checked (spec.md 4.7.1, 6)
+      OutputContext.analyze!(@ast.nodes, policy)
     end
 
     # @param payload [Natsuzora::Payload] prepared render input
     # @return [String] rendered output
     def render(payload)
-      Renderer.new(@ast, template_loader: @loader).render(payload.data)
+      Renderer.new(@ast, template_loader: @loader, policy: @policy).render(payload.data)
     end
 
     private

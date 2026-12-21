@@ -5,13 +5,15 @@
 
 namespace Natsuzora
 
-/-- spec.md §6 の5分類。`ReservedWordError` は `parse` に含まれる。 -/
+/-- spec.md §6 の6分類。`ReservedWordError` は `parse` に含まれる。 -/
 inductive Error where
   | parse
   | undefinedVariable
   | type
   | shadowing
   | include
+  /-- 出力の文脈で、変数展開を出力できない（§4.7）。 -/
+  | context
   deriving Repr, DecidableEq
 
 /-- 評価の結果。 -/

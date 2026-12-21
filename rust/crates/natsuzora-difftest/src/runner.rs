@@ -4,15 +4,52 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use natsuzora::{NatsuzoraError, ParseErrorKind, Partials, Template};
+use natsuzora::{NatsuzoraError, ParseErrorKind, Partials, Policy, Template};
 
 use crate::case::{Outcome, TestCase};
+
+fn strs(forbid: &serde_json::Value, key: &str) -> Vec<String> {
+    forbid
+        .get(key)
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().map(|v| v.as_str().expect("forbid name").to_string()).collect())
+        .unwrap_or_default()
+}
+
+/// The policy of a case (`forbid` and `allow`, `tests/README.md`): the attributes forbidden
+/// in addition, and the `data-` attributes not read as script attributes.
+pub fn rust_policy(forbid: Option<&serde_json::Value>, allow: Option<&serde_json::Value>) -> Policy {
+    let mut p = Policy::default();
+    if let Some(forbid) = forbid {
+        for a in strs(forbid, "attrs") {
+            p = p.forbid_attr(&a);
+        }
+        for a in strs(forbid, "prefixes") {
+            p = p.forbid_prefix(&a);
+        }
+    }
+    if let Some(allow) = allow {
+        for a in strs(allow, "data") {
+            p = p.allow_data_attr(&a);
+        }
+    }
+    p
+}
+
+/// The same policy for the core.
+pub fn core_policy(
+    forbid: Option<&serde_json::Value>,
+    allow: Option<&serde_json::Value>,
+) -> natsuzora_core::html::Policy {
+    rust_policy(forbid, allow).to_core()
+}
 
 /// Renders a case with the Rust implementation, normalizing the result.
 pub fn run_rust(case: &TestCase) -> Outcome {
     let template = case.template_bytes();
     let partials = case.partial_bytes();
-    let result = Template::parse_bytes(&template).and_then(|template| {
+    let policy = rust_policy(case.forbid.as_ref(), case.allow.as_ref());
+    let result = Template::parse_bytes_with_policy(&template, &policy).and_then(|template| {
         if partials.is_empty() {
             return template.render(&case.data);
         }
@@ -59,6 +96,7 @@ pub fn canonical_error(error: &NatsuzoraError) -> String {
         NatsuzoraError::TypeError { .. } => "TypeError".to_string(),
         NatsuzoraError::IncludeError { .. } => "IncludeError".to_string(),
         NatsuzoraError::ShadowingError { .. } => "ShadowingError".to_string(),
+        NatsuzoraError::ContextError { .. } => "ContextError".to_string(),
         NatsuzoraError::UnsecureNotAllowed { .. } => "UnsecureNotAllowed".to_string(),
         NatsuzoraError::IoError(e) => format!("Unmapped(IoError: {e})"),
         NatsuzoraError::WithIncludeTrace { source, .. } => canonical_error(source),
@@ -78,7 +116,8 @@ pub fn run_core(case: &TestCase) -> Outcome {
     use natsuzora_core::types::Error;
 
     let partials: Vec<(String, Vec<u8>)> = case.partial_bytes().into_iter().collect();
-    match render_bytes(&case.template_bytes(), &from_serde(&case.data), &partials) {
+    let policy = core_policy(case.forbid.as_ref(), case.allow.as_ref());
+    match render_bytes(&case.template_bytes(), &from_serde(&case.data), &partials, &policy) {
         Ok(output) => Outcome::Output(output),
         Err(e) => Outcome::Error(
             match e {
@@ -87,6 +126,7 @@ pub fn run_core(case: &TestCase) -> Outcome {
                 Error::Type => "TypeError",
                 Error::Shadowing => "ShadowingError",
                 Error::Include => "IncludeError",
+                Error::Context => "ContextError",
             }
             .to_string(),
         ),

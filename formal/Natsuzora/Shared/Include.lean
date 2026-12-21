@@ -117,8 +117,8 @@ example : render "{[!include /a v=x ]}{[ v ]}" (.obj [("x", .str "X")]) [("/a", 
   render_stageP [Natsuzora.Node.includeN "/a" [("v", ["x"])], Natsuzora.Node.var ["v"] (Natsuzora.Modifier.none)] [("/a", Except.ok [Natsuzora.Node.var ["v"] (Natsuzora.Modifier.none)])]
 
 /-- partial sees the each variable of the caller -/
-example : render "{[#each xs as v]}{[!include /a ]}{[/each]}" (.obj [("xs", .arr [.str "1", .str "2"])]) [("/a", "<{[ v ]}>")] = .ok "<1><2>" := by
-  render_stageP [Natsuzora.Node.eachN ["xs"] "v" [Natsuzora.Node.includeN "/a" []]] [("/a", Except.ok [Natsuzora.Node.text "<", Natsuzora.Node.var ["v"] (Natsuzora.Modifier.none), Natsuzora.Node.text ">"])]
+example : render "{[#each xs as v]}{[!include /a ]}{[/each]}" (.obj [("xs", .arr [.str "1", .str "2"])]) [("/a", "[{[ v ]}]")] = .ok "[1][2]" := by
+  render_stageP [Natsuzora.Node.eachN ["xs"] "v" [Natsuzora.Node.includeN "/a" []]] [("/a", Except.ok [Natsuzora.Node.text "[", Natsuzora.Node.var ["v"] (Natsuzora.Modifier.none), Natsuzora.Node.text "]"])]
 
 /-- each variable in a partial cannot shadow the caller's each variable -/
 example : render "{[#each xs as v]}{[!include /a ]}{[/each]}" (.obj [("xs", .arr [.str "1"])]) [("/a", "{[#each xs as v]}{[/each]}")] = .error .shadowing := by

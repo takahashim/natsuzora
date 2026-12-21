@@ -22,6 +22,12 @@ pub struct TestCase {
     /// Partials as bytes (hex). A name here replaces the same name in `partials`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub partials_hex: BTreeMap<String, String>,
+    /// The attributes forbidden in addition (`forbid`, `tests/README.md`), as in the shared tests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forbid: Option<serde_json::Value>,
+    /// The `data-` attributes not read as script attributes (`allow`, `tests/README.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow: Option<serde_json::Value>,
 }
 
 /// Decodes a hex string (two digits per byte).

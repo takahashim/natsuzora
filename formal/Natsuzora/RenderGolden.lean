@@ -45,8 +45,8 @@ example : render "{[#unless x]}U{[/unless]}" (.obj [("x", .arr [])]) [] = .ok "U
   render_stage [Natsuzora.Node.unlessN ["x"] [Natsuzora.Node.text "U"]]
 
 /-- each repeats the body -/
-example : render "{[#each xs as v]}<{[ v ]}>{[/each]}" (.obj [("xs", .arr [.str "a", .str "b"])]) [] = .ok "<a><b>" := by
-  render_stage [Natsuzora.Node.eachN ["xs"] "v" [Natsuzora.Node.text "<", Natsuzora.Node.var ["v"] (Natsuzora.Modifier.none), Natsuzora.Node.text ">"]]
+example : render "{[#each xs as v]}[{[ v ]}]{[/each]}" (.obj [("xs", .arr [.str "a", .str "b"])]) [] = .ok "[a][b]" := by
+  render_stage [Natsuzora.Node.eachN ["xs"] "v" [Natsuzora.Node.text "[", Natsuzora.Node.var ["v"] (Natsuzora.Modifier.none), Natsuzora.Node.text "]"]]
 
 /-- delimiter escape -/
 example : render "{[{]}" (.obj []) [] = .ok "{[" := by

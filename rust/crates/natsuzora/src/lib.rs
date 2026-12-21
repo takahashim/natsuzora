@@ -37,6 +37,8 @@ pub(crate) mod core_tree;
 pub(crate) mod data_check;
 pub(crate) mod partials;
 mod checked;
+mod context_reason;
+mod policy;
 mod runtime_error;
 
 // Public modules
@@ -48,12 +50,14 @@ pub use error::{NatsuzoraError, Result};
 use error::decode_utf8;
 pub use checked::{render_checked, CheckedTemplate};
 pub use partials::Partials;
+pub use policy::Policy;
 
 use partials::Reached;
 
 pub(crate) type CoreValue<'a> = natsuzora_core::types::Value<'a>;
+pub(crate) type CorePolicy = natsuzora_core::html::Policy;
 /// The partials as the core takes them.
-type CorePartials<'a> = Vec<(&'a str, Option<&'a core_tree::CoreNodes>)>;
+type CorePartials<'a> = Vec<natsuzora_core::eval::PartialRef<'a>>;
 
 /// Why the core did not render: it failed, or a checked template was refused.
 pub(crate) enum Refusal<'a> {
@@ -62,9 +66,16 @@ pub(crate) enum Refusal<'a> {
     Unsecure(Option<usize>),
 }
 
-fn borrow_reached(held: &[Reached]) -> CorePartials<'_> {
+/// The partials reached, with their analyses under the template's policy.
+fn borrow_reached<'a>(held: &'a [Reached], analyses: &'a [Option<std::sync::Arc<Option<core_tree::CoreAnns>>>]) -> CorePartials<'a> {
     held.iter()
-        .map(|(name, loaded)| (name.as_str(), loaded.as_ref().map(|l| &l.tree)))
+        .zip(analyses)
+        .map(|((name, loaded), anns)| {
+            (
+                name.as_str(),
+                loaded.as_ref().map(|l| (&l.tree, anns.as_ref().and_then(|a| a.as_ref().as_ref()))),
+            )
+        })
         .collect()
 }
 
@@ -76,6 +87,10 @@ fn borrow_reached(held: &[Reached]) -> CorePartials<'_> {
 pub struct Template {
     pub(crate) source: String,
     pub(crate) nodes: core_tree::CoreNodes,
+    /// What the analysis of the output context (spec 4.7) gives the core.
+    pub(crate) anns: core_tree::CoreAnns,
+    pub(crate) policy: Policy,
+    pub(crate) core_policy: CorePolicy,
     /// The names its `include` tags give.
     pub(crate) includes: Vec<String>,
     pub(crate) partials: Option<Partials>,
@@ -96,19 +111,37 @@ impl Template {
     /// let result = tmpl.render(&json!({"name": "Alice"})).unwrap();
     /// assert_eq!(result, "Hello, Alice!");
     /// ```
+    ///
+    /// The template is read with the default policy of output contexts
+    /// (spec 4.7), which forbids and allows nothing in addition: an
+    /// interpolation where the context forbids it is a context error,
+    /// reported here, with the reason.
     pub fn parse(source: &str) -> Result<Self> {
-        match core_tree::parse(source) {
-            Some(nodes) => Ok(Self {
-                source: source.to_string(),
-                includes: core_tree::include_names(&nodes),
-                nodes,
-                partials: None,
-                located: std::sync::OnceLock::new(),
-            }),
-            None => Err(match ast::parse(source) {
+        Self::parse_with_policy(source, &Policy::default())
+    }
+
+    /// Parse a template, with this policy of output contexts (spec 4.7.7).
+    pub fn parse_with_policy(source: &str, policy: &Policy) -> Result<Self> {
+        let Some(nodes) = core_tree::parse(source) else {
+            return Err(match ast::parse(source) {
                 Err(e) => NatsuzoraError::ParseError(e),
                 Ok(_) => NatsuzoraError::plain(natsuzora_core::types::Error::Parse),
-            }),
+            });
+        };
+        let core_policy = policy.core();
+        let template = Self {
+            source: source.to_string(),
+            includes: core_tree::include_names(&nodes),
+            anns: Vec::new(),
+            nodes,
+            policy: policy.clone(),
+            core_policy,
+            partials: None,
+            located: std::sync::OnceLock::new(),
+        };
+        match core_tree::analyze(&template.core_policy, &template.nodes) {
+            Some(anns) => Ok(Self { anns, ..template }),
+            None => Err(template.context_error()),
         }
     }
 
@@ -116,6 +149,16 @@ impl Template {
     /// parse error (spec 2.0).
     pub fn parse_bytes(source: &[u8]) -> Result<Self> {
         Self::parse(decode_utf8(source)?)
+    }
+
+    /// `parse_with_policy` for a template given as bytes.
+    pub fn parse_bytes_with_policy(source: &[u8], policy: &Policy) -> Result<Self> {
+        Self::parse_with_policy(decode_utf8(source)?, policy)
+    }
+
+    /// The policy of output contexts the template was read with.
+    pub fn policy(&self) -> &Policy {
+        &self.policy
     }
 
     /// Let the template include the partials of `partials`. Without them,
@@ -140,14 +183,20 @@ impl Template {
         data: &serde_json::Value,
         call: impl for<'a> FnOnce(
             &'a core_tree::CoreNodes,
+            &'a core_tree::CoreAnns,
             &'a CoreValue<'a>,
             &CorePartials<'a>,
+            &CorePolicy,
         ) -> std::result::Result<String, Refusal<'a>>,
     ) -> Result<String> {
         let value = natsuzora_core::json::from_serde(data);
         let held = self.reached();
-        let prepared = borrow_reached(&held);
-        call(&self.nodes, &value, &prepared).map_err(|refusal| match refusal {
+        let analyses: Vec<_> = held
+            .iter()
+            .map(|(_, loaded)| loaded.as_ref().map(|l| l.analysis(&self.policy, &self.core_policy)))
+            .collect();
+        let prepared = borrow_reached(&held, &analyses);
+        call(&self.nodes, &self.anns, &value, &prepared, &self.core_policy).map_err(|refusal| match refusal {
             Refusal::Failed(failed) => self.explain(failed, data, &value, &held),
             Refusal::Unsecure(which) => self.partial_rejection(which, &held),
         })
@@ -155,8 +204,8 @@ impl Template {
 
     /// Render the template with the given JSON data.
     pub fn render(&self, data: &serde_json::Value) -> Result<String> {
-        self.run(data, |nodes, value, prepared| {
-            natsuzora_core::api::render_prepared_detailed(nodes, value, prepared)
+        self.run(data, |nodes, anns, value, prepared, policy| {
+            natsuzora_core::api::render_prepared_detailed(nodes, anns, value, prepared, policy)
                 .map_err(Refusal::Failed)
         })
     }
@@ -194,6 +243,12 @@ impl Template {
 /// ```
 pub fn render(source: &str, data: &serde_json::Value) -> Result<String> {
     Template::parse(source)?.render(data)
+}
+
+/// Parse and render in one call, with this policy of output contexts
+/// (spec 4.7.7).
+pub fn render_with_policy(source: &str, data: &serde_json::Value, policy: &Policy) -> Result<String> {
+    Template::parse_with_policy(source, policy)?.render(data)
 }
 
 #[cfg(test)]

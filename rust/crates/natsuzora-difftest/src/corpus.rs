@@ -35,6 +35,10 @@ pub struct SharedCase {
     pub partials: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub partials_hex: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub forbid: Option<serde_json::Value>,
+    #[serde(default)]
+    pub allow: Option<serde_json::Value>,
     pub expected: Option<String>,
     pub error: Option<String>,
 }
@@ -51,6 +55,8 @@ impl SharedCase {
             data: self.data.clone(),
             partials: self.partials.clone(),
             partials_hex: self.partials_hex.clone(),
+            forbid: self.forbid.clone(),
+            allow: self.allow.clone(),
         }
     }
 }

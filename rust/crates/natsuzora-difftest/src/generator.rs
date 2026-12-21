@@ -47,6 +47,15 @@ fn json_string() -> impl Strategy<Value = String> {
         1 => Just("<b>&\"'</b>".to_string()),
         1 => Just("日本語テキスト".to_string()),
         1 => Just("line1\nline2".to_string()),
+        // URLs that run script (spec 4.7) and ones that do not.
+        1 => prop_oneof![
+            Just("javascript:alert(1)".to_string()),
+            Just(" JaVa\tScript:x".to_string()),
+            Just("data:text/html,x".to_string()),
+            Just("java".to_string()),
+            Just("script:".to_string()),
+            Just("https://example.com/".to_string()),
+        ],
     ]
 }
 
@@ -202,6 +211,23 @@ fn text() -> impl Strategy<Value = String> {
         1 => Just("日本語".to_string()),
         1 => "[ \t\n]{1,4}".prop_map(|s| s),
         1 => Just("]}".to_string()),
+        // Where the output is read as HTML (spec 4.7): attribute values,
+        // inside a tag, raw text, comments.
+        4 => prop_oneof![
+            Just("<a href=\"".to_string()),
+            Just("<img src='".to_string()),
+            Just("\">".to_string()),
+            Just("'>".to_string()),
+            Just("<p title=\"".to_string()),
+            Just("<b onclick=\"".to_string()),
+            Just("<a ".to_string()),
+            Just(" x=".to_string()),
+            Just(">".to_string()),
+            Just("<script>".to_string()),
+            Just("</script>".to_string()),
+            Just("<!--".to_string()),
+            Just("-->".to_string()),
+        ],
     ]
     .prop_filter("text must not contain open delimiter", |s| {
         !s.contains("{[")
