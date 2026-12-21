@@ -55,7 +55,9 @@ data itself is not printed.
 `UnsecureNotAllowed` (see below), so that adding one later is not a break. A
 `match` on it needs a `_` arm.
 `natsuzora-core` is a crate of its own, released with `natsuzora` and meant
-only for it.
+only for it: `natsuzora` asks for exactly its own version of it
+(`=0.7.0`), since the core's API changes between releases. (0.7.0-rc.1 did
+not, and no longer builds without a lockfile now that there is a later core.)
 
 ### Added
 - Rust: checked templates. `Template::parse_checked` / `parse_bytes_checked`
