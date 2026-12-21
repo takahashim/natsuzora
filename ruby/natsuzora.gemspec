@@ -13,7 +13,7 @@ Gem::Specification.new do |spec|
     Natsuzora is a minimal, display-only template language designed for
     static HTML generation and Rails preview templates.
   DESC
-  spec.homepage = 'https://github.com/aozorabunko/natsuzora'
+  spec.homepage = 'https://github.com/takahashim/natsuzora'
   spec.license = 'MIT'
   spec.required_ruby_version = '>= 3.3.0'
 

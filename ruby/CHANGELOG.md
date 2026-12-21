@@ -25,6 +25,8 @@
   a few thousand levels deep (about 2,000 and more) was a `SystemStackError`
   from the parser. It parses at any depth, and the renderer's depth limit
   (`MAX_RENDER_DEPTH`, 1024) is a `RenderError` for what is deeper than that.
+- The gem's homepage, source and changelog links are the repository's
+  (`takahashim/natsuzora`); they pointed to a repository that does not exist.
 
 ### Changed
 - **Breaking for a host that passes values the language does not have.** The
