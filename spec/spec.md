@@ -664,7 +664,7 @@ stateDiagram-v2
 
 「属性の間」は、WHATWG の「属性名の前」「自己終了」「引用符で囲んだ値のあと」をまとめたものである（どれも、そのあとの文字を同じように読む）。 <!-- scope: cont -->
 
-「タグの終わり」は、開始タグの要素名が `script`、`style`、`textarea`、`title`、`xmp`、`iframe`、`noembed`、`noframes`、`noscript` のどれかなら、その要素の生テキスト（終了タグ `</要素名` までタグを認識しない。大文字と小文字は区別しない）、`plaintext` なら終わらない生テキスト、それ以外はテキストである。 <!-- rule: context.raw-text -->
+「タグの終わり」は、開始タグの要素名が `script`、`style`、`textarea`、`title`、`xmp`、`iframe`、`noembed`、`noframes` のどれかなら、その要素の生テキスト（終了タグ `</要素名` までタグを認識しない。大文字と小文字は区別しない）、`plaintext` なら終わらない生テキスト、それ以外はテキストである。`noscript` は、生テキストにしない（中身を、ほかの要素と同じように読む。設計意図）。 <!-- rule: context.raw-text -->
 
 #### 4.7.3 状態を合わせる
 
@@ -761,6 +761,9 @@ JS の属性として扱わない `data-` 属性の指定（`allowed data`）は
 {"name":"§4.7 custom url attribute","template":"<a data-image-url=\"{[ x ]}\">","data":{"x":"javascript:alert(1)"},"error":"ContextError"}
 {"name":"§4.7 xlink href","template":"<svg><a xlink:href=\"{[ x ]}\">","data":{"x":"javascript:alert(1)"},"error":"ContextError"}
 {"name":"§4.7 unsecure in an attribute","template":"<a title=\"{[!unsecure x ]}\">","data":{"x":"t"},"error":"ContextError"}
+{"name":"§4.7 noscript content","template":"<noscript>{[ x ]}</noscript>","data":{"x":"<b>"},"expected":"<noscript>&lt;b&gt;</noscript>"}
+{"name":"§4.7 unquoted attribute in noscript","template":"<noscript><img src={[ x ]}></noscript>","data":{"x":"a"},"error":"ContextError"}
+{"name":"§4.7 javascript url in noscript","template":"<noscript><iframe src=\"{[ x ]}\"></iframe></noscript>","data":{"x":"javascript:alert(1)"},"error":"ContextError"}
 ```
 
 ##### 設計意図
@@ -773,12 +776,15 @@ JS の属性として扱わない `data-` 属性の指定（`allowed data`）は
 
 | 構成 | ブラウザの読み方 | この仕様の読み方 | ずれると何が起きるか | 対処 |
 |------|------------------|------------------|----------------------|------|
-| SVG と MathML の中の `title`、`textarea`、`xmp`、`iframe`、`noembed`、`noframes`、`noscript` | 中のタグを、タグとして読む | 生テキスト（終了タグまで、タグを認識しない） | 内側に書いたタグの属性を、検査しない。`<svg><title><a href="{[ x ]}">` は、`javascript:` の URL を通す | SVG の中に変数展開を書かない。必要なら `unsecure` で閉じた SVG の断片を出す |
+| SVG と MathML の中の `title`、`textarea`、`xmp`、`iframe`、`noembed`、`noframes` | 中のタグを、タグとして読む | 生テキスト（終了タグまで、タグを認識しない） | 内側に書いたタグの属性を、検査しない。`<svg><title><a href="{[ x ]}">` は、`javascript:` の URL を通す | SVG の中に変数展開を書かない。必要なら `unsecure` で閉じた SVG の断片を出す |
 | SVG と MathML の中の `style` | 中のタグを、タグとして読む | 生テキスト | 変数展開を書けない位置が広がるだけで、安全は損なわない | なし |
 | `<![CDATA[ ... ]]>`（SVG と MathML の中） | `]]>` までのテキスト | 不正なコメント（最初の `>` まで） | CDATA の中に生テキストを始めるタグ（`<textarea>` など）を書くと、そのあとの状態がずれ、あとの属性の検査が効かなくなりうる | CDATA を使わない |
+| `noscript` の中の、属性値、コメント、生テキストの要素（`textarea` など）の中に書いた `</noscript` | スクリプトが有効なら、そこで `noscript` を閉じる（無効なら閉じない） | 閉じない（属性値、コメント、生テキストの一部） | スクリプトが有効なブラウザで、そのあとの状態がずれる。`<noscript><a title="</noscript><img src=x onerror={[ x ]} ">` は、引用符で囲んだ値と読んで通す | `noscript` の中の属性値、コメント、生テキストの要素に、`</noscript` を書かない |
 | `<script>` の中の `<!--<script` | `</script>` で閉じない | `</script>` で閉じる | あとの変数展開を、テキストの位置と読み、書けると判断する | `<script>` の中に、`<!--<script` を書かない |
 
 どの行も、データからは起こせない。起こすのは、テンプレートに書いた HTML である。 
+
+`noscript` の中身は、生テキストにしない。ブラウザは、スクリプトが有効なら `noscript` の中身を生テキストとして読み、無効なら普通の HTML として読む。スクリプトが有効なページでも、`DOMParser` で HTML を解析すると、無効なときの読み方になる（`template` 要素の中身も、ブラウザによってはそう読む）。そうして読んだ要素をページに差し込むと、`noscript` の中の `<img src={[ x ]}>` や `<iframe src="{[ x ]}">` に入れたデータから、スクリプトが実行される（ページの切り替えを、この方法で行うライブラリがある）。そこで、中身を普通の HTML として読み、中のタグの変数展開を、ほかの場所と同じように検査する。スクリプトが有効なブラウザは中身を生テキストとして読むが、エスケープした値は `<` を含まないので、データが `noscript` を閉じることはない。上の表の書き方をしなければ、どちらの読み方でも、データは、書ける位置（4.7.5）にだけ出る。
 
 URL は、危険なスキームを挙げるのでなく、許すスキームを挙げる。`data:` の画像などを使うときは、`src="data:image/png;base64,{[ b64 ]}"` のように、スキームをテンプレートに書く。`script` の `src` と `base` の `href` は、データで場所を変えると、`https:` のままで別のスクリプトを読み込めるので、変数展開を書けない（Angular の Resource URL と同じ考え方）。
 

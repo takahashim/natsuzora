@@ -21,8 +21,11 @@ partial that does not end in text; branches of `if`/`unless` and the body of
 URL attribute (`href`, `src`, names with `url`, `uri`, `src`, ...) must be a
 relative URL or use `http`, `https`, `mailto` or `tel`, and a value in `style`
 may hold only ASCII letters and digits, space, `#`, `%`, `.`, `,`, `-` and `_`
-(a property's value, as in `color: {[ c ]};`, not a declaration). The rules
-are fixed; data for a script goes in a `data-` attribute, read by the script.
+(a property's value, as in `color: {[ c ]};`, not a declaration). Tags inside
+`noscript` are checked like any other: its contents are raw text only to a
+browser with scripting on, and are HTML where a page is parsed by `DOMParser`.
+The rules are fixed; data for a script goes in a `data-` attribute, read by
+the script.
 Rendering costs about the same as before; the analysis is part of the parse,
 which takes about twice as long (`rust/docs/engine-design.md`).
 

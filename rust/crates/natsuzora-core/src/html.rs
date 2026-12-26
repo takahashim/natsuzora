@@ -227,7 +227,9 @@ pub open spec fn kind_tracks(k: AttrKind) -> bool {
     k == AttrKind::Url
 }
 
-/// The elements whose contents are raw text (`rawTags`).
+/// The elements whose contents are raw text (`rawTags`). Not `noscript`: its
+/// contents are ordinary HTML where scripting is off, which is also how
+/// `DOMParser` reads them (spec.md 4.7.7, design notes).
 pub open spec fn is_raw_tag(name: Seq<char>) -> bool {
     name =~= seq!['s', 'c', 'r', 'i', 'p', 't']
         || name =~= seq!['s', 't', 'y', 'l', 'e']
@@ -237,7 +239,6 @@ pub open spec fn is_raw_tag(name: Seq<char>) -> bool {
         || name =~= seq!['i', 'f', 'r', 'a', 'm', 'e']
         || name =~= seq!['n', 'o', 'e', 'm', 'b', 'e', 'd']
         || name =~= seq!['n', 'o', 'f', 'r', 'a', 'm', 'e', 's']
-        || name =~= seq!['n', 'o', 's', 'c', 'r', 'i', 'p', 't']
 }
 
 pub open spec fn is_plaintext(name: Seq<char>) -> bool {
@@ -1247,8 +1248,7 @@ pub fn is_raw_tag_exec(w: &Vec<char>) -> (r: bool)
         || eq_lit(w, 0, n, &['x', 'm', 'p'])
         || eq_lit(w, 0, n, &['i', 'f', 'r', 'a', 'm', 'e'])
         || eq_lit(w, 0, n, &['n', 'o', 'e', 'm', 'b', 'e', 'd'])
-        || eq_lit(w, 0, n, &['n', 'o', 'f', 'r', 'a', 'm', 'e', 's'])
-        || eq_lit(w, 0, n, &['n', 'o', 's', 'c', 'r', 'i', 'p', 't']);
+        || eq_lit(w, 0, n, &['n', 'o', 'f', 'r', 'a', 'm', 'e', 's']);
     proof { assert(w@.subrange(0, n as int) =~= w@); }
     r
 }

@@ -144,9 +144,10 @@ def attrKind (P : Policy) (e n : List Char) : AttrKind :=
   else if n == "style".toList || compareName n == "style".toList then .css
   else .plain
 
-/-- 中身を生テキストとして読む要素（終了タグまで、タグを認識しない）。 -/
+/-- 中身を生テキストとして読む要素（終了タグまで、タグを認識しない）。`noscript` は入れない
+（スクリプトが無効な読み方では、中身は普通の HTML である。§4.7.7 の設計意図）。 -/
 def rawTags : List (List Char) :=
-  ["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript"].map
+  ["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes"].map
     String.toList
 
 /-- タグを閉じる `>` のあとの状態（§4.7.2 のタグの終わり）。 -/

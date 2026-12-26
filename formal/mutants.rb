@@ -182,6 +182,8 @@ mut 'context.states', 'Natsuzora/Spec/Html.lean', "  | 4 => if c == '>' then .da
     "  | 4 => if c == '>' then .comment 2 else if c == '!' then .comment 5", 'コメントが `-->` で閉じない'
 mut 'context.raw-text', 'Natsuzora/Spec/Html.lean', "[\"script\", \"style\", \"textarea\",",
     "[\"style\", \"textarea\",", '`script` の中身をタグとして読む'
+mut 'context.raw-text', 'Natsuzora/Spec/Html.lean', '"noembed", "noframes"].map',
+    '"noembed", "noframes", "noscript"].map', '`noscript` の中身を生テキストとして読む'
 mut 'context.raw-text', 'Natsuzora/Spec/Html.lean', "if lowerAscii c == pat.getD k ' '",
     "if c == pat.getD k ' '", '生テキストの終了タグの大文字と小文字を区別する'
 mut 'context.join', 'Natsuzora/Spec/Html.lean', "        some (.tag e i (.quoted n q k .afterData))",

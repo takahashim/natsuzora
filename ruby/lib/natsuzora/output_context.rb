@@ -24,7 +24,9 @@ module Natsuzora
     AFTER_DATA = [:after_data].freeze
     DONE = [:done].freeze
     HEAD = [:head, ''].freeze
-    RAW_TAGS = %w[script style textarea title xmp iframe noembed noframes noscript].freeze
+    # Not `noscript`: its contents are ordinary HTML where scripting is off, which
+    # is also how DOMParser reads them (spec.md 4.7.7, design notes).
+    RAW_TAGS = %w[script style textarea title xmp iframe noembed noframes].freeze
     HTML_WS = "\t\n\f\r "
     URL_TERMS = '/\\?#'
     # Kinds of attributes whose value place is followed (spec.md 4.7.4).

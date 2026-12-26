@@ -1001,6 +1001,55 @@
       "expected": "<textarea></tex a</textarea>"
     },
     {
+      "name": "noscript content",
+      "template": "<noscript>{[ x ]}</noscript>",
+      "data": {
+        "x": "</noscript><b>"
+      },
+      "expected": "<noscript>&lt;/noscript&gt;&lt;b&gt;</noscript>"
+    },
+    {
+      "name": "noscript is not raw text: unquoted attribute",
+      "template": "<noscript><img src={[ x ]}></noscript>",
+      "data": {
+        "x": "a"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "noscript is not raw text: javascript url",
+      "template": "<noscript><iframe src=\"{[ x ]}\"></iframe></noscript>",
+      "data": {
+        "x": "javascript:alert(1)"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "noscript is not raw text: event handler",
+      "template": "<NoScript><a onclick=\"{[ x ]}\">a</a></NoScript>",
+      "data": {
+        "x": "f()"
+      },
+      "error": "ContextError"
+    },
+    {
+      "name": "noscript is not raw text: checked url",
+      "template": "<noscript><img src=\"{[ x ]}\" alt=\"{[ y ]}\"></noscript>",
+      "data": {
+        "x": "https://example.com/p.gif",
+        "y": "a\"b"
+      },
+      "expected": "<noscript><img src=\"https://example.com/p.gif\" alt=\"a&quot;b\"></noscript>"
+    },
+    {
+      "name": "raw text in noscript",
+      "template": "<noscript><textarea>{[ x ]}</textarea></noscript>{[ x ]}",
+      "data": {
+        "x": "<"
+      },
+      "expected": "<noscript><textarea>&lt;</textarea></noscript>&lt;"
+    },
+    {
       "name": "branch inside a url, after a slash or at the head",
       "template": "<a href=\"{[#if c]}/{[/if]}{[ x ]}\">",
       "data": {
