@@ -120,8 +120,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          release="${GITHUB_REF_NAME#rust-v}"
-          release="${release%%-*}"
+          version="${GITHUB_REF_NAME#rust-v}"
+          release="${version%%-*}"
           awk -v v="$release" '$0 == "## " v {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
-          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; *) pre="" ;; esac
+          # A pre-release has a hyphen in its version (0.7.0-rc.1). The tag
+          # always has one (rust-v), so the tag is not what to look at.
+          case "$version" in *-*) pre="--prerelease" ;; *) pre="" ;; esac
           gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag $pre
