@@ -5,6 +5,9 @@ A minimal, display-only template language for safe HTML generation.
 ## Features
 
 - HTML-escaped by default; only `{[!unsecure ... ]}` outputs raw HTML.
+- An interpolation is checked against where it is output, read as HTML: in a
+  place where escaping does not stop data from running script (`onclick`, a
+  `javascript:` URL, ...), it is an error.
 - Deterministic — templates cannot access globals or perform arbitrary I/O.
 - `include` resolution rooted at a configured directory; symlinks and
   `..` paths are rejected.
@@ -51,6 +54,66 @@ let html = page.render(&json!({}))?;
 `components/_header.ntzr`. A kept partial is not read again when the file
 changes; make a new `Partials` to see the change. `Template` is
 `Send + Sync`, so pages can render in parallel.
+
+## Output contexts
+
+Escaping does not make every place in HTML safe. A value in `onclick`, a
+`javascript:` URL in `href`, an attribute value without quotes and the
+contents of `script` can run script whatever is escaped. So the template text
+is read as HTML before anything is evaluated, and the place of each
+`{[ x ]}` is decided from the template alone (spec 4.7). An interpolation
+where data could run script is a `NatsuzoraError::ContextError`:
+
+```rust
+use natsuzora::{NatsuzoraError, Template};
+use serde_json::json;
+
+// Refused by `parse`, whatever the data, and even in a branch not taken.
+for source in [
+    "<a onclick=\"{[ x ]}\">",
+    "<input value={[ x ]}>",
+    "<script>var v = \"{[ x ]}\";</script>",
+    "<!-- {[ x ]} -->",
+] {
+    assert!(matches!(Template::parse(source), Err(NatsuzoraError::ContextError { .. })));
+}
+
+// The value at the head of a URL attribute is checked when it is rendered.
+let link = Template::parse("<a href=\"{[ url ]}\">").unwrap();
+assert!(link.render(&json!({"url": "https://example.com/"})).is_ok());
+assert!(link.render(&json!({"url": "/cards/1.html"})).is_ok());
+assert!(matches!(
+    link.render(&json!({"url": "javascript:alert(1)"})),
+    Err(NatsuzoraError::ContextError { .. })
+));
+```
+
+- From the template alone: an interpolation inside a tag but not in a quoted
+  attribute value, in an `on...` attribute, `srcdoc`, `script src`, `base
+  href`, the contents of `script` and `style`, or an HTML comment.
+- From the value, at rendering: a value at the head of a URL attribute
+  (`href`, `src`, `action`, ...) must be a relative URL or use `http`,
+  `https`, `mailto` or `tel`; a value in `style` may hold only ASCII letters
+  and digits, space and `# % . , - _`.
+
+Data for a script goes in a `data-` attribute (`<button data-id="{[ id ]}">`),
+which the script reads.
+
+The rules are fixed. A `Policy` can forbid interpolation in more attributes
+(those a client-side framework evaluates), and can name `data-` attributes
+whose names are a script attribute's (`data-to`, `data-on...`) so that they
+are not read as one; it cannot loosen anything else.
+
+```rust
+use natsuzora::{Policy, Template};
+
+let policy = Policy::default().forbid_prefix("x-on:");
+assert!(Template::parse_with_policy("<a x-on:click=\"{[ s ]}\">", &policy).is_err());
+```
+
+The check is for a trusted author's mistakes and data that is not trusted.
+What it covers, and what it assumes of the browser and the page, is in
+"想定する脅威" of spec 4.7.
 
 ## Checked templates (no `unsecure` anywhere)
 

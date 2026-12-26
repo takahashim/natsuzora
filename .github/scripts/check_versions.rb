@@ -9,6 +9,8 @@
 #   rust/Cargo.toml                       [workspace.package] version, and the
 #                                         versions asked for natsuzora-core and
 #                                         natsuzora in [workspace.dependencies]
+#                                         (natsuzora-core exactly, "=X.Y.Z": it
+#                                         is released with natsuzora, for it only)
 #   CHANGELOG.md, ruby/CHANGELOG.md       a section "## X.Y.Z" for the release
 #
 # A pre-release is written the way each side takes it: 0.7.0-rc.1 in Cargo.toml,
@@ -46,9 +48,9 @@ if gem_version && rust_version
     errors << "the gem is #{gem_version} and the Rust crates are #{rust_version}"
   end
 
-  %w[natsuzora-core natsuzora].each do |name|
+  { 'natsuzora-core' => "=#{rust_version}", 'natsuzora' => rust_version }.each do |name, wanted|
     asked = cargo[/^#{name} = \{[^}]*version = "([^"]+)"/, 1]
-    errors << "[workspace.dependencies] asks for #{name} #{asked.inspect}, not #{rust_version}" if asked != rust_version
+    errors << "[workspace.dependencies] asks for #{name} #{asked.inspect}, not #{wanted.inspect}" if asked != wanted
   end
 
   release = rust_version.split('-').first
